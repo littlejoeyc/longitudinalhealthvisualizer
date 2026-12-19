@@ -2,7 +2,7 @@
 
 Compare lab results, see what happened around a visit and collect questions for your child’s care team. You can start with a single note.
 
-**[Explore fictional dashboards](https://longitudinal-health-visualizer.pages.dev/)** · **[Download the offline viewer](https://github.com/littlejoeyc/longitudinalhealthvisualizer/releases/latest/download/LongitudinalHealthVisualizer-v0.1.0.html)** · [Follow the quick start](docs/quick-start.md)
+**[Download the fictional dashboards](https://github.com/littlejoeyc/longitudinalhealthvisualizer/releases/latest/download/Family_Health_Demos_V4.html)** · **[Download the offline viewer](https://github.com/littlejoeyc/longitudinalhealthvisualizer/releases/latest/download/LongitudinalHealthVisualizer-v0.1.0.html)** · [Follow the quick start](docs/quick-start.md)
 
 Use the gallery for examples only. Open the downloaded viewer in a browser for your own records. No account or installation needed.
 
@@ -51,9 +51,9 @@ Try answering the first question with “I want to compare two reports.” If th
 
 ## Try it with a fictional family
 
-In the [gallery](https://longitudinal-health-visualizer.pages.dev/), choose **Open dashboard** on a story. Select a highlighted visit in **Care timeline**, then try **Results** or **Compare dates**. Choose **Gallery** to switch stories.
+Open the downloaded **Family_Health_Demos_V4.html** in a browser. Choose **Open dashboard** on a story. Select a highlighted visit in **Care timeline**, then try **Results** or **Compare dates**. Choose **Gallery** to switch stories.
 
-Prefer to practice offline? Download [Family_Health_Demos_V4.html](https://github.com/littlejoeyc/longitudinalhealthvisualizer/releases/latest/download/Family_Health_Demos_V4.html). The [examples](gallery/README.md) include the gallery source and instructions.
+The [examples](gallery/README.md) include the gallery source and instructions.
 
 ## Make your first private record
 

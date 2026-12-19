@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: 0BSD
 // The gallery is a closed, read-only client of the offline viewer.
 (() => {
-  const profiles = @@PACKED@@;
-  const prompt = @@PROMPT@@;
-  const fields = @@FIELDS@@;
+  const profiles = /*@@PACKED@@*/ [];
+  const prompt = /*@@PROMPT@@*/ '';
+  const fields = /*@@FIELDS@@*/ [];
   const demo = true;
   let state={}, dayRange=null, profile=null, data=null, view='journey', cached=null;
   const picked=new Set(), drafts=new Map();
-  @@HELPERS@@
+  /*@@HELPERS@@*/
   function inflate(p) {
     const row = values => Object.fromEntries(fields.map((key,i)=>[key,values[i]]));
     return {patient:'Patient/Demo',rows:p.rows.map(row),history:p.history.map(row),notes:p.notes};

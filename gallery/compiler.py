@@ -50,7 +50,15 @@ def modules():
     care=read('shared/care.js').split('  function edit(')[0]+"  return {view,checkReview};\n})();"
     return [intake,vault,catalog,read('shared/chart.js'),read('shared/plot.js'),read('shared/analysis.js'),read('shared/trends.js'),read('shared/notebook.js'),care,read('src/gallery.js'),read('src/journey.js')]
 def render(profiles):
-    app=read('src/showcase.js').replace('@@HELPERS@@',ui()).replace('@@FIELDS@@',dump(FIELDS)).replace('@@PROMPT@@',dump(read('shared/PROMPT.txt'))).replace('@@PACKED@@',dump(profiles))
+    app=read('src/showcase.js')
+    for marker,value in [
+        ('/*@@HELPERS@@*/',ui()),
+        ('/*@@FIELDS@@*/ []',dump(FIELDS)),
+        ("/*@@PROMPT@@*/ ''",dump(read('shared/PROMPT.txt'))),
+        ('/*@@PACKED@@*/ []',dump(profiles)),
+    ]:
+        assert app.count(marker)==1, marker
+        app=app.replace(marker,value)
     js="\n(()=>{\n'use strict';\n"+'\n;\n'.join(modules()+[app])+'\n})();\n'
     assert '</script' not in js.lower()
     digest=base64.b64encode(hashlib.sha256(js.encode()).digest()).decode()

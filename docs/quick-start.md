@@ -12,7 +12,7 @@ Open **LongitudinalHealthVisualizer-v0.1.0.html** from your downloads in a full 
 
 1. Choose **Explore demo**. In **Trends**, choose **Potassium** and check the April 2025 result. Choose **All** if you need a wider date range.
 2. Look for **4.1 mmol/L** in the current results and the earlier **4.7** in **History**. This fictional correction shows why it helps to keep both reports.
-3. Choose **Exit demo**. For more examples, try the [fictional gallery](https://longitudinal-health-visualizer.pages.dev/) or [download the gallery](https://github.com/littlejoeyc/longitudinalhealthvisualizer/releases/latest/download/Family_Health_Demos_V4.html). Use only the separate viewer for personal records.
+3. Choose **Exit demo**. For more examples, [download the fictional gallery](https://github.com/littlejoeyc/longitudinalhealthvisualizer/releases/latest/download/Family_Health_Demos_V4.html). Use only the separate viewer for personal records.
 
 If a phone or email app shows a preview and the buttons do nothing, download the HTML and open it in a browser. Try a computer if the device only offers a preview. If the viewer says it can’t save encrypted files, change browsers before entering real information.
 

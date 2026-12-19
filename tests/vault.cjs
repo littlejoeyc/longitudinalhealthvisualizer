@@ -43,6 +43,13 @@ function fixtureMaker(password) {
   };
 }
 
+// Prepend a duplicate top-level key to an otherwise valid JSON fixture.
+function withDuplicateKey(json, key, value) {
+  assert.equal(json[0], '{');
+  assert.ok(Object.hasOwn(JSON.parse(json), key));
+  return '{' + JSON.stringify(key) + ':' + JSON.stringify(value) + ',' + json.slice(1);
+}
+
 async function test() {
   const password = '  ' + token() + '🚀  ';
   const before = JSON.stringify(record);
@@ -73,7 +80,7 @@ async function test() {
     await assert.rejects(Vault.open(JSON.stringify(tampered), password), {message: failed});
   }
   for (const invalid of [null, {}, '', 'null', first + '\n', first.slice(0,-1),
-    first.replace('{', '{"format":"lhv-1",'), 'a'.repeat(32 * 1024 * 1024 + 1),
+    withDuplicateKey(first, 'format', 'lhv-1'), 'a'.repeat(32 * 1024 * 1024 + 1),
     ...[{format:'lhv-0'}, {iterations:1}, {patient:alias}, {iv:'A'.repeat(15)+'='},
       {salt:null}, {ciphertext:envelope.ciphertext + ' '}, {ciphertext:'!' + envelope.ciphertext.slice(1)},
       {ciphertext:'AA=='}].map(patch => JSON.stringify({...envelope, ...patch}))]) {
@@ -104,7 +111,7 @@ async function test() {
     JSON.stringify({...record, focus}),
     JSON.stringify({...record, patient:alias, focus:{...focus, keys:[key(result), key(result)]}}),
     revised.replace('"revision":', '"revision":"repeated","revision":'),
-    before.replace('{', '{"rows":[],'),
+    withDuplicateKey(before, 'rows', []),
     Buffer.from([0xff,0x7b,0x7d])
   ]) await assert.rejects(Vault.open(fixture(invalid), password), {message: failed});
 

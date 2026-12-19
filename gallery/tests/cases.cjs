@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: 0BSD
 'use strict';
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+// Static analyzers parse the template before the compiler fills in the fictional data.
+new vm.Script(fs.readFileSync('src/showcase.js','utf8'),{filename:'src/showcase.js'});
 const [keys,profiles]=JSON.parse(fs.readFileSync(0,'utf8'));
 const code=['import','catalog','vault','care','trends','analysis'].map(n=>fs.readFileSync('shared/'+n+'.js','utf8')).join('\n;\n');
 const {Intake,Vault,Catalog,Care,Trends,Analysis}=vm.runInNewContext(code+'\n;({Intake,Vault,Catalog,Care,Trends,Analysis})',{TextEncoder,TextDecoder});
