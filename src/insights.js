@@ -1,0 +1,260 @@
+// SPDX-License-Identifier: 0BSD
+// This layer derives information on demand. Never mix a computed value into a source row.
+const Insights = (() => {
+  'use strict';
+  const cache=new WeakMap();
+  function metrics(data) {
+    if(!cache.has(data)) cache.set(data,Metrics.compute(data.rows));
+    return cache.get(data);
+  }
+  const fmt = v => v == null || !Number.isFinite(v) ? '—' : String(+v.toPrecision(5));
+  const signed = v => (v>0?'+':'') + fmt(v);
+  const descriptor = r => [r.test,r.unit,r.source,r.specimen,r.code,r._meta?.method,r._meta?.issuer,r._meta?.system,
+    r._meta?.unitCode && r._meta.unitCode!==r.unit && 'Unit code '+r._meta.unitCode].filter(Boolean).join(' · ');
+  function stories(data,visits) {
+    const linked=new Map(), focus=new Set(data.focus?.keys||[]);
+    for (const r of data.rows) if (r._visit) {
+      if (!linked.has(r._visit)) linked.set(r._visit,[]);
+      linked.get(r._visit).push(r);
+    }
+    const ordered=visits.slice().sort((a,b)=>b.date.localeCompare(a.date));
+    const selected=[], seen=new Set();
+    function add(v,caption,explain) {
+      if(!v || seen.has(v.id)) return;
+      seen.add(v.id);
+      selected.push({date:v.date,title:caption,detail:explain,visitId:v.id});
+    }
+    if (focus.size) add(ordered.find(v=>linked.get(v.id)?.some(r=>focus.has(Dimensions.key(r)))),
+      'My selected tests','Most recent visit with a documented link to a test in My focus.');
+    add(ordered[0],'Most recent visit','Latest start date among the visits in this record.');
+    add(ordered.find(v=>!seen.has(v.id)&&['Admission','Emergency','Urgent'].includes(v.category||v.kind)),
+      'Urgent or hospital care','A recorded visit of this type. Open its note to see what happened.');
+    add(ordered.find(v=>!seen.has(v.id)&&linked.has(v.id)),'With results','The source or a reviewer linked results to this visit.');
+    add(ordered.at(-1),'First visit on file','Earliest recorded visit. Other care may have happened earlier.');
+    return selected.slice(0,3);
+  }
+
+  function grid(x,pairs) {
+    return x.el('dl',{class:'changes-facts'},pairs.filter(([,v])=>v!==undefined && v!==null && v!=='')
+      .map(([label,v])=>x.div('',x.el('dt',{},label),x.el('dd',{},String(v)))));
+  }
+  function range(x,m) {
+    const ref=m.reference;
+    if(ref.position==null) return x.line('Position needs an exact value and two distinct reference limits.');
+    const pos=Math.min(100,Math.max(0,50+ref.position*25));
+    return x.div('changes-range',
+      x.el('div',{class:'changes-rail','aria-hidden':true},x.el('span',{style:'left:'+pos+'%'})),
+      x.div('changes-labels',x.line('−1  Lower limit'),x.line('0  Midpoint'),x.line('+1  Upper limit')),
+      x.line('Position '+signed(ref.position)+' · '+ref.side+' the reported interval. The marker stops at the edge. The number is unbounded.'));
+  }
+  function windows(x,m) {
+    return x.table('Prior collection days',['Prior days','Days used','Excluded readings','Median','Slope per day','Percentile','Z','Robust Z'],
+      Metrics.spans.map(n=>{
+        const w=m.windows[n];
+        return x.el('tr',{},x.cell(n),x.cell(w.n),x.cell(w.excluded),x.cell(fmt(w.median)),x.cell(signed(w.slope)),
+          x.cell(fmt(w.percentile)),x.cell(fmt(w.z)),x.cell(fmt(w.robustZ)));
+      }));
+  }
+  function inputs(x,m) {
+    const {el,button,cell,div,line,select,table}=x;
+    const box=div('stack'), caption=el('p',{'aria-live':'polite',class:'muted'});
+    const picker=select('Prior calendar days',Metrics.spans.map(String),'90',()=>draw());
+    function draw() {
+      const span=Number(picker.value), w=m.windows[span], records=Metrics.inputs(m,span);
+      caption.textContent=x.count(w.n,'day')+' used · '+w.excluded+' excluded readings · before '+m.row.date;
+      function page(i) {
+        const items=records.slice(i*12,i*12+12).map(a=>{
+          const r=a.row;
+          return el('tr',{},cell(button(x.join([x.when(r),r._meta?.originalId||r._meta?.id]),()=>x.detail(r),'small quiet')),
+            cell(x.valueOf(r)),cell(a.eligible?'Used':a.reason),cell(fmt(a.daily.median)));
+        });
+        box.replaceChildren(items.length ? table('Baseline source records',['Collection','Reading','Use','Daily median'],items)
+          : line('No earlier readings in this window.'));
+        const nav=x.pager(i,records.length,12,j=>{page(j);box.querySelector('.table-wrap')?.focus();});
+        if(nav) box.append(nav);
+      }
+      page(0);
+    }
+    let ready=false;
+    return el('details',{ontoggle:e=>{if(e.target.open&&!ready){ready=true;draw();}}},
+      el('summary',{},'Check the readings behind a baseline'),div('stack',x.field('Prior calendar days',picker),
+        line('Each date contributes one median. A repeated median in this table still counts once. Open a collection to inspect the original result.'),
+        caption,box));
+  }
+  function details(x,row,prior=false) {
+    const {el,line,div,join,button,title}=x, meta=row._meta||{}, dim=Dimensions.describe(row,meta,prior?undefined:x.state.rules), conversion=prior?null:Dimensions.rescale(row,x.state.rules), c=Metrics.calendar(row);
+    const m=prior?null:metrics(x.data).get(row);
+    return div('stack',
+      meta.id && line('From a local package. Use a revised package to correct this entry.'),
+      row._uncertainGap && line('Reference units are absent. This entry cannot be assigned to a single measured series.','notice'),
+      row._gapKey && line('Shown as a gap in the only matching series. No unit or result was assigned.'),
+      m && div('stack',title('At this collection','h3'),m.reason && line(m.eligible?m.reason:m.reason+' · no exact comparison.'),
+        m.eligible && range(x,m),
+        grid(x,[['Previous day median',fmt(m.previous?.value)],['Change',signed(m.previous?.delta)],
+          ['Elapsed days',m.previous?.days],['Change per day',signed(m.previous?.velocity)],
+          ['Percentage change',m.previous?.percent==null?'—':signed(m.previous.percent)+'%'],
+          ['Distance outside limits',fmt(m.reference.distance)],['Interval midpoint',fmt(m.reference.midpoint)],
+          ['Interval width',fmt(m.reference.width)]]),
+        m.previousReading && button('Previous distinct reading · '+x.when(m.previousReading.row)+' · '+x.valueOf(m.previousReading.row),
+          ()=>x.detail(m.previousReading.row),'quiet small'),
+        m.previous && el('details',{},el('summary',{},'Previous day inputs · '+m.previous.date),
+          m.previous.rows.map(r=>button(join([x.when(r),x.valueOf(r),r.panel]),()=>x.detail(r),'quiet small'))),
+        el('details',{},el('summary',{},'Daily summary and earlier baselines'),
+          div('stack',grid(x,[['Exact readings',m.daily.n],['Excluded',m.daily.excluded],['Median',fmt(m.daily.median)],
+            ['Mean',fmt(m.daily.mean)],['Minimum',fmt(m.daily.min)],['Maximum',fmt(m.daily.max)],['Sample SD',fmt(m.daily.sd)]]),
+            windows(x,m),!(m.reason && m.eligible) && inputs(x,m),legend(x)))),
+      el('details',{open:prior},el('summary',{},'Source and classification'),div('stack',
+        grid(x,[['Specialty',dim.specialty],['Related specialties',dim.secondary.join(', ')],['Group',dim.group],
+          ['Subgroup',dim.subgroup],['System',dim.system],['Search label',dim.label],['Grouping basis',dim.basis],
+          ['Vocabulary',dim.vocabulary],['Code system',dim.codingSystem],['Unit code',meta.unitCode],['Local rule',dim.version],['Rule evidence',dim.evidence],
+          ['Rescaled display only',conversion && (conversion.value+' '+conversion.unit)],
+          ['Rescaled limits',conversion && x.interval(conversion)],
+          ['Method',meta.method],['Issuer',meta.issuer],['Source ID',meta.originalId||meta.id],['Local ID',meta.originalId&&meta.id],['Revision',meta.revision],['Accession',meta.accession],
+          ['Document',meta.document],['Location',meta.locator],['Issued',meta.issued],['Source visit',meta.visitId],
+          ['Collected',join([c.weekday,'Q'+c.quarter,c.year,'ISO week '+c.week])],['Precision',c.precision],['UTC',c.utc]]),
+        dim.review && line(dim.review))));
+  }
+  function legend(x) {
+    return x.div('stack',x.line('Each prior date counts once, using the median of its comparable readings. The collection day is excluded. A dash means the calculation is unavailable.'),
+      x.el('details',{},x.el('summary',{},'How the numbers are calculated'),
+        x.line('Previous day means the last earlier collection date with an exact value for this series. Change is this result minus that day’s median. Divide by the earlier median for percentage change, or by elapsed days for change per day.'),
+        x.line('A window of N days begins N calendar days before this result. The slope is the least-squares change per day. Percentile gives half weight to ties. Z uses the sample standard deviation. Robust Z uses 0.67449 times the difference from the median divided by median absolute deviation.'),
+        x.line('Position is the difference from the interval midpoint divided by half its width. A reference interval is specific to the report. Its midpoint is not a personal target.'),
+        x.line('Missing, qualified and qualitative entries stay visible. Comparisons require compatible series and exact measurements. This history uses the current corrections and can differ from what was known at the time. Calculation version '+Metrics.version+'.')));
+  }
+  function flat(r,m,visit={},rules) {
+    const a=r._meta||{}, d=Dimensions.describe(r,a,rules), scaled=Dimensions.rescale(r,rules);
+    const o={...r,result_kind:a.qualitative?'qualitative':r.status==='missing'?'missing':/^[<>]/.test(r.value)?'bound':'number',qualitative:a.qualitative,source_id:a.originalId||a.id,source_subject:a.subject,local_id:a.id,issuer:a.issuer,
+      mapping_version:d.version,mapping_evidence:d.evidence,rescaled_value:scaled?.value,rescaled_unit:scaled?.unit,
+      rescaled_low:scaled?.low,rescaled_high:scaled?.high,document:a.document,locator:a.locator,
+      revision:a.revision,issued:a.issued,accession:a.accession,method:a.method,code_system:d.codingSystem,
+      unit_code:a.unitCode,vocabulary:d.vocabulary,normalized_label:d.label,classification_basis:d.basis,
+      classification_review:d.review,specialty:d.specialty,secondary:d.secondary.join(' | '),clinical_group:d.group,
+      subgroup:d.subgroup,organ_system:d.system,topics:d.topics.join(' | '),series:r._gapKey || Dimensions.key(r),
+      linked_visit:r._visit,source_visit:a.visitId,lab:r._visit?r._lab:a.lab,encounter:visit.kind,visit_start:visit.start,visit_end:visit.end,
+      episode:visit.episodeId,comparable:m.eligible,exclusion:m.reason,calculation_version:m.version};
+    for(const [key,value] of Object.entries(m.calendar)) o['calendar_'+key]=value;
+    for(const [key,value] of Object.entries(m.reference)) o['range_'+key]=value;
+    for(const key of ['n','excluded','min','max','median','mean','sd']) o['day_'+key]=m.daily[key];
+    for(const key of ['date','value','days','delta','percent','velocity']) {
+      o['previous_day_'+key]=m.previous?.[key];
+      o['previous_reading_'+key]=m.previousReading?.[key];
+    }
+    o.previous_day_ids=m.previous && JSON.stringify(m.previous.ids);
+    o.previous_reading_id=m.previousReading?.id;
+    o.previous_reading_hours=m.previousReading?.elapsedHours;
+    for(const span of Metrics.spans) for(const key of ['n','excluded','min','max','median','mean','sd','slope','mad','first','last','z','robustZ','percentile'])
+      o['prior_'+span+'d_'+key]=m.windows[span][key];
+    return o;
+  }
+  // Quote every field and neutralize spreadsheet formulas, including after leading whitespace.
+  function quote(value) {
+    let s=String(value??'');
+    if(typeof value==='string' && /^[\s\p{Cf}]*[=+\-@＝＋－＠]/u.test(s) && !/^[+-]?\d+(?:\.\d+)?$/.test(s)) s="'"+s;
+    return '"'+s.replace(/"/g,'""')+'"';
+  }
+  function csv(data,rules) {
+    const out=[], derived=metrics(data), visits=new Map(), practice=Ledger.practice(data);
+    for (const n of data.notes) if (['Visit','Episode'].includes(n.kind)) {
+      const v=Ledger.encounter(data,n);
+      visits.set(n.id,{kind:v.kind||n.encounterKind||n.kind,start:v.start||n.date,end:v.end||n.through,episodeId:v.episodeId});
+    }
+    let fields, bytes=0;
+    const encoder=new TextEncoder();
+    const add=s=>{
+      bytes+=encoder.encode(s).length+2;
+      if(bytes>32*1024*1024) throw Error('The complete export would exceed 32 MiB. No partial file was created.');
+      out.push(s);
+    };
+    for(const row of data.rows) {
+      const obj=flat(row,derived.get(row),visits.get(row._visit),rules);
+      if(Ledger.practiceAlias(row.patient)!==practice) throw Error('Keep fictional practice and personal results separate.');
+      if(practice) obj.fictional_practice='Fictional practice';
+      if(!fields) {fields=Object.keys(obj);add(fields.map(quote).join(','));}
+      add(fields.map(k=>quote(obj[k])).join(','));
+    }
+    return out.join('\r\n')+'\r\n';
+  }
+  function exportData(x) {
+    const confirm=x.input('checkbox',{required:true});
+    x.modal('Export all current results?',x.form('Download private CSV',()=>{
+      const result=csv(x.data,x.state.rules);
+      return ()=>{x.download((Ledger.practice(x.data)?'fictional-practice-measurements-':'measurements-')+Vault.newId().slice(0,12)+'.csv',result,'text/csv;charset=utf-8');x.dismiss();};
+    },x.line('This unencrypted file includes every current result, alias, original chart and source identifiers, result comments, mapping evidence, links and calculated columns across all dates. It leaves out note text, review entries and prior versions.','notice'),
+    x.line('Keep it outside the project in a private folder. Import as text in a spreadsheet. Use the encrypted record to save and reopen your work.'),
+    x.check('I want an unencrypted copy of all current results.',confirm)));
+  }
+  function view(x) {
+    const {el,div,line,title,button,field,select,table,cell,join}=x;
+    if(!x.data.rows.length) return div('panel empty',title('No results to compare'),line('Add a measurement first.'));
+    const groups=x.groupRows(), ms=metrics(x.data), controls=div('stack'), body=div('stack');
+    const s=x.state.changes ||= {};
+    const all=groups.map(g=>[g.key,descriptor(g.rows.find(r=>r.unit)||g.rows[0])]);
+    if(!groups.some(g=>g.key===s.key)) {
+      const example=x.data.ledger?.practice && Analysis.example(x.data,groups);
+      const selected=x.state.trendKeys||[];
+      const defaultFocus=example && (!selected.length || (selected.length===example.focus.length &&
+        example.focus.every(g=>selected.includes(g.key))));
+      s.key=(defaultFocus && example.changes?.key) || selected.find(key=>groups.some(g=>g.key===key)) ||
+        groups.find(g=>g.rows.some(r=>ms.get(r).previous))?.key || groups[0].key;
+    }
+    const pick=select('Measurement',all,s.key,e=>{s.key=e.target.value;draw();});
+    const caption=el('div',{'aria-live':'polite'});
+    const filter=x.input('search',{placeholder:'Name, method or specialty',maxlength:100});
+    filter.addEventListener('input',()=>{
+      const q=filter.value.trim().toLowerCase();
+      const filtered=all.filter((a,i)=>!q||a[1].toLowerCase().includes(q)||groups[i].keywords.some(t=>t.includes(q)));
+      pick.replaceChildren(...filtered.map(([value,t])=>el('option',{value,selected:value===s.key},t)));
+      pick.disabled=!filtered.length;
+      caption.textContent=filtered.length+' matching series';
+      if(filtered.length) {s.key=pick.value;draw();}
+      else body.replaceChildren(line('No measurements match this search.'));
+    });
+    const warnings=x.data.ledger?.warnings||[];
+    const unplaced=x.data.rows.filter(r=>r._uncertainGap).length;
+    const section=div('panel stack',div('panel-head',div('',line('All collection dates','eyebrow'),title('How has this changed?')),
+        !x.demo && button('Export all results',()=>exportData(x),'small','download')),
+      line('Choose one measurement. Each reading is compared with the earlier history in this file, even if Trends shows a shorter period.'),
+      div('grid two',field('Find a measurement',filter),field('Measurement',pick)),caption,
+      (warnings.length>0||unplaced>0) && el('details',{},el('summary',{},'Source checks · '+(warnings.length+unplaced)),
+        warnings.map(w=>line(w)),unplaced>0 && line(unplaced+' missing results have no unique series. Review them in Results.')));
+    function stat(name,value,hint) {
+      return div('changes-tile',line(name,'eyebrow'),el('strong',{},value),line(hint));
+    }
+    function draw(){
+      const g=groups.find(item=>item.key===s.key), rows=g.rows.slice().reverse();
+      const r=rows[0], m=ms.get(r), p=m.previous, w=m.windows[90], dim=Dimensions.describe(r,r._meta,x.state.rules);
+      const tied=rows.filter(a=>a.date===r.date).length>1;
+      const history=div('stack');
+      const display=page=>{
+        const list=table('Every collection',['Collected','Reading','Prior day median','Change','Change %','Per day','Range position'],
+          rows.slice(page*15,page*15+15).map(row=>{
+            const a=ms.get(row), prior=a.previous;
+            return el('tr',{},cell(button(x.when(row),()=>x.detail(row),'small quiet')),cell(x.valueOf(row)),
+              cell(fmt(prior?.value)),cell(signed(prior?.delta)),cell(signed(prior?.percent)),cell(signed(prior?.velocity)),cell(signed(a.reference.position)));
+          }));
+        history.replaceChildren(list);
+        const nav=x.pager(page,rows.length,15,p=>{display(p);history.querySelector('.table-wrap')?.focus();});if(nav)history.append(nav);
+      };
+      display(0);
+      body.replaceChildren(div('panel stack',div('panel-head',div('',line(join([dim.specialty,dim.group,dim.subgroup]),'eyebrow'),
+        title(r.test)),div('row',button('Open trend',()=>{x.setDayRange(null);x.focusTest(g);},'small','chart'),
+          button('See source and math',()=>x.detail(r),'small'))),
+        line(descriptor(rows.find(t=>t.unit)||r)),
+        tied && line('More than one entry on the last date. The cards show one of them. Check every reading below.','notice'),
+        div('grid three',stat(tied?'One reading':'Latest entry',x.valueOf(r),x.when(r)),
+          stat('Change',signed(p?.delta),p?'Since '+p.date+' · '+p.days+' days':'No comparable earlier day'),
+          stat('Prior 90 days',fmt(w.median),x.count(w.n,'collection day')+' · median')),
+        m.reason && line(m.eligible?m.reason:m.reason+'. This reading is excluded from exact comparisons.'),
+        m.eligible && range(x,m)),
+        div('panel stack',title('Earlier baselines'),windows(x,m),legend(x)),
+        div('panel stack',title('Every collection'),line('Choose a date for the source, calculations and previous readings.'),history));
+    }
+    draw();
+    controls.append(section);
+    if(!x.demo) controls.append(LocalMap.view(x));
+    controls.append(body);
+    return controls;
+  }
+  return Object.freeze({metrics,flat,csv,view,stories,details});
+})();

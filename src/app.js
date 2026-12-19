@@ -62,13 +62,18 @@ const Client = (() => {
   const count = (n, noun) => n + ' ' + noun + (n === 1 ? '' : 's');
   const join = values => values.filter(Boolean).join(' · ');
   const alias = () => data.patient || data.rows[0]?.patient || '';
-  function checkAlias(patient) {
+  function checkAlias(patient, practice = Ledger.practice(data)) {
+    if (!practice && Ledger.practiceAlias(patient))
+      throw Error('This alias is reserved for a fictional practice package. Use a different alias for personal records.');
     if (patient === demoAlias) throw Error('Patient/Demo is reserved for the supplied examples. Use a different alias.');
     if (alias() && patient !== alias()) throw Error('The patient alias must match the open record. Use a separate file for each child.');
     return patient;
   }
   const when = row => [row.date, row.time].filter(Boolean).join(' ');
-  const valueOf = row => row.status === 'missing' ? 'Missing' : row.value + ' ' + row.unit;
+  const valueOf = row => row._meta?.qualitative || (row.status === 'missing' ? 'Missing' : row.value + ' ' + row.unit);
+  const sourced = n => !!data.ledger && Ledger.imported(data,n);
+  const sourceInfo = r => data.ledger ? Ledger.meta(data,r) : {};
+  const protectedMessage = 'This is source evidence. Import a revised package or add a separate note.';
   function interval(row) {
     if (row.low && row.high) return row.low + ' – ' + row.high;
     return row.low ? 'Low ' + row.low : row.high ? 'High ' + row.high : '—';
@@ -79,11 +84,23 @@ const Client = (() => {
     toast.hidden = !text;
     if (text) timer = setTimeout(() => notify(''), 5200);
   }
+  // Safari can leave focus on the page container when a button is clicked.
+  // Remember that button across all steps of a single modal workflow.
+  let trigger = null, returnFocus = null;
+  window.addEventListener('click', event => {
+    if (dialog.open) return;
+    const target = event.target.closest?.('button,[data-point],[role="button"]');
+    trigger = target;
+    setTimeout(() => { if (trigger === target) trigger = null; }, 0);
+  }, true);
   function dismiss() {
     if (busy) return;
     generation++;
     if (dialog.open) dialog.close();
     dialog.replaceChildren();
+    const target = returnFocus;
+    returnFocus = trigger = null;
+    if (target?.isConnected && !target.disabled) target.focus({preventScroll:true});
   }
   dialog.addEventListener('cancel', event => {
     event.preventDefault();
@@ -92,11 +109,14 @@ const Client = (() => {
   function modal(heading, body, wide = false) {
     generation++;
     notify('');
+    if (!dialog.open) returnFocus = trigger || document.activeElement;
     dialog.className = wide ? 'wide' : '';
     dialog.setAttribute('aria-labelledby', 'dialog-title');
     const h = el('h2', { id: 'dialog-title', tabindex: '-1' }, heading);
     dialog.replaceChildren(div('dialog-body stack',
-      div('dialog-head row between', h, iconButton('Close', dismiss, 'close')), body));
+      div('dialog-head row between', h, iconButton('Close', dismiss, 'close')),
+      !demo && Ledger.practice(data) && line('Fictional practice · Use invented details only. Keep personal data out of this record.', 'notice'),
+      body));
     if (!dialog.open) dialog.showModal();
     dialog.scrollTop = 0;
     h.focus({ preventScroll: true });
@@ -187,8 +207,11 @@ const Client = (() => {
       notify('Record closed. Reopen a saved .lhv file to continue.');
     }
     if (demo) {
+      const key=state.practice?.key;
       reset();
-      document.querySelector('[data-action="demo"]').focus();
+      const trigger=key ? Array.from(document.querySelectorAll('[data-case]')).find(b=>b.dataset.case===key)
+        : document.querySelector('[data-action="demo"]');
+      trigger?.focus();
       return;
     }
     modal('Lock and close?', div('stack',
@@ -205,7 +228,7 @@ const Client = (() => {
   });
   window.addEventListener('pagehide', reset);
 
-  function start(record, isDemo) {
+  function start(record, isDemo, practice=null) {
     reset();
     // Add random link targets only after authenticating the original version.
     data = { ...record, patient: record.patient || record.rows[0]?.patient, notes: record.notes.map(n => ({
@@ -216,6 +239,10 @@ const Client = (() => {
     applyLinks();
     if (data.focus) restoreFocus();
     if (!data.rows.length) view = 'notes';
+    if (practice) {
+      state.practice=practice;
+      view='journey';
+    }
     render();
   }
   function passphrase(creating) {
@@ -233,7 +260,7 @@ const Client = (() => {
         const text = await readFile(file, 32);
         if (!current()) return;
         const record = await Vault.open(text, pass.value);
-        checkAlias(record.patient || record.rows[0]?.patient);
+        checkAlias(record.patient || record.rows[0]?.patient, Ledger.practice(record));
         return () => start(record, false);
       } finally {
         pass.value = '';
@@ -255,7 +282,7 @@ const Client = (() => {
           const retry = () => {
             const bytes = crypto.getRandomValues(new Uint8Array(6));
             const suffix = Array.from(bytes, n => n.toString(16).padStart(2, '0')).join('');
-            const name = 'record-' + suffix + '.lhv';
+            const name = (Ledger.practice(data) ? 'fictional-practice-record-' : 'record-') + suffix + '.lhv';
             filename.textContent = 'Look for ' + name + ' in your downloads.';
             download(name, sealed, 'application/octet-stream');
           };
@@ -287,6 +314,7 @@ const Client = (() => {
       throw Error('This would exceed the encrypted file limit. Use a smaller batch.');
   }
   function visitKey(r) {
+    if (data.ledger) return Ledger.key(data,r);
     return JSON.stringify([r.patient,r.date,r.time,r.source,r.test,r.code,r.specimen,r.panel]);
   }
   const isEncounter = n => ['Visit','Episode'].includes(n.kind) && Intake.calendar(n.date);
@@ -296,15 +324,23 @@ const Client = (() => {
       const link = links.get(visitKey(row));
       // Derived, non-enumerable fields keep the original observation unchanged.
       Object.defineProperties(row, {
+        _meta: {configurable:true, value:sourceInfo(row)},
         _visit: {configurable:true, value:link?.visitId || ''},
         _lab: {configurable:true, value:link?.lab || false}
       });
     }
+    for (const row of data.history)
+      Object.defineProperty(row,'_meta',{configurable:true, value:sourceInfo(row)});
+    const gaps = Dimensions.gaps(data.rows);
+    for (const row of data.rows) Object.defineProperties(row,{
+      _gapKey: {configurable:true,value:gaps.links.get(row)},
+      _uncertainGap: {configurable:true,value:gaps.ambiguous.has(row) || gaps.unmatched.has(row)}
+    });
     state.journey = null;
   }
   function retainLinks(next) {
     const valid = new Set(next.notes.filter(isEncounter).map(n=>n.id));
-    const rows = new Set(next.rows.map(visitKey));
+    const rows = new Set(next.rows.map(r => next.ledger ? Ledger.key(next,r) : visitKey(r)));
     if (next.links) next.links = next.links.filter(l=>valid.has(l.visitId) && rows.has(l.key));
     return next;
   }
@@ -315,7 +351,10 @@ const Client = (() => {
       join([v.date,v.encounterKind||v.kind,v.topic,v.source,v.text.slice(0,70)])])], row._visit || '');
     const lab = input('checkbox',{checked:row._lab});
     const panel = input('checkbox');
-    const same = data.rows.filter(r=>row.panel && row.time && r.date===row.date && r.time===row.time &&
+    const same = data.rows.filter(r=>!r._meta?.visitId &&
+      r._meta?.issuer===row._meta?.issuer &&
+      (!row._meta?.id || (row._meta.accession && r._meta?.accession===row._meta.accession)) &&
+      row.panel && row.time && r.date===row.date && r.time===row.time &&
       r.panel===row.panel && r.source===row.source && r.specimen===row.specimen);
     modal('Link to a visit', form('Apply link',()=>{
       const chosen = panel.checked ? same : [row];
@@ -332,16 +371,20 @@ const Client = (() => {
     line('Use only documented links. A shared date does not establish a visit. Choose No link to remove the association.')));
   }
   function timeline() {
-    const visits = data.notes.filter(isEncounter).map(n=>({id:n.id,date:n.date,end:n.through||n.date,kind:n.encounterKind||n.kind}));
+    const visits = data.notes.filter(isEncounter).map(n=>({id:n.id,date:n.date,end:n.through||n.date,kind:(data.ledger && Ledger.encounter(data,n).kind)||n.encounterKind||n.kind, category:n.encounterKind}));
     if (!visits.length) return div('panel stack',title('Add a visit to start your timeline'),
       line('In Clinical Notes, choose Visit or Episode and enter its exact date. Keep approximate dates as notes.'),
       !demo && button('Add an entry',()=>addData('note'),'primary'));
     return div('stack',line('Use a result’s detail window to link it to a documented visit. The comparison view also shows nearby dates.'),
-      Journey.view(context(),{key:'session',question:data.focus?.question || 'Care timeline',visits,stories:[],
+      Journey.view(context(),{key:'session',question:data.focus?.question || 'Care timeline',visits,stories:state.practice?.stories || Insights.stories(data,visits),
       focus:groupRows().filter(g=>state.trendKeys?.includes(g.key)).map(g=>g.test)}));
   }
   function commit(next, target, message, selected) {
     if (demo) return;
+    if (state.rules && next.rows!==data.rows) {
+      delete state.rules;
+      message += ' Recheck local mappings for this update.';
+    }
     // A confirmed, current comparison must be rechecked when clinical inputs
     // change. A retained historical entry remains dated to its earlier source.
     const evidence = n => !n.review && !['Question', 'Missing report'].includes(n.kind);
@@ -380,6 +423,7 @@ const Client = (() => {
   }
   function nextNote(item, previous, patient) {
     if (demo || (previous && !data.notes.includes(previous))) throw Error('Reopen the note first.');
+    if (previous && sourced(previous)) throw Error(protectedMessage);
     const note = Vault.note(item.review ? item : { ...item, id: previous?.id || Vault.newId(), revision: Vault.newId() });
     if (previous && previous.id !== note.id) throw Error('The record link changed.');
     const notes = previous ? data.notes.map(n => n === previous ? note : n) : [...data.notes, note];
@@ -439,6 +483,7 @@ const Client = (() => {
   }
   function editNote(n) {
     if (demo) return;
+    if (sourced(n)) return notify(protectedMessage);
     if (n.review) Care.edit(context(), n);
     else modal('Edit note', noteForm(n), true);
   }
@@ -447,12 +492,15 @@ const Client = (() => {
     const visit = n.visitId && data.notes.find(v => v.id === n.visitId && ['Visit','Episode'].includes(v.kind));
     modal(n.kind, div('stack', line(join([n.date || 'Date unclear', n.status, n.topic])),
       line(n.text,'pre'), line(join([n.source, n.author, n.specialty]) || 'No source details recorded.'),
+      data.ledger?.origins && sourced(n) && line(join([Ledger.origin(data,n.id)?.issuer, Ledger.origin(data,n.id)?.originalId])),
       n.visitId && (visit ? button('Open linked ' + visit.kind.toLowerCase(), () => noteDetail(visit)) : line('Linked visit unavailable.')),
       check('Include the note text in my visit summary', include(n, n.kind)),
-      div('actions', !demo && button('Edit note', () => editNote(n), '', 'edit'),
-        !demo && button('Delete', () => removeNote(n), 'quiet'), button('Done', dismiss, 'primary'))));
+      sourced(n) && line(protectedMessage),
+      div('actions', !demo && !sourced(n) && button('Edit note', () => editNote(n), '', 'edit'),
+        !demo && !sourced(n) && button('Delete', () => removeNote(n), 'quiet'), button('Done', dismiss, 'primary'))));
   }
   function removeNote(item) {
+    if (sourced(item)) return notify(protectedMessage);
     if (demo) return;
     modal('Delete this note?', div('stack', line(item.text, 'pre'),
       line('This removes the note from the open record. Previous downloads are unchanged.'),
@@ -487,7 +535,7 @@ const Client = (() => {
       }
       const row = Intake.row(raw);
       checkAlias(row.patient);
-      const stage = Intake.stage(data.rows, [row]);
+      const stage = data.ledger ? Ledger.stage(data,[row]) : Intake.stage(data.rows, [row]);
       if (previous && stage[0].index !== data.rows.indexOf(previous))
         throw Error('The patient, collection details and source must stay the same for a correction.');
       return () => review(stage, back);
@@ -521,6 +569,7 @@ const Client = (() => {
   function importForm(fhir, back) {
     const file = input('file', { accept: fhir ? '.json,application/json' : '.csv,text/csv', required: true });
     return form('Review file', async current => {
+      if (Ledger.practice(data)) throw Error('Use a matching fictional package for updates to this practice record.');
       const text = await readFile(file, 4);
       if (!current()) return;
       const rows = fhir ? Intake.fhir(text) : Intake.csv(text);
@@ -538,7 +587,7 @@ const Client = (() => {
             button('Preview demo', () => start({ ...blank(), rows: examples }, true), 'primary', 'eye'))));
       }
       checkAlias(rows[0].patient);
-      const stage = Intake.stage(data.rows, rows);
+      const stage = data.ledger ? Ledger.stage(data,rows) : Intake.stage(data.rows, rows);
       return () => review(stage, back, fhir);
     }, title(fhir ? 'FHIR JSON' : 'CSV results', 'h3'),
     fhir ? line('Choose one Observation or a collection Bundle of Observations for one Patient/local-id. Use final or corrected quantities. Component panels and unsupported fields may require manual entry.')
@@ -555,8 +604,18 @@ const Client = (() => {
     function show(mode) {
       const back = () => show(mode);
       if (!drafts.has(mode)) drafts.set(mode, mode === 'manual' ? manualForm(null, back)
+        : mode === 'package' ? PackageReview.inputForm({...context(),readFile,pager,checkAlias,validateSize,
+          accept: next => {
+            if (next === data) {dismiss(); notify('The current record is unchanged.'); return;}
+            const lost = (data.focus?.keys.length||0) - (next.focus?.keys.length||0);
+            state = {}; dayRange = null;
+            commit(next,next.rows.length ? 'changes' : 'notes',
+              'Package applied. Save an encrypted copy.' + (lost ? ' Recheck your saved tests.' : ''));
+            if (data.focus) restoreFocus();
+          }})
         : mode === 'note' ? noteForm() : importForm(mode === 'fhir', back));
-      const tabs = div('tabs', [['manual', 'Manual'], ['csv', 'CSV'], ['fhir', 'FHIR'], ['note', 'Note']].map(([id, name]) =>
+      const tabs = div('tabs', [['manual', 'Manual'], ['csv', 'CSV'], ['fhir', 'FHIR'], ['package', 'Package'], ['note', 'Note']]
+        .filter(([id]) => !Ledger.practice(data) || !['csv','fhir'].includes(id)).map(([id, name]) =>
         el('button', { type: 'button', 'aria-current': String(mode === id), 'aria-pressed': String(mode === id),
           onclick: () => show(id) }, name)));
       modal(active ? 'Add data' : 'Start a record', div('stack', tabs,
@@ -570,7 +629,7 @@ const Client = (() => {
 
   function summaryOf(row) {
     return div('stack', title(row.test, 'h3'), line(join([when(row), row.source, row.specimen, row.panel, row.code])),
-      div('row', el('strong', {}, valueOf(row)), tag(row.status), row.flag && tag(row.flag, true)),
+      div('row', el('strong', {}, valueOf(row)), tag(row._meta?.qualitative?'Qualitative':row.status), row.flag && tag(row.flag, true)),
       line('Reference interval · ' + interval(row) + (row.unit ? ' ' + row.unit : '')),
       row.note && line(row.note, 'pre'));
   }
@@ -633,6 +692,7 @@ const Client = (() => {
       let replacements = 0, chosen;
       for (const e of conflicts) {
         if (pickedActions.get(e) !== 'replace') continue;
+        if (sourceInfo(rows[e.index]).id) throw Error(protectedMessage);
         history.push(rows[e.index]);
         rows[e.index] = e.row;
         chosen ||= e.row;
@@ -641,6 +701,7 @@ const Client = (() => {
       for (const e of fresh) rows.push(e.row);
       if (!fresh.length && !replacements) return () => { dismiss(); notify('No changes applied.'); };
       const next = { rows, notes: data.notes, history, patient: rows[0].patient };
+      if (data.ledger) next.ledger=data.ledger;
       if (data.links) next.links = data.links.filter(l=>!conflicts.some(e=>rows[e.index]!==data.rows[e.index] && l.key===visitKey(data.rows[e.index])));
       let lost = 0;
       if (data.focus) {
@@ -689,16 +750,17 @@ const Client = (() => {
   function detail(row, previous = false) {
     modal(previous ? 'Prior result' : 'Result details', div('stack',
       summaryOf(row),
-      !demo && !previous && data.notes.some(isEncounter) && button(row._visit?'Change visit link':'Link to a visit',()=>visitLink(row),'small'),
-      !demo && !previous && !!row._visit && button('Open linked encounter',()=>noteDetail(data.notes.find(n=>n.id===row._visit)),'small'),
+      Insights.details(context(),row,previous),
+      !demo && !previous && !row._meta?.visitId && data.notes.some(isEncounter) && button(row._visit?'Change visit link':'Link to a visit',()=>visitLink(row),'small'),
+      !previous && !!row._visit && button('Open linked encounter',()=>noteDetail(data.notes.find(n=>n.id===row._visit)),'small'),
       previous ? line('This version was replaced. It stays out of charts and visit summaries.', 'notice')
         : check('Include in visit summary', pickRow(row)),
-      div('actions', !previous && !demo && button('Correct result', () => editResult(row), '', 'edit'),
+      div('actions', !previous && !demo && !row._meta?.id && button('Correct result', () => editResult(row), '', 'edit'),
         button('Done', dismiss, 'primary'))));
   }
   function chart(rows) {
     const box = div('chart-wrap');
-    const drawing = new DOMParser().parseFromString(Chart.plot(rows), 'image/svg+xml').documentElement;
+    const drawing = new DOMParser().parseFromString(Chart.plot(rows, data.notes), 'image/svg+xml').documentElement;
     if (drawing.namespaceURI !== svgNS || drawing.localName !== 'svg')
       return line('This chart is unavailable. All results are in the table.', 'notice');
     box.append(document.importNode(drawing, true));
@@ -714,11 +776,52 @@ const Client = (() => {
     box.addEventListener('keydown', openPoint);
     return box;
   }
+  // Observe only connected tables. A removed record must release its content.
+  if (typeof customElements !== 'undefined' && typeof ResizeObserver !== 'undefined') {
+    customElements.define('lhv-columns', class extends HTMLElement {
+      connectedCallback() {
+        const region=this.lastElementChild, controls=this.firstElementChild;
+        const [left,right]=controls.querySelectorAll('button');
+        const update=()=>{
+          const end=region.scrollWidth-region.clientWidth;
+          controls.hidden=end<=1;
+          left.setAttribute('aria-disabled',String(region.scrollLeft<=1));
+          right.setAttribute('aria-disabled',String(region.scrollLeft>=end-1));
+        };
+        this.observer=new ResizeObserver(update);
+        this.observer.observe(region);
+        this.observer.observe(region.querySelector('table'));
+        region.onscroll=update;
+        update();
+      }
+      disconnectedCallback() {
+        this.observer?.disconnect();
+        if (this.lastElementChild) this.lastElementChild.onscroll=null;
+      }
+    });
+  }
+  function scrollTable(region) {
+    const scroll=dir=>{ region.scrollLeft+=dir*Math.max(64,Math.floor(region.clientWidth*.72)); };
+    const step=(dir,label,arrow)=>el('button',{type:'button',class:'btn small',
+      'aria-label':label,onclick:()=>scroll(dir)},arrow);
+    region.addEventListener('keydown',e=>{
+      if(e.target!==region || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      if(e.key==='ArrowRight') scroll(1);
+      else if(e.key==='ArrowLeft') scroll(-1);
+      else if(e.key==='Home') region.scrollLeft=0;
+      else if(e.key==='End') region.scrollLeft=region.scrollWidth;
+      else return;
+      e.preventDefault();
+    });
+    return el('lhv-columns',{},div('row column-tools',
+      step(-1,'Scroll table left','←'),line('More columns · use arrows or swipe'),
+      step(1,'Scroll table right','→')),region);
+  }
   function table(name, headings, bodies) {
-    return el('div', { class: 'table-wrap', role: 'region', 'aria-label': name, tabindex: '0' },
+    return scrollTable(el('div', { class: 'table-wrap', role: 'region', 'aria-label': name, tabindex: '0' },
       el('table', { 'aria-label': name },
         el('thead', {}, el('tr', {}, headings.map(h => el('th', { scope: 'col' }, h)))),
-        el('tbody', {}, bodies)));
+        el('tbody', {}, bodies))));
   }
   const cell = (...nodes) => el('td', {}, nodes);
   function resultsTable(rows) {
@@ -734,7 +837,7 @@ const Client = (() => {
             cell(button(row.date, () => detail(row), 'quiet small'), row.time && div('muted', row.time)),
             cell(button(row.test, () => { dismiss(); focusTest({key:seriesKey(row)}); }, 'quiet small'), div('muted', row.specimen)),
             cell(el('strong', {}, valueOf(row)), row.flag && div('row', tag(row.flag, Trends.flag(row) === 'flagged'))),
-            cell(interval(row)), cell(row.source, div('muted', join([row.panel,row.status])))))),
+            cell(interval(row)), cell(row.source, div('muted', join([row.panel,row._meta?.qualitative?'Qualitative':row.status])))))),
         line('Select a date for details or a test to see the trend. Check Visit to include a result in your summary. Flags and reference limits come from the report.'));
       if (nav) box.append(nav);
     }
@@ -742,19 +845,21 @@ const Client = (() => {
     return box;
   }
   function seriesKey(row) {
-    return JSON.stringify([row.test, row.unit, row.source, row.specimen, row.code]);
+    return row._gapKey || Dimensions.key(row);
   }
+  function describeRow(row) {return Dimensions.describe(row,row._meta,state.rules);}
   function groupRows() {
     const map = new Map();
     for (const row of data.rows) {
       const key = seriesKey(row);
-      if (!map.has(key)) map.set(key, { key, test: row.test, group: Catalog.group(row), rows: [] });
+      if (!map.has(key)) map.set(key, { key, test: row.test, group: describeRow(row).group, rows: [] });
       map.get(key).rows.push(row);
     }
     const all = [...map.values()];
     for (const group of all) {
+      group.group=describeRow(group.rows.find(r=>!r._gapKey)||group.rows[0]).group;
       group.rows.sort((a, b) => when(a).localeCompare(when(b)));
-      group.keywords = group.rows.map(r => Catalog.search(r).toLowerCase());
+      group.keywords = group.rows.map(r => (Catalog.search(r)+' '+describeRow(r).terms).toLowerCase());
     }
     return all.sort((a, b) => a.test.localeCompare(b.test));
   }
@@ -799,6 +904,12 @@ const Client = (() => {
           onchange: e => {s.limit = e.target.checked; draw();}})))), slot);
   }
   function history() {
+    const prior=data.ledger?.priorNotes || [];
+    const summary=div('stack',!!prior.length && el('details', {class:'panel'},el('summary',{},'Earlier clinical entries · '+prior.length),
+      [...prior].reverse().map(({note:n,encounter:v})=>div('list-item stack',
+        title(join([n.kind,n.date,n.revision]),'h3'),line(n.text,'pre'), line(join([v?.kind,v?.start,v?.end,n.source])),
+        n.review && line(join([n.review.decision,n.review.monitoring,n.review.followUp]))))));
+    if (!data.history.length && prior.length) return summary;
     if (!data.history.length) return div('panel empty', title('No replaced results'),
       line('When you replace a result during review, the earlier version appears here.'));
     const box = div('panel stack');
@@ -808,7 +919,7 @@ const Client = (() => {
         div('list-item row between', div('', title(join([row.test, valueOf(row)]), 'h3'),
           line(join([when(row), row.source, row.specimen]))),
         button('View prior result', () => detail(row, true), 'small', 'clock')));
-      box.replaceChildren(title('Replaced results'),
+      box.replaceChildren(summary,title('Replaced results'),
         line('Latest replacements first. The dates are collection dates. Prior versions stay out of charts and visit summaries.'),
         div('compact-list', cards));
       const nav = pager(page, rows.length, 20, draw);
@@ -841,19 +952,22 @@ const Client = (() => {
     }
     function confirmExport() {
       if (selectedNotes.length > 1000) { notify('Select no more than 1,000 notes and questions.'); return; }
-      const filename = 'visit-summary-' + Vault.newId().slice(0,12) + '.html';
+      const practice = Ledger.practice(data);
+      const prefix = demo ? 'fictional-demo-' : practice ? 'fictional-practice-' : '';
+      const filename = prefix + 'visit-summary-' + Vault.newId().slice(0,12) + '.html';
       modal('Download visit summary?', div('stack',
-        line(join([count(rows.length, 'result'), count(selectedNotes.length, 'note'), demo && 'Fictional demo'])),
+        line(join([count(rows.length, 'result'), count(selectedNotes.length, 'note'), demo ? 'Fictional demo' : practice && 'Fictional practice'])),
         line('This HTML file is unencrypted. Review notes and source details for names or identifying information. Keep the download private.', 'notice'),
         line('To print, open ' + filename + ' in your browser. Turn off print headers and footers to omit local file paths.'),
+        line('Before sharing a PDF, check its properties. Your computer may include your account name as the author.'),
         div('actions', button('Back', dismiss, 'quiet'), button('Download summary', () => {
-          const documentText = Vault.report(rows, selectedNotes.map(({date,kind,text}) => ({date,kind,text})), demo);
+          const documentText = Vault.report(rows, selectedNotes.map(({date,kind,text}) => ({date,kind,text})), demo, practice);
           download(filename, documentText, 'text/html;charset=utf-8');
           dismiss();
           notify('Open ' + filename + ' to view or print your summary.');
         }, 'primary', 'download'))));
     }
-    return div('panel stack', div('panel-head', title(demo ? 'Fictional visit summary' : 'Visit summary'),
+    return div('panel stack', div('panel-head', title(demo ? 'Fictional visit summary' : Ledger.practice(data) ? 'Fictional practice · Visit summary' : 'Visit summary'),
       div('actions', !demo && button('Add a visit question', newQuestion, 'small'), button('Clear selection', () => { picked.clear(); drafts.clear(); render(); }, 'quiet small'),
         button('Print brief', confirmExport, 'primary', 'download'))),
       line('This unencrypted copy includes the details below. The record alias field, private result comments and history are omitted. Check selected text for identifying details.', 'notice'),
@@ -861,8 +975,8 @@ const Client = (() => {
       !!rows.length && table('Selected results', ['Collected', 'Test', 'Result', 'Reference', 'Source', 'Selection'],
         rows.map(row => el('tr', {}, cell(when(row)),
           cell(row.test, div('muted', join([row.code, row.specimen, row.panel]))),
-          cell(valueOf(row), row.status === 'missing' && row.unit && ' ' + row.unit, row.flag && div('muted', row.flag)),
-          cell(interval(row)), cell(row.source, div('muted', row.status)),
+          cell(valueOf(row), row.status === 'missing' && !row._meta?.qualitative && row.unit && ' ' + row.unit, row.flag && div('muted', row.flag)),
+          cell(interval(row)), cell(row.source, div('muted', row._meta?.qualitative?'Qualitative':row.status)),
           cell(iconButton('Remove ' + row.test + ' from summary', () => remove(row), 'close'))))),
       !!selectedNotes.length && title(count(selectedNotes.length, 'note'), 'h3'),
       !!selectedNotes.length && div('compact-list', selectedNotes.map(n => div('list-item stack',
@@ -872,8 +986,9 @@ const Client = (() => {
   }
   function renderHeader() {
     header.hidden = false;
-    if (demo) header.replaceChildren(tag('Fictional demo'), button('Exit demo', lock, 'small', 'close'));
-    else header.replaceChildren(line(dirty ? 'Unsaved changes' : 'No new changes'),
+    if (demo) header.replaceChildren(tag('Fictional demo'), button(state.practice?'Back to gallery':'Exit demo', lock, 'small', 'close'));
+    else header.replaceChildren(...(Ledger.practice(data) ? [tag('Fictional practice',true)] : []),
+      line(dirty ? 'Unsaved changes' : 'No new changes'),
       button('Save encrypted file', saveFile, 'small', 'save'), button('Lock', lock, 'small', 'lock'));
   }
   function go(next) {
@@ -885,16 +1000,17 @@ const Client = (() => {
     welcome.hidden = true;
     dashboard.hidden = false;
     renderHeader();
-    const heading = el('h1', { tabindex: '-1' }, demo ? 'Fictional record' : alias() || 'My notes');
-    const head = div('record-head', div('', line(demo ? 'Read-only demo' : 'Open record', 'eyebrow'),
+    const heading = el('h1', { tabindex: '-1' }, demo ? (state.practice?.title || 'Fictional record') : alias() || 'My notes');
+    const head = div('record-head', div('', line(demo ? 'Read-only demo' : Ledger.practice(data) ? 'Fictional practice · Invented details only' : 'Open record', 'eyebrow'),
       heading, line(join([count(data.rows.length, 'result'), count(data.notes.filter(n => !n.review).length, 'note'), data.notes.some(n => n.review) && count(data.notes.filter(n => n.review).length, 'review')]))),
       div('actions', !demo && button('My focus', focusForm, 'small'),
         !demo && button(view === 'notes' ? 'Add note' : 'Add data', () => addData(view === 'notes' ? 'note' : 'manual'), 'primary', 'plus'),
         view === 'trends' && data.rows.length > 0 && button('Review flags by test', () => tour(0), '', 'chart')));
     const sections = [
-      ['trends', 'Trends', () => Trends.view(context())], ['journey','Care timeline',timeline], ['visit','Prepare for Visit',summary],
-      ['notes','Clinical Notes',() => Notebook.view(context())], ['meds','Medications',() => Care.view(context())],
-      ['results','Results',results], ['history','History',history], ['about','About this site',methods]
+      ['trends', 'Trends', () => Trends.view(context())], ['changes','Changes',()=>Insights.view(context())],
+      ['journey','Care timeline',timeline], ['episodes','Compare visits',()=>Episodes.view(context())], ['visit','Prepare for Visit',summary],
+      ['notes','Clinical Notes',() => Notebook.view(context())], ['meds','Medications',() => div('stack', Treatments.view(context()), Care.view(context()))],
+      ['results','Results',results], ['history','History',history], ['estimates','Calculations',()=>Estimates.view(context())], ['about','About this site',methods]
     ];
     const tabs = el('nav', { class: 'tabs', 'aria-label': 'Record sections' },
       sections.map(([key, text]) => el('button', { type: 'button', 'aria-current': view === key ? 'page' : null,
@@ -956,7 +1072,7 @@ const Client = (() => {
   }
   function context() {
     return { get data(){return data;}, demo, state, el, div, line, title, tag, button, input, select, field, check,
-      count, join, when, valueOf, interval, notify, modal, dismiss, form, detail, include, go, render, addData, editNote,
+      count, join, when, valueOf, interval, notify, modal, dismiss, form, detail, include, go, render, addData, editNote, sourced, table, scrollTable, cell, pager, download, focusTest, readFile,
       removeNote, noteDetail, groupRows, resultsTable, chart, saveNote, get alias(){return alias();}, get dayRange(){return dayRange;},
       setDayRange(value){
         dayRange = value && [...value];
@@ -974,12 +1090,25 @@ const Client = (() => {
       line('No latest result has a recognized high, low or abnormal flag in this date range. A missing flag tells us nothing about the result.'),
       button('See results', () => { dismiss(); go('results'); })));
     const g = items[index], row = g.row;
-    const related = data.notes.filter(n => !n.review && n.date === row.date);
+    const anchor=data.notes.reduce((last,n)=>n.date>last?n.date:last,
+      data.rows.reduce((last,r)=>r.date>last?r.date:last,row.date));
+    const age=Math.round((Date.parse(anchor)-Date.parse(row.date))/86400000);
+    const later=data.rows.filter(r=>r.test===row.test && r.date>row.date && r.status!=='missing' &&
+        seriesKey(r)!==g.key).sort((a,b)=>when(b).localeCompare(when(a)))[0];
+    const linked = row._visit && data.notes.find(n=>n.id===row._visit && isEncounter(n));
+    const related = data.notes.filter(n => !n.review && n!==linked && n.date === row.date);
     modal('Latest flags by test', div('stack',
       line('Flagged results · ' + (index + 1) + ' of ' + items.length, 'eyebrow'),
       line('This review checks the latest calendar day for each test in the date window. Each series can end on a different date, even years ago. A flag cannot show current urgency.'),
+      line(age===0 ? 'Recorded on the last date in this record, '+anchor+'.' :
+        'Historical result · '+row.date+' · '+count(age,'day')+' before the last date on file ('+anchor+').',
+        age>90?'notice':'muted'),
+      later && div('stack',line('Another series has a later report with this test name. It stays separate. Check the source, sample and method before comparing.'),
+        button(join(['See later report',later.date,later.source,later.specimen,later._meta?.issuer]),()=>detail(later),'small')),
       g.day.length > 1 && line(count(g.day.length, 'result') + ' on this date. Check each draw in Results.'),
       summaryOf(row), check('Include in visit summary', pickRow(row)),
+      linked && button('Open linked encounter · '+linked.date,()=>noteDetail(linked),'small'),
+      button('Check source and calculations',()=>detail(row),'small quiet'),
       !!related.length && el('details', {}, el('summary',{}, 'Also recorded that day · ' + related.length),
         line('A shared date does not show a cause or confirm a link.'),
         related.map(n => button(n.kind + ' · ' + n.text.slice(0,70), () => noteDetail(n), 'quiet small'))),
@@ -991,6 +1120,8 @@ const Client = (() => {
     const groups = groupRows();
     return div('stack', div('panel stack', title('How to read this dashboard'),
       line('Choose a test in Trends. Its source, specimen, unit and code stay separate. Select a plotted point to see the original entry.'),
+      line('Changes compares each exact measurement with earlier collection days. Select a date for the input records, exclusions and formulas. A reference midpoint is not a treatment target.'),
+      line('Compare visits separates documented links from nearby readings. Calculations shows optional estimates with their assumptions.'),
       line('Normal shows the main results. Advanced adds event groups and date controls. Notes with approximate dates stay in Clinical Notes.'),
       line('Each result keeps its own reference limits and report flag. A blank flag or a missing value is not a normal result.'),
       line('The flag review checks every draw on the latest date for each series in this window. Only recognized source flags count. For ties, check each draw in Results.'),
@@ -1001,17 +1132,26 @@ const Client = (() => {
       div('panel stack', title('Test groups in this file'),
         line('Groups and search terms help you find entries. Similar names may represent different measurements.'),
         !groups.length && line('Groups appear as you add results.'),
-        Catalog.available(data.rows).map(name => el('details', {}, el('summary',{},name),
+        Catalog.groups.filter(n=>groups.some(g=>g.group===n)).map(name => el('details', {}, el('summary',{},name),
           groups.filter(g => g.group === name).map(g => button(join([g.test, g.rows[0].unit, g.rows[0].source, g.rows[0].specimen, g.rows[0].code]),
             () => focusTest(g), 'quiet small'))))));
   }
   function about() {
+    if (typeof Practice !== 'undefined') {
+      modal('Exploring the examples',div('stack',
+        line('Every history is fictional. The size of a record and the course of a condition here cannot predict another person’s experience.'),
+        line('Care timeline starts at a highlighted visit. Use Changes to examine earlier readings or Compare visits to explore a different period.'),
+        line('This practice gallery runs offline. Avoid entering personal information. Use the separate offline viewer for real records.'),
+        button('Done',dismiss,'primary')));
+      return;
+    }
     modal('About this tool', div('stack',
-      line('Longitudinal Health Visualizer · v0.1.0', 'eyebrow'),
+      line('Longitudinal Health Visualizer · v0.2.0-preview.2', 'eyebrow'),
       title('One local file per child', 'h3'),
       line('No account or portal connection is needed. Only open records on a trusted device. Save an encrypted .lhv copy after changes. Lock closes the record and clears this page.'),
       title('Reading the charts', 'h3'),
       line('Select a point or collection date to inspect the source. Series separate test names, units, sources, specimen labels and codes. Multiple draws on the same day may overlap.'),
+      line('A break can mark a missing value, a long interval or a recorded intervention. Open the break details for dates. The line between measurements does not show what happened between them.'),
       line('Compare exact readings only. Check the details for missing values or reported limits. Group labels help you find tests. They do not establish that tests are equivalent.'),
       title('Preparing for a visit', 'h3'),
       line('Choose individual results and notes, then open Prepare for Visit. Downloaded summaries are unencrypted. Print only from the separate summary file.'),
@@ -1038,6 +1178,23 @@ const Client = (() => {
       byId('theme').setAttribute('aria-pressed', String(dark));
     }
   };
+  if (typeof Practice !== 'undefined') {
+    byId('main').append(Gallery.privacy({el}),
+      el('details',{class:'muted'}, el('summary',{},'Terms and attribution'),
+        line('Use these invented examples for learning. LOINC® identifiers accompany selected fictional results. LOINC is a registered trademark of Regenstrief Institute, Inc.'),
+        el('a',{href:'https://loinc.org/kb/license#:~:text=This%20material%20contains%20content%20from%20LOINC',rel:'noreferrer'},
+          'LOINC copyright notice and license · section 10.1')));
+    welcome.replaceChildren(Practice.home({el,div,button,title},profile=>{
+      if (active) return;
+      try {
+        const record=Practice.open(profile);
+        start(record,true,profile);
+        window.scrollTo(0,0);
+      } catch {
+        reset(); notify('Could not open the example. Check the matching offline build.');
+      }
+    }));
+  }
   for (const node of document.querySelectorAll('[data-action]')) {
     node.addEventListener('click', actions[node.dataset.action]);
   }

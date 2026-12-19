@@ -65,6 +65,16 @@
 }
 .plot-tip-top { top: 0; }
 .plot-tip-bottom { bottom: 0; }
+.plot-gap {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: .15rem .65rem;
+  margin-top: .4rem; padding: .28rem .65rem; border-left: 3px solid var(--plot-color, var(--muted));
+  font-size: .82rem; line-height: 1.5; color: var(--muted); background: var(--faint);
+  overflow-wrap: anywhere;
+}
+.plot-gap strong { color: var(--ink); font-weight: 600; }
+.plot-gap .btn { padding: .18rem .35rem; text-align: left; text-decoration: underline; }
+.plot-gaps summary { cursor: pointer; font-size: .85rem; }
+.series-plot .chart-gap { font-size: 11px; }
 .plot-choice { text-align: left; justify-content: flex-start; }
 .plot-key, .plot-help, .plot-ends { color: var(--muted); font-size: .81rem; line-height: 1.48; }
 .plot-key { gap: .25rem 1rem; }
@@ -106,3 +116,6 @@
   .plot-clock .plot-date-end { transform: translateY(15px); }
   .plot-clock .plot-frame { margin-bottom: .75rem; }
 }
+
+.plot-limit { stroke:var(--teal); stroke-width:2.4; opacity:.8; }
+.plot-midpoint { stroke:var(--muted); stroke-width:1.4; stroke-dasharray:6 4; }

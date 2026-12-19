@@ -111,7 +111,7 @@ const Vault = (() => {
   }
 
   // A print selection may consist solely of notes. It never needs an alias.
-  function selection(results, entries) {
+  function selection(results, entries, ledger = false, print = false) {
     check(Array.isArray(results) && results.length <= 5000
       && Array.isArray(entries) && entries.length <= 1000);
     const rows = Array.from(results, row);
@@ -122,14 +122,17 @@ const Vault = (() => {
       check(!ids.has(id));
       ids.add(id);
     }
-    if (rows.length) {
+    // A ledger also validates the source IDs of separate, simultaneous
+    // draws. Legacy records still require distinct eight-field identities.
+    if (print && typeof Ledger !== 'undefined') Ledger.printSelection(results);
+    else if (rows.length && !ledger) {
       const staged = Intake.stage([], rows);
       check(staged.length === rows.length && staged.every(entry => entry.kind === 'new'));
     }
     return {rows, notes};
   }
 
-  function focus(input, rows) {
+  function focus(input, data) {
     fields(input, ['question', 'keys', 'start', 'end']);
     const question = checkedText(input.question, 600, true);
     const start = checkedText(input.start, 10), end = checkedText(input.end, 10);
@@ -138,7 +141,9 @@ const Vault = (() => {
       && Object.keys(input.keys).length === input.keys.length);
     // Match the exact series key against current rows without parsing arbitrary
     // JSON from a saved selection. A replaced result may have changed units.
-    const current = new Set(rows.map(r => JSON.stringify([r.test, r.unit, r.source, r.specimen, r.code])));
+    const current = new Set(data.rows.map(r => data.ledger
+      ? Ledger.series(data, r)
+      : JSON.stringify([r.test, r.unit, r.source, r.specimen, r.code])));
     const keys = Array.from(input.keys, key => checkedText(key, 5000));
     check(new Set(keys).size === keys.length && keys.every(key => current.has(key)));
     return {question, keys, start, end};
@@ -147,17 +152,22 @@ const Vault = (() => {
   function record(input) {
     const named = input && own(input, 'patient');
     fields(input, named ? ['rows', 'notes', 'history', 'patient'] : ['rows', 'notes', 'history'],
-      named ? ['focus','links'] : []);
+      named ? ['focus','links','ledger'] : []);
     check(Array.isArray(input.history) && input.history.length <= 10000);
-    const {rows, notes} = selection(input.rows, input.notes);
+    const {rows, notes} = selection(input.rows, input.notes, own(input,'ledger'));
     const history = Array.from(input.history, row);
+    if (typeof Ledger !== 'undefined' && !own(input,'ledger')) {
+      check(!Ledger.practiceAlias(input.patient || rows[0]?.patient));
+    }
     // Only replacements enter history. Every revision needs a current
     // counterpart, using the same fields as Intake.stage (including patient).
     const identity = r => JSON.stringify([
       r.patient, r.date, r.time, r.source, r.test, r.code, r.specimen, r.panel
     ]);
     const current = new Set(rows.map(identity));
-    check(history.every(r => current.has(identity(r))));
+    // Ledger records also retain prior versions with a corrected collection
+    // time, source or label. Validate those against the stable identifier.
+    if (!own(input, 'ledger')) check(history.every(r => current.has(identity(r))));
     // A saved note always belongs to one alias, even before the first result.
     if (!named) {
       check(rows.length || !notes.length);
@@ -166,7 +176,12 @@ const Vault = (() => {
     const {patient} = input;
     check(patient === Intake.patient(patient) && (!rows.length || rows[0].patient === patient));
     const validated = {rows, notes, history, patient};
-    if (own(input, 'focus')) validated.focus = focus(input.focus, rows);
+    if (own(input, 'ledger')) {
+      validated.ledger = Ledger.validate(input.ledger, {...validated,links:input.links});
+      current.clear();
+      for (const r of rows) current.add(Ledger.key(validated,r));
+    }
+    if (own(input, 'focus')) validated.focus = focus(input.focus, validated);
     if (own(input,'links')) {
       const visits = new Set(notes.filter(n => n.id && ['Visit','Episode'].includes(n.kind)
         && Intake.calendar(n.date)).map(n => n.id));
@@ -268,7 +283,15 @@ const Vault = (() => {
       const json = new TextDecoder('utf-8', {fatal: true, ignoreBOM: true}).decode(data);
       const parsed = JSON.parse(json);
       const validated = record(parsed);
-      check(json === JSON.stringify(validated));
+      // Compare against the original authenticated schema before upgrading a
+      // legacy gallery record. Only the verified pair can add this one field.
+      let canonical = validated;
+      if (validated.ledger?.practice && !own(parsed.ledger,'practice')) {
+        const ledger = {...validated.ledger};
+        delete ledger.practice;
+        canonical = {...validated,ledger};
+      }
+      check(json === JSON.stringify(canonical));
       return validated;
     } catch {
       throw new Error('Could not open this file. Check the password and use an intact, supported encrypted file.');
@@ -280,28 +303,55 @@ const Vault = (() => {
   const entities = {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'};
   const escape = value => value.replace(/[&<>"']/g, ch => entities[ch]);
 
-  function resultLine(r) {
+  function resultLine(r, label) {
     const detail = (label, value) => value ? `<small>${label ? label + ' ' : ''}${escape(value)}</small>` : '';
     return `<tr>
       <td>${escape(r.date)}${detail('', r.time)}</td>
       <th scope="row">${escape(r.test)}${detail('Code', r.code)}${detail('Specimen', r.specimen)}${detail('Panel', r.panel)}</th>
       <td>${escape(r.value || '—')} ${escape(r.unit)}${detail('Flag', r.flag)}</td>
       <td>${detail('Low', r.low)}${detail('High', r.high)}${r.low || r.high ? '' : '—'}</td>
-      <td>${escape(r.source)}${detail('', r.status)}</td>
+      <td>${escape(r.source)}${detail('', r.status)}${detail('', label)}</td>
     </tr>`;
   }
 
-  function noteBlock(n) {
-    return `<article><h3>${escape(n.kind)} · ${escape(n.date || 'Undated')}</h3><p>${escape(n.text)}</p></article>`;
+  function noteBlock(n, label) {
+    // Print engines can fragment a single article taller than a sheet.
+    // Keep a fiction label with each short continuation, including pasted
+    // multiline text. Leave the selected text (and personal notes) intact.
+    const parts=[];
+    if (!label) parts.push(n.text);
+    else {
+      let chunk='', lines=0;
+      for (const token of n.text.match(/\r\n|[\r\n]|[^\S\r\n]|\S{1,90}/gu) || []) {
+        if (chunk && (lines>=17 || chunk.length+token.length>760)) {
+          parts.push(chunk); chunk=''; lines=0;
+        }
+        chunk+=token;
+        if (/^[\r\n]/.test(token)) lines++;
+      }
+      if (chunk || !parts.length) parts.push(chunk);
+    }
+    return parts.map((part,i)=>`<article><h3>${label ? label + ' · ' : ''}${escape(n.kind)} · ${escape(n.date || 'Undated')}${i ? ' · continued' : ''}</h3><p>${escape(part)}</p></article>`).join('');
   }
 
-  function report(selectedRows, selectedNotes, isDemo) {
-    check(typeof isDemo === 'boolean');
-    const {rows, notes: entries} = selection(selectedRows, selectedNotes);
+  function report(selectedRows, selectedNotes, isDemo, isPractice = false) {
+    check(typeof isDemo === 'boolean' && typeof isPractice === 'boolean');
+    const {rows, notes: entries} = selection(selectedRows, selectedNotes, false, true);
+    // Copy only the selected qualitative finding. Never substitute a comment,
+    // and keep the original data and numeric eligibility unchanged.
+    if (typeof Ledger !== 'undefined') rows.forEach((r,i) => {
+      const value = Ledger.qualitative(selectedRows[i]);
+      if (value) {
+        r.value = value;
+        r.status = 'qualitative';
+      }
+    });
     // Give the printable template only the explicitly selected note fields.
     const notes = entries.map(({date, text, kind}) => ({date, text, kind}));
     check(rows.length || notes.length);
-    const heading = isDemo ? 'Demo · Fictional visit summary' : 'Visit summary';
+    const practice = isPractice || (typeof Ledger !== 'undefined' && Ledger.practiceAlias(rows[0]?.patient));
+    const label = isDemo ? 'Fictional demo' : practice ? 'Fictional practice' : '';
+    const heading = isDemo ? 'Demo · Fictional visit summary' : practice ? 'Fictional practice · Visit summary' : 'Visit summary';
     return `<!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8">
@@ -332,20 +382,22 @@ footer { margin-top: 1.6rem }
 @media print {
   body { color: black; font-size: 10pt; margin: 0; padding: 0 }
   table { min-width: 0 }
+  thead { display: table-header-group }
   div { overflow: visible }
   tr,article { break-inside: avoid }
   h2,h3 { break-after: avoid }
 }
 </style></head><body>
 <header><h1>${heading}</h1>
+${label ? '<p><strong>Invented example. Do not use for patient care.</strong></p>' : ''}
 <p>Selected results and notes only. This copy is unencrypted.</p></header>
 ${rows.length ? `<section><h2 id="results">Results (${rows.length})</h2>
 <div role="region" aria-labelledby="results" tabindex="0"><table aria-labelledby="results">
-<thead><tr><th scope="col">Collected</th><th scope="col">Test</th><th scope="col">Result</th><th scope="col">Reference</th><th scope="col">Source and status</th></tr></thead>
-<tbody>${rows.map(resultLine).join('')}</tbody></table></div></section>` : ''}
+<thead><tr><th scope="col">Collected</th><th scope="col">Test</th><th scope="col">Result</th><th scope="col">Reference</th><th scope="col">Source and status${label ? '<small>' + label + '</small>' : ''}</th></tr></thead>
+<tbody>${rows.map(r => resultLine(r,label)).join('')}</tbody></table></div></section>` : ''}
 ${notes.length ? `<section><h2>Notes (${notes.length})</h2>
-<p>Note dates may be approximate.</p>${notes.map(noteBlock).join('')}</section>` : ''}
-<footer>${isDemo ? 'Fictional demo. ' : ''}Patient alias, result comments and revision history are omitted. Notes include only the date, type and selected text. Selected text may contain identifying details.</footer>
+<p>Note dates may be approximate.</p>${notes.map(n => noteBlock(n,label)).join('')}</section>` : ''}
+<footer>${label ? label + '. ' : ''}Patient alias, result comments and revision history are omitted. Notes include only the date, type and selected text. Selected text may contain identifying details. Check PDF properties for a name or other personal details before sharing.</footer>
 </body></html>`;
   }
 

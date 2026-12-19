@@ -1,0 +1,447 @@
+// SPDX-License-Identifier: 0BSD
+// Optional DOM integration check. Use only a trusted source checkout and the
+// public practice tables. Never execute a supplied HTML file or read a chart.
+'use strict';
+const fs = require('node:fs'), path = require('node:path'), os = require('node:os');
+const {execFileSync} = require('node:child_process');
+const {pathToFileURL} = require('node:url');
+const assert = require('node:assert/strict'), web = require('node:crypto').webcrypto;
+const {JSDOM, VirtualConsole, ResourceLoader} = require('jsdom');
+const root = fs.realpathSync(path.resolve(__dirname,'..'));
+const parent = fs.realpathSync(os.tmpdir());
+assert.ok(parent !== root && !parent.startsWith(root+path.sep), 'Use a temporary directory outside the checkout.');
+assert.ok(fs.existsSync(path.join(root,'gallery','data')), 'Use the full checkout with the public gallery.');
+const temp = fs.mkdtempSync(path.join(parent,'lhv-practice-'));
+const viewerDir = path.join(temp,'viewer');
+
+function python(...args) {
+  return execFileSync('python3',['-B',...args],{cwd:root,encoding:'utf8',stdio:['ignore','pipe','pipe']});
+}
+
+function prep(id,prior=false) {
+  const out=path.join(temp,id+(prior?'-prior':'')+'.json');
+  python('scripts/prepare.py','--demo',id,...(prior?['--before-correction']:[]),'--out',out);
+  return fs.readFileSync(out);
+}
+function screen(html,url,width) {
+ const errors=[],requests=[],downloads=[],objects=new Map();
+ const log=new VirtualConsole();log.on('jsdomError',e=>errors.push(e.detail?.stack||e.message));
+ log.on('error',e=>errors.push('console '+e));
+ const loader=new class extends ResourceLoader {
+   fetch(){requests.push('resource');return null;}
+ };
+ // The build allows only local assets. Stub network APIs and browser features
+ // that jsdom does not implement. Exercise the real inline script unchanged.
+ const dom=new JSDOM(html,{url,virtualConsole:log,runScripts:'dangerously',resources:loader,
+   pretendToBeVisual:true,beforeParse(w) {
+    const denied=function(){requests.push('network');throw Error('No network in DOM check.');};
+    for(const key of ['XMLHttpRequest','WebSocket','EventSource','fetch']) w[key]=denied;
+    w.navigator.sendBeacon=denied;
+    Object.defineProperty(w,'crypto',{value:web});
+    Object.assign(w,{TextEncoder, TextDecoder,Blob,innerWidth:width,scrollBy:()=>{},scrollTo:()=>{}});
+    w.Element.prototype.scrollIntoView=()=>{};
+    w.ResizeObserver=class { observe(){} disconnect(){} };
+    w.HTMLDialogElement.prototype.showModal=function(){this.setAttribute('open','')};
+    w.HTMLDialogElement.prototype.close=function(){this.removeAttribute('open')};
+    w.URL.createObjectURL=blob=>{let id='blob:'+web.randomUUID();objects.set(id,blob);return id};
+    w.URL.revokeObjectURL=key=>objects.delete(key);
+    w.HTMLAnchorElement.prototype.click=function(){assert(this.download && objects.has(this.href));downloads.push({name:this.download,blob:objects.get(this.href)})};
+   }});
+ const {document:d}=dom.window, event=t=>new dom.window.Event(t,{bubbles:true});
+ const dialog=d.querySelector('#dialog'),dash=d.querySelector('#dashboard');
+ const one=(css,scope=d)=>{let el=scope.querySelector(css);assert.ok(el,css);return el};
+ const btn=(name,scope=d)=>{let el=Array.from(scope.querySelectorAll('button')).find(n=>(n.getAttribute('aria-label')||n.textContent).trim()===name);assert.ok(el,name);assert(!el.disabled,name+' disabled');return el};
+ const click=(name,scope=d)=>{btn(name,scope).click();assert.equal(errors.length,0,errors[0])};
+ const tab=name=>{click(name,one('nav',dash));assert.equal(one('nav button[aria-current=page]',dash).textContent,name)};
+ const closed=()=>assert(!dialog.open);
+ // Simulate a chosen File. The jsdom picker cannot populate its native FileList.
+ const setFile=buf=>{
+   const ctrl=one('input[type=file]',dialog);
+   Object.defineProperty(ctrl,'files',{value:[new Blob([buf])]});
+   ctrl.required=false;
+ };
+ const wait=async check=>{
+   for(let i=0;i<500;i++){
+     if(errors.length) throw Error('Unexpected application error.');
+     if(check()) return;
+     if(dialog.querySelector('[role=alert]:not([hidden])')) throw Error('Unexpected form alert.');
+     await new Promise(r=>setTimeout(r,20));
+   }
+   throw Error('Timeout');
+ };
+ const submit=async(name,test)=>{click(name,dialog);await wait(test)};
+ const change=(control,value)=>{control.value=value;control.dispatchEvent(event('change'));assert.equal(errors.length,0,errors[0])};
+ const choose=label=>one('select[aria-label="'+label+'"]',dash);
+ const brief=async (id,demo)=>{
+   tab('Results');
+   if(id==='heart'){
+     const finder=one('input[type=search]',dash);
+     finder.value='RVEDVi';finder.dispatchEvent(event('input'));
+     const results=dash.querySelectorAll('tbody tr');
+     assert.equal(results.length,8);
+     for(const r of results)assert(r.textContent.includes('Right ventricle size'));
+   }
+   if(id==='gut')change(choose('Show'),'corrected');
+   const wrap=one('lhv-columns',dash),region=one('.table-wrap',wrap);
+   // jsdom has no layout engine. Simulate a narrow, overflowing table,
+   // then a wider viewport. Safari separately checks real overflow.
+   Object.defineProperties(region,{clientWidth:{value:300,configurable:true},scrollWidth:{value:880}});
+   region.dispatchEvent(event('scroll'));
+   const controls=one('.column-tools',wrap);
+   assert(!controls.hidden);
+   click('Scroll table right',controls);assert(region.scrollLeft>0);
+   click('Scroll table left',controls);assert.equal(region.scrollLeft,0);
+   region.dispatchEvent(new dom.window.KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}));
+   assert(region.scrollLeft>0);
+   region.dispatchEvent(new dom.window.KeyboardEvent('keydown',{key:'Home',bubbles:true}));
+   assert.equal(region.scrollLeft,0);
+   Object.defineProperty(region,'clientWidth',{value:880});
+   region.dispatchEvent(event('scroll'));assert(controls.hidden);
+   one('.visit-check',region).click();
+   const n=downloads.length;
+   one('#visit-count',dash).parentElement.click();
+   click('Print brief',dash);click('Download summary',dialog);
+   assert.equal(downloads.length,n+1);
+   const file=downloads.at(-1),marker=demo?'Fictional demo':'Fictional practice';
+   assert(file.name.startsWith('fictional-'+(demo?'demo':'practice')+'-visit-summary-'));
+   const body=await file.blob.text();
+   const page=new dom.window.DOMParser().parseFromString(body,'text/html');
+   assert.equal(page.title,demo?'Demo · Fictional visit summary':'Fictional practice · Visit summary');
+   assert.equal(one('h1',page).textContent,page.title);
+   assert(one('thead',page).textContent.includes(marker));
+   assert(one('tbody tr',page).textContent.includes(marker));
+   if(id==='gut')assert(one('tbody tr',page).textContent.includes('10.3 g/dL'));
+   for(const note of page.querySelectorAll('article'))assert(note.textContent.includes(marker));
+   assert(!page.querySelector('script,form'));assert(!body.includes('Patient/Fiction'));
+   click('Clear selection',dash);assert.equal(one('#visit-count',dash).textContent,'0');
+ };
+ const medication=(id,demo)=>{
+   tab('Medications');
+   const view=one('.care-view',dash);
+   const [active,unclear,inactive,historical,questions]={
+     gut:[1,0,4,7,4], move:[1,1,3,8,4], heart:[0,1,1,7,2]
+   }[id];
+   const total=active+unclear+inactive+historical;
+   const counts=Array.from(view.querySelectorAll('.care-controls button'),b=>Number(b.textContent.match(/\d+/)[0]));
+   if(!demo){
+     assert.deepEqual(counts,[total,0,total-historical,0,historical]);
+     assert(view.textContent.includes((total-historical)+' to review'));
+     assert(!view.querySelector('.care-question'));return;
+   }
+   assert.deepEqual(counts,[total,active,unclear,inactive,historical]);
+   assert(view.textContent.includes(total+' fictional reviews with matching sources'));
+   assert(!view.textContent.includes('Needs review'));
+   if(id==='heart')assert(view.textContent.includes('Source date 2023-11-15 · Review date 2024-05-13'));
+   const prompts=view.querySelectorAll('.care-question button');
+   assert.equal(prompts.length,questions);
+   const count=one('#visit-count',dash),current=Number(count.textContent);
+   for(const prompt of prompts){
+     prompt.closest('details').open=true;
+     prompt.click();assert.equal(prompt.getAttribute('aria-pressed'),'true');
+     assert.equal(Number(count.textContent),current+1);
+     prompt.click();assert.equal(Number(count.textContent),current);
+   }
+ };
+ const compare=id=>{
+   tab('Compare visits');
+   const [test,source,values,delta]={
+     gut:['Sodium','Hospital lab',[132,135,138],'+6 mmol/L'],
+     move:['C-reactive protein','Hospital lab',[62,76,24],'-38 mg/L'],
+     heart:['C-reactive protein','Center B laboratory',[83,76,51,32],'-51 mg/L']
+   }[id];
+   if(id==='heart'){
+     const notes=one('.ep-folds',dash).textContent;
+     for(const text of ['started empiric antibiotics','anti-inflammatory treatment','stopped empiric antibiotics',
+       'kept the final culture review open','2023-11-30','blood cultures collected November 25'])assert(notes.includes(text));
+   }
+   if(id==='gut')assert(dash.textContent.includes('Add linked visits'));
+   const m=choose('Measurement'),original=m.value;
+   assert(m.selectedOptions[0].textContent.includes(test));
+   assert(m.selectedOptions[0].textContent.includes(source));
+   assert.equal(one('.ep-delta',dash).textContent,'Change '+delta);
+   const readings=Array.from(one('.ep-delta',dash).closest('.ep-cell').querySelectorAll('.stack .ep-result strong'));
+   assert.deepEqual(readings.map(r=>parseFloat(r.textContent)),values);
+   const alternative=[...m.options].find(o=>o.value!==original).value;
+   change(m,alternative);tab('History');tab('Compare visits');
+   assert.equal(choose('Measurement').value,alternative);
+   change(choose('Measurement'),original);
+   assert.equal(one('.ep-delta',dash).textContent,'Change '+delta);
+ };
+ const scatter=(id,prior=false)=>{
+   tab('Trends');
+   assert(dash.textContent.includes(id==='gut'?'43 reported lab results in this window':'No results marked as labs in this window'));
+   if(id==='move'){
+     assert(dash.textContent.includes('included hands-on help'));
+     assert.equal(Array.from(dash.querySelectorAll('button')).filter(b=>b.textContent.includes('No walker count')).length,2);
+     click('Review flags by test',dash);
+     assert(dialog.textContent.includes('Historical result'));
+     assert(dialog.textContent.includes('See later report'));
+     click('Exit review',dialog);
+   }
+   change(choose('Chart type'),'scatter');
+   const pairs={gut:prior?60:61,move:6,heart:4}[id];
+   assert(dash.textContent.includes('n = '+pairs+' pairs'),id+' expected '+pairs+' compatible pairs');
+   click('View all pairs',dash);
+   assert(one('tbody tr',dialog));click('Close',dialog);
+   const left=choose('Horizontal test'),right=choose('Vertical test');
+   const swapped=right.value;
+   change(left,swapped);
+   tab('History');tab('Trends');assert.equal(choose('Horizontal test').value,swapped);
+   change(choose('Chart type'),'timeline');
+ };
+ const history=()=>{
+   tab('History');click('View prior result',dash);
+   assert(dialog.textContent.includes('Unresolved') && dialog.textContent.includes('11.3 g/dL'));click('Close',dialog);
+ };
+ return {dom,d,event,errors,requests,downloads,dialog,dash,one,click,tab,closed,setFile,submit,brief,medication,compare,scatter,history};
+}
+
+async function practice(html,url) {
+ const {dom,d,event,errors,requests,downloads,dialog,dash,one,click,tab,brief,medication,compare,scatter,history}=screen(html,url,1366);
+ try {
+   const home=one('#welcome');
+   const cases=[...home.querySelectorAll('button[data-case]')];
+   assert.equal(cases.length,3);
+   const counts={gut:2652,move:2360,heart:2346};
+   const isolated=()=>{
+     const notice=one('aside.gallery-privacy',d);
+     assert(notice.textContent.includes('Cloudflare') && notice.textContent.includes('IP address'));
+     assert.equal(one('a',notice).rel,'noreferrer');
+     assert(!notice.closest('[hidden]'));
+     assert(!d.querySelector('input[type=file],input[type=password],[data-action=new],[data-action=open]'));
+     assert(![...d.querySelectorAll('button')].some(b=>
+       ['My focus','Start a record','Save encrypted file','Add data','Export all results',
+         'Export comparison','Correct result','Add note'].includes(b.textContent.trim())));
+   };
+   // Revisit the first case in the same document to detect stale search and selection state.
+   for(const button of [...cases,cases[0]]){
+     assert(!home.hidden && dash.hidden);
+     isolated();
+     const id=button.dataset.case, question=one('#gallery-'+id,home).textContent;
+     const title=one('.gallery-meta strong',button.closest('article')).textContent;
+     button.click();
+     assert(!dash.hidden && home.hidden);
+     assert.equal(one('h1',dash).textContent,title);
+     assert(dash.textContent.includes(counts[id]+' results'));
+     assert.equal(one('nav [aria-current=page]',dash).textContent,'Care timeline');
+     assert.equal(one('#visit-count',dash).textContent,'0');
+     const search=one('#jy-visits input[type=search]',dash);
+     assert.equal(search.value,'');
+     search.value='zz-invented-unmatched-filter';
+     search.dispatchEvent(event('input'));
+     assert(one('#jy-detail',dash).textContent.includes('No visits match'));
+     click('Show all visits',dash);
+     assert.equal(search.value,'');
+     const stories=dash.querySelectorAll('.jy-story');
+     assert(stories.length>=3);
+     stories[1].click();
+     assert.equal(one('.jy-story[aria-pressed=true]',dash).textContent,stories[1].textContent);
+     click('Compare dates',one('#jy-detail',dash));
+     assert(one('#jy-detail select',dash).options.length>1);
+     one('#jy-detail .visit-check',dash).click();
+     assert.equal(one('#visit-count',dash).textContent,'1');
+     tab('Changes');isolated();
+     click('See source and math',dash);
+     assert(dialog.textContent.includes('Source and classification'));
+     const span=one('select[aria-label="Prior calendar days"]',dialog);
+     for(const option of span.options){
+       span.value=option.value;span.dispatchEvent(event('change'));
+       assert(span.closest('details').textContent.includes('excluded readings'));
+     }
+     isolated();click('Close',dialog);
+     compare(id);isolated();
+     assert(one('.ep-cards .ep-card',dash));
+     tab('History');
+     assert(dash.textContent.includes(id==='gut'?'Replaced results':'No replaced results'));
+     if(id==='gut')history();
+     medication(id,true);
+     await brief(id,true);
+     scatter(id);
+     assert(dash.textContent.includes(question));
+     isolated();
+     tab('Care timeline');
+     const previous=one('#jy-visits input[type=search]',dash);
+     previous.value='zz-filter-not-to-be-retained';
+     previous.dispatchEvent(event('input'));
+     click('Back to gallery');
+     assert.equal(d.activeElement.dataset.case,id);
+     assert.equal(dash.textContent,'');
+     assert.equal(one('#record-actions').textContent,'');
+     assert(!dialog.open);
+     assert.equal(errors.length,0);
+   }
+   assert.equal(downloads.length,4);
+   assert.equal(requests.length,0);
+   console.log('Practice gallery passed all three cases, return visits and state isolation.');
+ } finally {dom.window.close();}
+}
+
+async function simulate(html,url,id,width) {
+ const {dom,d,event,errors,requests,downloads,dialog,dash,one,click,tab,closed,setFile,submit,brief,medication,compare,scatter,history}=screen(html,url,width);
+ const count={gut:2652,move:2360,heart:2346}[id];
+ const question='What happened near these visits?';
+ const first=prep(id,id==='gut'),latest=id==='gut'?prep(id):first;
+ const put=async(buf,action)=>{
+   click(action==='start'?'Start a record':'Add data');
+   click('Package',dialog);setFile(buf);
+   await submit('Review package',()=>dialog.querySelector('h2')?.textContent==='Review source package');
+   assert(dialog.textContent.includes(count+' results'));
+   assert(dialog.textContent.includes('Fictional practice'));
+   if(id==='gut' && action==='start')assert(dialog.textContent.includes('outdated hemoglobin'));
+   assert(dialog.textContent.includes(({gut:2652,move:2321,heart:2346}[id])+' visit links'));
+   if(action==='unchanged'){
+     assert(dialog.textContent.includes('The current record is unchanged.'));click('Done',dialog);closed();return;
+   }
+   // Verification must be an explicit action before applying a package.
+   assert(!one('input[type=checkbox]',dialog).checked);
+   assert(!one('form',dialog).checkValidity());
+   const filter=one('select[aria-label="Review group"]',dialog);
+   filter.value=action==='correct'?'conflict':'result';filter.dispatchEvent(event('change'));
+   if(action==='correct'){
+     assert.ok(dialog.textContent.includes('1 to resolve'));
+     assert(dialog.textContent.includes('Unresolved') && dialog.textContent.includes('10.3 g/dL'));
+     const select=one('select[aria-label^="Decision for"]',dialog);
+     select.value='replace';select.dispatchEvent(event('change'));
+     assert(dialog.textContent.includes('2878 unchanged'));
+     filter.value='duplicate';filter.dispatchEvent(event('change'));click('Next',dialog);
+     const query=one('input[type=search]',dialog);
+     query.value='Hemoglobin';query.dispatchEvent(event('input'));
+     filter.value='conflict';filter.dispatchEvent(event('change'));
+     assert.equal(one('select[aria-label^="Decision for"]',dialog).value,'replace');
+   } else {
+     click('Next',dialog);assert(dialog.textContent.includes('Page 2 of'));
+   }
+   one('input[type=checkbox]',dialog).click();
+   await submit('Apply reviewed package',()=>!dialog.open);
+   assert.ok(dash.textContent.includes('How has this changed?'),one('#toast').textContent);
+ };
+ const restore=async()=>{
+   const passwd=web.randomUUID();
+   click('Save encrypted file');
+   for(const field of dialog.querySelectorAll('input[type=password]'))field.value=passwd;
+   const n=downloads.length;
+   await submit('Download .lhv',()=>downloads.length>n);
+   const file=downloads.at(-1);assert(/^fictional-practice-record-.+\.lhv$/.test(file.name));
+   const text=await file.blob.text();assert(!text.includes(question));assert(!text.includes('Patient/Fiction'));
+   click('File saved',dialog);click('Lock');click('Lock and close',dialog);
+   assert(dash.hidden);assert.equal(dash.textContent,'');
+   click('Open encrypted file');setFile(text);
+   if(id==='heart'){
+     one('input[type=password]',dialog).value=web.randomUUID();
+     await submit('Unlock',()=>dialog.querySelector('[role=alert]:not([hidden])'));
+     assert(dash.hidden && dialog.open);assert.equal(one('input[type=password]',dialog).value,'');
+   }
+   one('input[type=password]',dialog).value=passwd;
+   await submit('Unlock',()=>!dialog.open);
+   assert(dash.textContent.includes(question));assert(dash.textContent.includes(count+' results'));
+   assert(one('#record-actions').textContent.includes('Fictional practice'));
+ };
+ try{
+   await put(first,'start');
+   assert.equal(one('nav [aria-current=page]',dash).textContent,'Changes');
+   click('See source and math',dash);assert(dialog.textContent.includes('Source and classification'));click('Close',dialog);
+   assert(one('#record-actions').textContent.includes('Fictional practice'));
+   const exportRows=async corrected=>{
+     const initial=downloads.length;
+     click('Export all results',dash);
+     one('input[type=checkbox]',dialog).click();
+     await submit('Download private CSV',()=>downloads.length>initial);
+     assert(downloads.at(-1).name.startsWith('fictional-practice-measurements-'));
+     const csv=await downloads.at(-1).blob.text();
+     assert(csv.includes('"prior_90d_median"') && csv.includes('"linked_visit"'));
+     // Check the actual export independently using Python's CSV reader.
+     const check=`import csv,sys,json
+reader=csv.DictReader(sys.stdin)
+rows=list(reader)
+assert all(None not in row and None not in row.values() for row in rows)
+assert all(row['linked_visit']==row['source_visit'] for row in rows)
+assert all(row['fictional_practice']=='Fictional practice' for row in rows)
+with open(sys.argv[3],encoding='utf-8') as src: package=json.load(src)
+source={item['meta']['id']:item for item in package['results']}
+assert len(source)==len(rows)==len({row['source_id'] for row in rows})
+for row in rows:
+    item=source[row['source_id']]
+    assert all(row[key]==value for key,value in item['row'].items())
+    assert row['linked_visit']==item['meta'].get('visitId','')
+if sys.argv[1]=='gut':
+    hb, = (r for r in rows if r['date']=='2023-07-10' and r['test']=='Hemoglobin')
+    if sys.argv[2]=='yes':
+        assert hb['status']=='corrected' and hb['value']=='10.3' and hb['comparable']=='true'
+    else:
+        assert hb['status']=='missing' and not hb['value'] and hb['comparable']=='false'
+        assert '11.3' in hb['note'] and not hb['day_median']
+assert all(row['calculation_version'] and row['source_id'] for row in rows)
+assert any(row['previous_day_value'] for row in rows)
+print(len(rows),len(reader.fieldnames),sum(bool(r['linked_visit']) for r in rows))`;
+     const src=path.join(temp,id+(id==='gut' && !corrected?'-prior':'')+'.json');
+     const result=execFileSync('python3',['-B','-c',check,id,corrected?'yes':'no',src],{input:csv,encoding:'utf8',stdio:['pipe','pipe','pipe']});
+     const [entries,columns,linked]=result.trim().split(' ').map(Number);
+     assert.equal(entries,count);
+     assert.equal(linked,{gut:2652,move:2321,heart:2346}[id]);
+     return columns;
+   };
+   const columns=await exportRows(false);
+   scatter(id,id==='gut');
+   tab('Changes');click('Open trend',dash);
+   assert.equal(one('nav [aria-current=page]',dash).textContent,'Trends');
+   click('My focus');
+   one('textarea',dialog).value=question;
+   assert(one('input[type=checkbox]',dialog).checked);
+   await submit('Use this view',()=>!dialog.open);
+   assert(dash.textContent.includes(question));
+   compare(id);const span=one('select[aria-label="Days on each side"]',dash);
+   span.value='14';span.dispatchEvent(event('change'));assert.equal(span.value,'14');
+   one('.ep-root input[type=checkbox]',dash).click();
+   assert(dash.textContent.includes('Linked in visit'));
+   // A family can export selected comparisons only from the separate viewer.
+   one('.ep-root details summary',dash).click();
+   click('Add all matches',dash);
+   const n=downloads.length;
+   click('Export comparison',dash);
+   one('input[type=checkbox]',dialog).click();
+   await submit('Download comparison CSV',()=>downloads.length>n);
+   assert(downloads.at(-1).name.startsWith('fictional-practice-comparison-'));
+   const comparison=await downloads.at(-1).blob.text();
+   execFileSync('python3',['-B','-c',`import csv,sys
+rows=list(csv.DictReader(sys.stdin))
+assert rows and all(r['fictional_practice']=='Fictional practice' for r in rows)
+assert any(r['phase_change']==sys.argv[1] for r in rows)`,{gut:'+6',move:'-38',heart:'-51'}[id]],{input:comparison});
+   assert(comparison.includes('"phase_change"') && !comparison.includes('Patient/Fiction'));
+   tab('Care timeline');assert(one('#jy-detail',dash).textContent);
+   for(const label of ['Clinical Notes','Medications','Results','History','Calculations','About this site','Trends']) tab(label);
+   await restore();
+   if(id==='gut'){
+     // Cancelling a pending review leaves the unresolved chart intact.
+     const opener=[...dash.querySelectorAll('button')].find(b=>b.textContent.trim()==='Add data');
+     opener.click();click('Package',dialog);setFile(latest);
+     await submit('Review package',()=>dialog.querySelector('select[aria-label^="Decision for"]'));
+     const choice=one('select[aria-label^="Decision for"]',dialog);
+     choice.value='replace';choice.dispatchEvent(event('change'));
+     dialog.dispatchEvent(event('cancel'));closed();
+     assert.equal(d.activeElement,opener);
+     tab('History');assert(dash.textContent.includes('No replaced results'));
+     await put(latest,'correct');
+     history();await restore();history();tab('Changes');
+     assert.equal(await exportRows(true),columns);
+   }
+   medication(id,false);await brief(id,false);tab('Changes');
+   await put(latest,'unchanged');
+   assert.equal(requests.length,0);assert.equal(errors.length,0,errors[0]);
+   console.log(id, 'DOM checks passed',count,'rows',columns,'columns',downloads.filter(x=>x.name.endsWith('.lhv')).length,'saves',errors.length,'errors',requests.length,'requests');
+ } catch(e) {
+   console.error(id,'DOM workflow failed');
+   throw e;
+ } finally{dom.window.close()}
+}
+(async()=>{
+ try{
+   console.log(python('scripts/build.py',viewerDir).trim());
+   const gallery=path.join(viewerDir,'Practice-Gallery.html');
+   await practice(fs.readFileSync(gallery,'utf8'),pathToFileURL(gallery).href);
+   const file=fs.readdirSync(viewerDir).find(n=>/^Longitudinal.*\.html$/.test(n));
+   const built=path.join(viewerDir,file);
+   const html=fs.readFileSync(built,'utf8');
+   const url=pathToFileURL(built).href;
+   for(const [id,width] of [['gut',1366],['heart',390],['move',1024]])await simulate(html,url,id,width);
+ } finally {fs.rmSync(temp,{recursive:true,force:true})}
+})().catch(err=>{console.error(err.name,err.stack?.match(/workflow\.cjs:\d+/g));process.exitCode=1;});

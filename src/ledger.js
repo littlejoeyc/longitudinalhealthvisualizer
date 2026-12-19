@@ -1,0 +1,563 @@
+// SPDX-License-Identifier: 0BSD
+// Source evidence belongs to the encrypted record, never to the application.
+const Ledger = (() => {
+  'use strict';
+  const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+  function check(ok, message = 'Incomplete or unsupported record package.') {
+    if (!ok) throw Error(message);
+  }
+  function fields(item, required, allowed = required) {
+    check(item && typeof item === 'object' && !Array.isArray(item)
+      && required.every(k => own(item, k))
+      && Object.keys(item).every(k => allowed.includes(k)));
+  }
+  function string(value, limit) {
+    check(typeof value === 'string' && value.length <= limit
+      && !/[\x00-\x1f\x7f-\x9f\ud800-\udfff\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/u.test(value));
+    return value;
+  }
+
+  // JSON.parse alone silently keeps the last occurrence of a repeated key.
+  // Check all keys, including escaped spellings, without reflecting private
+  // data in syntax errors. Reject extreme nesting before materializing values.
+  function parse(text) {
+    check(typeof text === 'string' && text.length <= 24 * 1024 * 1024);
+    text = text.replace(/^\uFEFF/, '');
+    const stack = [], tokens = /"(?:\\.|[^"\\])*"|[{}[\]:]/g;
+    let previous = '', nodes = 0, token;
+    try {
+      while ((token = tokens.exec(text))) {
+        const t = token[0];
+        if (t === '[' || t === '{') {
+          check(stack.length < 12);
+          stack.push(t === '[' ? null : new Set());
+        } else if (t === ']' || t === '}') stack.pop();
+        else if (t === ':') {
+          const set = stack[stack.length - 1];
+          const key = JSON.parse(previous);
+          check(set && !set.has(key) && key.length <= 64 && set.size < 64);
+          set.add(key);
+        }
+        check(++nodes <= 1500000);
+        previous = t;
+      }
+      return JSON.parse(text);
+    } catch {
+      throw Error('Check the package for invalid JSON, repeated keys or excessive nesting.');
+    }
+  }
+
+  const identity = r => [
+    r.patient, r.date, r.time, r.source, r.test, r.code, r.specimen, r.panel
+  ];
+  const key = r => JSON.stringify(identity(r));
+  // Keep legacy link keys for unambiguous observations. Two verified source
+  // IDs can describe separate draws even when every collection field agrees.
+  const distinctKey = (row,id) => JSON.stringify([...identity(row),id]);
+  const bound = new WeakMap();
+  const linkKey = (data,row) => data.ledger && index(data).keys.get(row) || key(row);
+
+  // Print selections supply already validated row objects. Do not rely on a
+  // caller-supplied property for the identity of an otherwise identical draw.
+  function printSelection(rows) {
+    const legacyKeys = new Set(rows.filter(r => !bound.has(r)).map(key));
+    const sourceIds = new Set(), issuers = new Set();
+    for (const row of rows) {
+      check(row.patient === rows[0].patient);
+      const source = bound.get(row);
+      if (!source) continue;
+      check(!legacyKeys.has(key(row)));
+      issuers.add(source.issuer);
+      sourceIds.add(source.id);
+    }
+    check(issuers.size <= 1 && sourceIds.size + legacyKeys.size === rows.length);
+  }
+
+  // Return only the displayed qualitative value of a checked observation.
+  // A free-text comment or a forged display property cannot supply it.
+  const qualitative = row => bound.get(row)?.qualitative || '';
+
+  // Keep legacy imports strict. Deduplicate only the lookup table given to
+  // Intake.stage, preserving the original row indices for the review dialog.
+  function stage(data, incoming) {
+    const seen = new Set(), ambiguous = new Set(), positions = [], lookup = [];
+    data.rows.forEach((row,i) => {
+      const k = key(row);
+      if (seen.has(k)) ambiguous.add(k);
+      else {
+        seen.add(k);
+        positions.push(i);
+        lookup.push(row);
+      }
+    });
+    const entries = Intake.stage(lookup, incoming);
+    for (const e of entries) {
+      check(!ambiguous.has(key(e.row)), 'Several draws share these collection details. Use their source identifiers in a package.');
+      if (e.index >= 0) e.index = positions[e.index];
+    }
+    check(data.rows.length + entries.filter(e => e.kind === 'new').length <= 5000,
+      'The record would exceed 5,000 results.');
+    return entries;
+  }
+
+  const equal = (a,b) => JSON.stringify(a) === JSON.stringify(b);
+  const isVisit = n => n && ['Visit','Episode'].includes(n.kind) && Intake.calendar(n.date);
+  const metaLimits = {
+    id:256, document:512, issued:48, revision:512, accession:512, method:512,
+    qualitative:512, system:512, unitCode:512, locator:512, visitId:80
+  };
+  const visitLimits = {id:80, kind:160, start:48, end:48, episodeId:256};
+
+  function timestamp(value) {
+    if (!value) return;
+    check(!value.endsWith('-00:00') && Intake.calendar(value.slice(0,10)) && (value.length === 10 ||
+      /^T(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d{1,9})?)?(?:Z|[+-](?:(?:0\d|1[0-3]):[0-5]\d|14:00))?$/.test(value.slice(10))),
+    'Check the calendar date, time and offset.');
+  }
+  function textFields(input, limits, extra = []) {
+    fields(input, ['id',...extra], [...Object.keys(limits), ...extra]);
+    const out = {};
+    for (const [k, max] of Object.entries(limits)) {
+      if (own(input,k) && string(input[k], max)) out[k] = input[k];
+    }
+    check(out.id && out.id === out.id.trim(), 'Supply a nonempty source identifier.');
+    return out;
+  }
+  function metadata(input, row) {
+    const out = textFields(input, metaLimits, ['lab']);
+    timestamp(out.issued);
+    check(typeof input.lab === 'boolean');
+    check(!out.qualitative || (out.qualitative.trim() && row.status === 'missing' && !row.value && row.note.trim()),
+      'Keep a qualitative result in its note without assigning a numeric value.');
+    out.lab = input.lab;
+    return out;
+  }
+  function encounterDetails(input, note) {
+    const out = textFields(input, visitLimits);
+    check(isVisit(note) && note.id === out.id, 'Check the visit referenced by this encounter.');
+    timestamp(out.start);
+    timestamp(out.end);
+    check((!out.start || out.start.slice(0,10) === note.date) &&
+      (!out.end || out.end.slice(0,10) === (note.through || note.date)),
+    'Check the encounter dates against the visit.');
+    if (out.start && out.end && out.start.includes('T') && out.end.includes('T')) {
+      const zoned = value => /(?:Z|[+-]\d\d:\d\d)$/.test(value);
+      if (zoned(out.start) === zoned(out.end)) {
+        const instant = value => Date.parse(zoned(value) ? value : value + 'Z');
+        check(instant(out.end) >= instant(out.start), 'An encounter ends before it starts.');
+      }
+    }
+    return out;
+  }
+  function list(values, max) {
+    check(Array.isArray(values) && values.length <= max && Object.keys(values).length === values.length,
+      'Check record package lists and size limits.');
+    return values;
+  }
+  function warnings(items) {
+    return list(items, 1000).map(w => string(w,1000));
+  }
+  function issuer(value) {
+    check(string(value,256) && value.trim() === value, 'Check the source namespace.');
+    return value;
+  }
+  // Previous previews used these exact, paired identifiers before the
+  // practice marker existed. Never infer provenance from free text.
+  const practiceAlias = patient => /^Patient\/Fiction-(gut|move|heart)$/i.test(patient);
+  const practiceIssuer = source => /^fiction-(gut|move|heart)$/i.test(source);
+  const practice = data => data.ledger?.practice === true;
+  function practiceSource(source, patient) {
+    const reserved = practiceAlias(patient) || practiceIssuer(source.issuer);
+    check(!own(source,'practice') || (source.practice === true && reserved),
+      'Invalid fictional practice designation.');
+    if (!reserved) return false;
+    check(/^fiction-(gut|move|heart)$/.test(source.issuer) &&
+      patient === 'Patient/Fiction-' + source.issuer.slice(8),
+      'A fictional example must use its own practice alias and source.');
+    return true;
+  }
+  function unique(entries, toKey, message) {
+    const map = new Map();
+    for (const item of entries) {
+      const k = toKey(item);
+      check(!map.has(k), message);
+      map.set(k, item);
+    }
+    return map;
+  }
+
+  // A combined package keeps a fixed, explicitly approved chart roster.
+  // Qualify all source references, including note-only packages. The source
+  // alias is retained as private evidence, never a criterion for matching.
+  function origins(input, results, notes, visits, previous, saved = false) {
+    const combined = issuer(input.issuer).startsWith('combined:');
+    check(own(input,'origins') === combined, 'Check the approved source roster.');
+    if (!combined) return;
+    check(/^combined:[a-f0-9]{64}$/.test(input.issuer)
+      && /^Local\/[A-Za-z0-9_-]{8,40}$/.test(input.patient));
+    fields(input.origins,['sources','entries']);
+    const sources = list(input.origins.sources,20).map(s => {
+      fields(s,['issuer','patient']);
+      check(!/^combined:/i.test(issuer(s.issuer)) && !practiceIssuer(s.issuer) && Intake.patient(s.patient) === s.patient
+        && !/^(?:local\/|patient\/(?:demo|fiction-))/i.test(s.patient));
+      return {issuer:s.issuer,patient:s.patient};
+    });
+    check(sources.length >= 2);
+    unique(sources,s=>s.issuer.normalize('NFKC').toLowerCase().replace(/\/+$/, ''),'A source appears more than once.');
+    if (previous) check(equal(sources,previous.sources),'The approved source roster changed. Verify each chart separately.');
+    const entries = new Map(), originals = new Set(), used = new Set(), providers = new Set();
+    for (const ref of list(input.origins.entries,12000)) {
+      fields(ref,['id','originalId']);
+      const {id,originalId} = ref;
+      check(/^\d{2}[nre]-[a-f0-9]{64}$/.test(string(id,68)) && +id.slice(0,2) < sources.length);
+      check(string(originalId,256) && originalId.trim() === originalId);
+      if (id[2] === 'n') check(/^[A-Za-z0-9._:-]{1,80}$/.test(originalId));
+      const local = id.slice(0,3) + originalId;
+      check(!entries.has(id) && !originals.has(local));
+      originals.add(local);
+      entries.set(id,{id,originalId});
+    }
+    const use = (id,kind,owner = id) => {
+      check(entries.has(id) && id[2] === kind && id.slice(0,2) === owner.slice(0,2),
+        'Check a missing or cross-source reference.');
+      used.add(id);
+      providers.add(id.slice(0,2));
+    };
+    const noteIds = new Set(notes.map(n => n.id));
+    for (const m of results) {
+      use(m.id,'r');
+      if (m.visitId) use(m.visitId,'n',m.id);
+    }
+    for (const n of notes) {
+      use(n.id,'n');
+      if (n.visitId) use(n.visitId,'n',n.id);
+      if (n.review?.evidenceId) use(n.review.evidenceId,'n',n.id);
+    }
+    for (const v of visits) {
+      use(v.id,'n');
+      if (v.episodeId) use(v.episodeId,'e',v.id);
+    }
+    // Retain previous episode identifiers when visits are corrected.
+    check(providers.size === sources.length);
+    for (const id of entries.keys()) {
+      if (id[2] === 'n') check(noteIds.has(id));
+      check(used.has(id) || (saved && id[2] === 'e'));
+    }
+    if (previous) for (const old of previous.entries) {
+      if (entries.has(old.id)) check(old.originalId === entries.get(old.id).originalId);
+      else {
+        check(!originals.has(old.id.slice(0,3) + old.originalId), 'A qualified source ID changed.');
+        entries.set(old.id,old);
+      }
+    }
+    return {sources,entries:[...entries.values()]};
+  }
+
+  // The optional, versioned ledger is encrypted with the original payload.
+  // Keep the old immutable row fields and support old files without a ledger.
+  // Entries are keyed by the current result identity. Revisions reference a
+  // history position so even a corrected collection time remains traceable.
+  function validate(input, data) {
+    const required = ['version','issuer','results','archives','notes','encounters','priorNotes','warnings'];
+    fields(input,required,[...required,'origins','practice']);
+    check(input.version === 1, 'Unsupported ledger version.');
+    check(data.rows.every(r => r.patient === data.patient));
+    const rows = new Set(data.rows.map(key));
+    const notes = new Map(data.notes.map(n => [n.id,n]));
+    const results = list(input.results, data.rows.length).map(item => {
+      fields(item, ['key','index','meta']);
+      check(Number.isInteger(item.index) && item.index >= 0 && item.index < data.rows.length);
+      const row = data.rows[item.index], meta = metadata(item.meta,row);
+      check(item.key === key(row) || item.key === distinctKey(row,meta.id));
+      return {key:item.key, index:item.index, meta};
+    });
+    const positions = unique(results, x => x.index, 'A result has two source identities.');
+    const keys = new Set(), manual = new Set();
+    data.rows.forEach((row,i) => {
+      const source = positions.get(i);
+      if (!source) manual.add(key(row));
+      keys.add(source?.key || key(row));
+    });
+    check(keys.size === data.rows.length);
+    for (const item of results) {
+      const row = data.rows[item.index];
+      check(!manual.has(key(row)));
+      bound.set(row,{id:item.meta.id,issuer:input.issuer,qualitative:item.meta.qualitative});
+    }
+    const resultIds = unique(results, x => x.meta.id, 'A source result is repeated.');
+    const archives = list(input.archives, data.history.length).map(item => {
+      fields(item, ['index','meta']);
+      const {index} = item;
+      check(Number.isInteger(index) && index >= 0 && index < data.history.length);
+      const meta = metadata(item.meta, data.history[index]);
+      check(resultIds.has(meta.id));
+      return {index,meta};
+    });
+    const prior = unique(archives, a => a.index, 'A prior result has two source identities.');
+    check(data.history.every((row,i) => row.patient === data.patient && (rows.has(key(row)) || prior.has(i))));
+    const importedIds = list(input.notes, data.notes.length).map(id => {
+      check(id && notes.has(id) && notes.get(id).revision);
+      return id;
+    });
+    const imported = new Set(importedIds);
+    check(imported.size === importedIds.length);
+    // A source-linked result cannot silently move to a different encounter.
+    const links = new Map(list(data.links || [], data.rows.length).map(link => [link.key,link]));
+    for (const item of results) {
+      const source = item.meta;
+      if (!source.visitId) continue;
+      const link = links.get(item.key);
+      check(imported.has(source.visitId) && isVisit(notes.get(source.visitId))
+        && link?.visitId === source.visitId && link.lab === source.lab,
+      'A source visit link changed. Verify the source and reimport the corrected package.');
+    }
+    for (const id of imported) {
+      const n = notes.get(id);
+      if (n.visitId) check(imported.has(n.visitId) && isVisit(notes.get(n.visitId)));
+    }
+    const encounters = list(input.encounters, imported.size).map(e => {
+      check(imported.has(e.id));
+      return encounterDetails(e,notes.get(e.id));
+    });
+    unique(encounters, e => e.id, 'A visit has two sets of encounter details.');
+    const priorNotes = list(input.priorNotes, 5000).map(item => {
+      fields(item, ['note'], ['note','encounter']);
+      const note = Vault.note(item.note);
+      check(imported.has(note.id) && note.revision);
+      const result = {note};
+      if (own(item,'encounter')) result.encounter = encounterDetails(item.encounter,note);
+      return result;
+    });
+    const result = {version:1, issuer:issuer(input.issuer), results, archives, notes:importedIds,
+      encounters, priorNotes, warnings:warnings(input.warnings)};
+    if (practiceSource(input,data.patient)) result.practice = true;
+    const roster = origins({...input,patient:data.patient},
+      [...results,...archives].map(item => item.meta),
+      importedIds.map(id => notes.get(id)).concat(priorNotes.map(item => item.note)),
+      encounters.concat(priorNotes.map(item => item.encounter).filter(Boolean)), null, true);
+    if (roster) {
+      result.origins = roster;
+      for (const item of results) {
+        const link = links.get(item.key);
+        if (link && imported.has(link.visitId)) check(link.visitId.slice(0,2) === item.meta.id.slice(0,2),
+          'A linked visit belongs to a different source.');
+      }
+    }
+    return result;
+  }
+
+  // A record snapshot is immutable. No persistent storage, no global references
+  // keeping the file alive after lock. Resolve scans in linear time.
+  const indexes = new WeakMap();
+  function index(data) {
+    if (!indexes.has(data)) {
+      const ledger = data.ledger;
+      const sources = new Map(), keys = new Map(), references = new Map();
+      if (ledger.origins) for (const ref of ledger.origins.entries) {
+        const s = ledger.origins.sources[+ref.id.slice(0,2)];
+        references.set(ref.id,Object.freeze({issuer:s.issuer, subject:s.patient, originalId:ref.originalId}));
+      }
+      const descriptor = item => Object.freeze({...item.meta,issuer:ledger.issuer,...references.get(item.meta.id)});
+      for (const item of ledger.results) {
+        const row = data.rows[item.index];
+        sources.set(row,descriptor(item));
+        keys.set(row,item.key);
+      }
+      for (const a of ledger.archives)
+        sources.set(data.history[a.index], descriptor(a));
+      indexes.set(data, {
+        sources, keys, references, imported:new Set(ledger.notes),
+        visits:new Map(ledger.encounters.map(e => [e.id,e]))
+      });
+    }
+    return indexes.get(data);
+  }
+  const origin = (data,id) => data.ledger && index(data).references.get(id) || {};
+  const meta = (data,row) => data.ledger && index(data).sources.get(row) || {};
+  const encounter = (data,note) => data.ledger && index(data).visits.get(note.id) || {};
+  const imported = (data,note) => !!(data.ledger && index(data).imported.has(note.id));
+  const series = (data,row) => typeof Dimensions === 'undefined'
+    ? JSON.stringify([row.test,row.unit,row.source,row.specimen,row.code])
+    : Dimensions.key(row,meta(data,row));
+
+  function currentNote(n) {
+    if (!n?.review) return n;
+    // The family may revoke approval locally. Replaying a source must never
+    // restore that decision.
+    return {...n, review:{...n.review, reviewedRevision:''}};
+  }
+  function checkRecord(data, pkg) {
+    const required = ['format','patient','issuer','results','notes','encounters','warnings'];
+    fields(pkg,required,[...required,'origins','practice']);
+    check(pkg.format === 'lhv-intake-1', 'Choose a supported local record package.');
+    check(Intake.patient(pkg.patient) === pkg.patient && (!data.patient || pkg.patient === data.patient)
+      && data.rows.every(r => r.patient === pkg.patient), 'The record alias does not match. Check the original chart.');
+    const source = issuer(pkg.issuer);
+    const fictional = practiceSource(pkg,pkg.patient);
+    check(fictional === practice(data) || (fictional && !data.ledger && !data.patient &&
+      !data.rows.length && !data.notes.length && !data.history.length),
+      'Keep fictional practice separate. Lock this record and start a new one.');
+    if (source.startsWith('combined:')) {
+      check(data.ledger?.origins || (!data.patient && !data.rows.length && !data.notes.length),
+        'Start a separate combined record. Existing unverified aliases cannot establish ownership.');
+    }
+    check(!data.ledger || data.ledger.issuer === source,
+      'This package uses a different source namespace. Verify identity and reconcile separately.');
+    warnings(pkg.warnings);
+    return fictional;
+  }
+
+  // Do not sort opaque revision IDs. Recognize actual previous snapshots
+  // without assuming that larger identifiers correspond to later releases.
+  function preview(data, pkg) {
+    const fictional = checkRecord(data, pkg);
+    const ledger = data.ledger;
+    const manual = new Set(data.rows.filter(r => !meta(data,r).id).map(key));
+    const neighbors = new Map();
+    const include = (k,id) => {
+      if (!neighbors.has(k)) neighbors.set(k,new Set());
+      neighbors.get(k).add(id);
+    };
+    for (const item of ledger?.results || []) include(key(data.rows[item.index]),item.meta.id);
+    const noteById = new Map(data.notes.map(n => [n.id,n]));
+    const incomingNotes = list(pkg.notes, 1000).map(n => {
+      const note = Vault.note(n);
+      check(note.id && note.revision, 'Supply a stable identifier and revision for each clinical entry.');
+      check(!noteById.has(note.id) || imported(data,note),
+        'A clinical entry conflicts with a local note identifier. Keep the two sources separate.');
+      return note;
+    });
+    const incoming = unique(incomingNotes, n => n.id, 'Review repeated clinical entries separately.');
+    const visits = unique(list(pkg.encounters,1000).map(e => encounterDetails(e,incoming.get(e?.id))),
+      e => e.id, 'Remove repeated visit details.');
+    const visit = id => isVisit(incoming.get(id) || (imported(data,{id}) && noteById.get(id)));
+    for (const n of incomingNotes) {
+      if (n.visitId) check(visit(n.visitId), 'A clinical entry references an unavailable visit.');
+      if (n.review?.evidenceId) {
+        const evidence = incoming.get(n.review.evidenceId) || noteById.get(n.review.evidenceId);
+        check(evidence && !evidence.review && (incoming.has(evidence.id) || imported(data,evidence)), 'A medication review references an unavailable entry.');
+      }
+    }
+    const byOrigin = new Map((ledger?.results || []).map(item => [item.meta.id,item]));
+    const seenRows = new Set((ledger?.archives || []).map(a =>
+      JSON.stringify([data.history[a.index],a.meta])));
+    const seenNotes = new Set((ledger?.priorNotes || []).map(a =>
+      JSON.stringify([currentNote(a.note),a.encounter || {}])));
+    const used = new Set();
+    const entries = list(pkg.results, 5000).map(item => {
+      fields(item, ['row','meta']);
+      const row = Intake.row(item.row);
+      check(row.patient === pkg.patient, 'A result belongs to another alias. Check each source independently.');
+      const origin = metadata(item.meta,row), k = key(row);
+      if (origin.visitId) check(visit(origin.visitId), 'A result references an unavailable visit.');
+      check(!used.has(origin.id), 'Review repeated source identifiers in separate packages.');
+      used.add(origin.id);
+      const original = byOrigin.get(origin.id), prior = original && data.rows[original.index];
+      check(!manual.has(k),
+        'A local result shares these details. Reconcile it with the original before combining records.');
+      include(k,origin.id);
+      // In this authored exercise the first file is an explicitly withdrawn
+      // field even if someone opens the amended file first. Never apply this
+      // ordering to service-supplied IDs or infer it from a smaller version.
+      const withdrawn = fictional && pkg.issuer==='fiction-gut' &&
+        origin.id==='gut-5187842d7b1bcf8d2567d24b' && origin.revision==='1' &&
+        original?.meta.revision==='2' && row.status==='missing' && !row.value &&
+        prior?.status==='corrected' && prior.value==='10.3' && prior.date==='2023-07-10' &&
+        row.test==='Hemoglobin' && prior.test===row.test && key(prior)===k;
+      const kind = !prior ? 'new'
+        : withdrawn ? 'stale'
+        : equal(row,prior) && equal(origin,original.meta) ? 'duplicate'
+        : seenRows.has(JSON.stringify([row,origin])) ? 'stale' : 'conflict';
+      return {type:'result', kind, row, prior, meta:origin, priorMeta:original?.meta};
+    });
+    for (const entry of entries) {
+      entry.simultaneous = neighbors.get(key(entry.row)).size > 1;
+    }
+    for (const note of incomingNotes) {
+      const prior = noteById.get(note.id);
+      const details = visits.get(note.id) || {};
+      const previous = prior && encounter(data,prior);
+      const kind = !prior ? 'new'
+        : equal(currentNote(note),currentNote(prior)) && equal(details,previous) ? 'duplicate'
+        : seenNotes.has(JSON.stringify([currentNote(note),details])) ? 'stale' : 'conflict';
+      entries.push({type:'note', kind, row:note, prior, meta:details, priorMeta:previous});
+    }
+    check(entries.length, 'No results or notes to import. Check unavailable reports separately.');
+    const roster = origins(pkg, entries.filter(e => e.type === 'result').map(e => e.meta),
+      incomingNotes, [...visits.values()], ledger?.origins);
+    return {entries,roster,practice:fictional};
+  }
+
+  function apply(data, pkg, choices = []) {
+    const {entries,roster,practice:fictional} = preview(data,pkg);
+    const old = data.ledger;
+    const notes = new Map(data.notes.map((n,i) => [n.id || i,n]));
+    const rows = new Map(data.rows.map(row => [linkKey(data,row),row]));
+    const history = data.history.slice(), archives = (old?.archives || []).slice();
+    const priorNotes = (old?.priorNotes || []).slice();
+    const links = new Map((data.links || []).map(l => [l.key,l]));
+    const sources = new Map((old?.results || []).map(item => [item.meta.id,item]));
+    const encounters = new Map((old?.encounters || []).map(e => [e.id,e]));
+    const importedIds = new Set(old?.notes), changedSources = new Set();
+    let changed = false;
+    entries.forEach(({kind,type,row,prior,meta:origin,priorMeta}, i) => {
+      if (kind === 'conflict') {
+        check(['replace','keep'].includes(choices[i]), 'Choose a decision for each conflict.');
+        if (choices[i] === 'keep') return;
+      } else if (kind !== 'new') return;
+      changed = true;
+      if (type === 'note') {
+        if (prior) {
+          changedSources.add(row.id);
+          priorNotes.push(priorMeta.id ? {note:prior,encounter:priorMeta} : {note:prior});
+        }
+        notes.set(row.id,row);
+        importedIds.add(row.id);
+        encounters.delete(row.id);
+        if (origin.id) encounters.set(row.id,origin);
+        return;
+      }
+      if (prior) {
+        const oldKey = linkKey(data,prior);
+        rows.delete(oldKey);
+        links.delete(oldKey);
+        archives.push({index:history.length, meta:priorMeta});
+        history.push(prior);
+      }
+      const k = rows.has(key(row)) ? distinctKey(row,origin.id) : key(row);
+      sources.set(origin.id,{key:k,meta:origin});
+      rows.set(k,row);
+      if (origin.visitId) links.set(k,{key:k,visitId:origin.visitId,lab:origin.lab});
+    });
+
+    if (!changed) return data;
+    // Prevent mixed decisions from producing dangling links when a visit is
+    // reclassified. Prior, confirmed links remain separate from nearby dates.
+    for (const note of notes.values()) {
+      if (note.visitId && importedIds.has(note.id))
+        check(isVisit(notes.get(note.visitId)), 'Recheck selected visits and linked entries together.');
+    }
+    const positions = new Map([...rows.keys()].map((k,i) => [k,i]));
+    const results = [...sources.values()].map(item => ({...item,index:positions.get(item.key)}));
+    const next = {
+      patient:pkg.patient, rows:[...rows.values()], history, links:[...links.values()],
+      notes:[...notes.values()].map(n => n.review &&
+        (n.review.state !== 'historical' || changedSources.has(n.review.evidenceId)) ? currentNote(n) : n),
+      ledger:{
+        version:1, issuer:pkg.issuer, results, archives,
+        notes:[...importedIds], encounters:[...encounters.values()], priorNotes,
+        warnings:[...new Set([...(old?.warnings || []), ...pkg.warnings])]
+      }
+    };
+    if (fictional) next.ledger.practice = true;
+    if (roster) next.ledger.origins = roster;
+    if (data.focus) {
+      const current = new Set(next.rows.map(r => series(next,r)));
+      next.focus = {...data.focus, keys:data.focus.keys.filter(k => current.has(k))};
+    }
+    return Vault.record(next);
+  }
+
+  return Object.freeze({parse, preview, apply, validate, meta, encounter, imported, series,
+    key:linkKey, stage, printSelection, qualitative, origin, practice, practiceAlias});
+})();

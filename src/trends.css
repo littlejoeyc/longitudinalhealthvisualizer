@@ -28,6 +28,8 @@
 .tr-choice:hover { background: var(--faint); }
 .tr-choice.tr-on, .tr-groups .btn[aria-pressed="true"] { color: var(--deep); background: var(--tint); }
 .tr-groups .btn { text-align: left; justify-content: space-between; }
+.tr-recent { display: block; width: fit-content; margin-top: .15rem; color: var(--muted); font-size: .79rem; font-weight: 500; }
+.tr-recent.tr-highlight { color: var(--deep); font-weight: 700; }
 .tr-dates, .tr-toolbar, .tr-date-actions, .tr-nav { gap: .42rem; }
 .tr-seg {
   display: inline-flex; flex-wrap: wrap; min-width: 0; gap: .1rem; padding: .18rem;

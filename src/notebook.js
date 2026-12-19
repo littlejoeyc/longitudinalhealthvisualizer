@@ -180,8 +180,8 @@ const Notebook = (() => {
         details,
         div('row between', check('Include in visit summary', x.include(n, join([n.kind, n.date, n.topic]))),
           div('actions', button('Details', () => x.noteDetail(n), 'small'),
-            !x.demo && button('Edit', () => x.editNote(n), 'quiet small', 'edit'),
-            !x.demo && button('Delete', () => x.removeNote(n), 'quiet small', 'trash'))));
+            !x.demo && !x.sourced?.(n) && button('Edit', () => x.editNote(n), 'quiet small', 'edit'),
+            !x.demo && !x.sourced?.(n) && button('Delete', () => x.removeNote(n), 'quiet small', 'trash'))));
     }
 
     // Keep the search and filter controls mounted while the results change.

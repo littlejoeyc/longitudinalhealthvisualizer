@@ -68,12 +68,17 @@ assert.equal(index.schema, 1);
 for (const field of ['automaticNetworkAccess', 'patientDerivedQueries', 'assignCodes', 'bundleTerminology'])
   assert.equal(index.policy[field], false);
 for (const link of Object.values(index.local)) assert.ok(fs.existsSync('resources/' + link));
-const modes = {'fhir-observation': 'subset', 'fhir-bundle': 'subset', ccda: 'manual',
-  'hl7-v2': 'manual', smart: 'future', loinc: 'preserve', ucum: 'literal-check',
-  'icd-10-cm': 'reference', 'icd-11': 'reference', 'snomed-ct': 'reference', medlineplus: 'reference'};
+const modes = {'fhir-observation': 'subset', 'fhir-bundle': 'subset', ccda: 'local-subset', xdm: 'local-subset',
+  'hl7-v2': 'local-subset', smart: 'future', loinc: 'preserve', ucum: 'literal-check',
+  'icd-10-cm': 'reference', 'icd-11': 'reference', 'snomed-ct': 'reference', rxnorm: 'reference', dailymed: 'reference',
+  'ckid-u25': 'method-reference', medlineplus: 'reference'};
 assert.equal(index.resources.length, Object.keys(modes).length);
 assert.deepEqual(Object.fromEntries(index.resources.map(r => [r.id, r.support])), modes);
+const guide = read('resources/INDEX.md');
+assert.ok(guide.includes(index.release));
+assert.ok(guide.includes(index.resources.length + ' public resources'));
 for (const r of index.resources) {
+  assert.ok(guide.includes(r.url), r.id);
   assert.ok(Array.isArray(r.hierarchy) && r.hierarchy.length >= 2);
   for (const key of ['name', 'version', 'definition', 'rights', 'fallback', 'use']) assert.ok(r[key].trim());
   for (const link of [r.url, r.rightsUrl]) {
@@ -109,3 +114,19 @@ portals.routes.forEach((r, i) => {
   }
 });
 console.log('Public portal route checks passed.');
+
+// A size label alone cannot distinguish end-systole from end-diastole.
+// The added alias affects discovery only. Do not relabel the source record.
+const indexed = Object.freeze({test:'Right ventricle size', panel:'Cardiac MRI', specimen:'',
+  note:'Indexed right ventricular end-diastolic volume. The contour method is unavailable.', unit:'mL/m²'});
+assert.match(Catalog.search(indexed), /RVEDVi/);
+assert.doesNotMatch(Catalog.search(indexed), /RVESVi/);
+assert.equal(Catalog.lookup(indexed).aliases[0], indexed.test);
+for (const change of [{note:''}, {note:'Indexed right ventricular end-systolic volume.'},
+    {test:'Valve leakage'}, {unit:'mL'}, {panel:'Echocardiogram'}, {specimen:'Blood'}])
+  assert.doesNotMatch(Catalog.search({...indexed,...change}), /RVEDVi/);
+assert.doesNotMatch(Catalog.search({test:'Right ventricle size'}), /RVEDVi/);
+assert.doesNotMatch(Catalog.search({test:'Valve leakage',panel:'Cardiac MRI', unit:'%'}), /Pulmonary valve/);
+assert.match(Catalog.search({test:'Valve leakage', panel:'Cardiac MRI', unit:'%',
+  note:'Pulmonary regurgitant fraction measured by cardiac MRI.'}), /Pulmonary valve/);
+console.log('Context-specific MRI discovery passed.');

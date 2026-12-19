@@ -180,6 +180,86 @@ assert.deepEqual(find(panel, 'h3').map(n => n.textContent), ['B', 'A', 'Z']);
 const rendered = Care.view(context([source, extra('<em>Text</em>', 'first')]));
 assert.match(rendered.textContent, /<em>Text<\/em>/);
 assert.equal(find(rendered, 'em').length, 0);
+
+// Run all authored cases through the gallery and the ordinary import route.
+// The fixture builder uses only the public tables. It is optional in a viewer-only kit.
+function gallery() {
+  if (!fs.existsSync('gallery')) return;
+  const profiles = JSON.parse(require('node:child_process').execFileSync('python3', ['-B','-c',
+    'import sys,json;sys.path.insert(0,"scripts");import practice;print(json.dumps(practice.profiles()))'
+  ], {encoding:'utf8',maxBuffer:4_000_000}));
+  const modules = ['import','catalog','dimensions','ledger','vault','analysis','care','episodes','practice']
+    .map(n => fs.readFileSync('src/' + n + '.js','utf8')).join('\n;\n')
+    .replace('/*@@CASES@@*/ []','fixtureProfiles');
+  const {Care,Ledger,Practice,Episodes} = vm.runInNewContext(modules + '\n;({Care,Ledger,Practice,Episodes})',
+    {fixtureProfiles:profiles,crypto:require('node:crypto').webcrypto,TextEncoder,TextDecoder,btoa,atob});
+  const counts = {gut:[1,0,4,7],move:[1,1,3,8],heart:[0,1,1,7]};
+  let prompts = 0, comparisons = 0, pending = 0;
+  for (const p of profiles) {
+    const record = Practice.open(p);
+    // Client.start gives each top-level note a fresh object.
+    const notes = record.notes.map(n => ({...n}));
+    const before = JSON.stringify(notes);
+    const x = context(notes,true), screen = Care.view(x);
+    const [a,u,i,h] = counts[p.key];
+    for (const text of ['Active (' + a + ')','Unclear (' + u + ')','Inactive (' + i + ')','Historical (' + h + ')'])
+      assert.ok(screen.textContent.includes(text));
+    assert.match(screen.textContent,/fictional reviews with matching sources/);
+    assert.doesNotMatch(screen.textContent,/Needs review|Edit review|Add review/);
+    for (const n of notes.filter(n => n.review)) {
+      comparisons++;
+      const checked = Care.checkReview(n,notes);
+      assert.equal(checked.issue,'');
+      assert.equal(checked.state,n.review.state);
+      assert.equal(checked.source.id,n.review.evidenceId);
+      assert.ok(checked.source.date <= n.date);
+      if (n.review.state !== 'historical') assert.equal(n.review.reviewedRevision,'');
+      if (!n.review.question) continue;
+      const card = find(screen,'article').find(c => c.textContent.includes(n.review.question));
+      click(card,'Open source');
+      assert.equal(x.opened,checked.source);
+      for (const [who,message] of [['family',n.review.question],['teen',n.review.teenQuestion]]) {
+        assert.ok(message);
+        click(card,'Use ' + who + ' wording');
+        assert.deepEqual([...x.drafts.values()],[message]);
+        prompts++;
+      }
+      click(card,'Remove from visit');
+      assert.equal(x.drafts.size,0);
+      // A changed source or review cannot keep the label even under the same ID and revision.
+      assert.ok(Care.checkReview(n,[n,{...checked.source,text:'Changed'}]).issue);
+      assert.ok(Care.checkReview({...n,date:'2026-11-30'},notes).issue);
+    }
+    assert.equal(JSON.stringify(notes),before);
+    const {format,patient,issuer,practice,encounters,warnings} = p.intake;
+    const pkg = {format,patient,issuer,practice,encounters,warnings,notes:p.intake.notes,results:[]};
+    const imported = Ledger.apply({rows:[],notes:[],history:[]},pkg);
+    // A clone with all of the same IDs and labels is still an editable import.
+    Care.practice(imported, JSON.parse(JSON.stringify(pkg.notes)));
+    assert.doesNotMatch(Care.view(context(imported.notes)).textContent,/Use family wording|Use teen wording/);
+    for (const n of imported.notes.filter(n => n.review && n.review.state !== 'historical')) {
+      pending++;
+      assert.ok(Care.checkReview(n,imported.notes).issue);
+      assert.equal(n.review.reviewedRevision,'');
+    }
+    if (p.key === 'heart') {
+      assert.match(screen.textContent,/Source date 2023-11-15 · Review date 2024-05-13/);
+      const linked = notes.filter(n => n.visitId === 'heart-182');
+      assert.deepEqual(Array.from(linked,n => n.kind),['Treatment','Treatment','Treatment','Clinical note','Report']);
+      assert.equal(linked[4].date,'2023-11-30');
+      assert.match(linked[4].text,/cultures collected November 25/);
+      assert.equal(notes.find(n => n.id === 'heart-182').through,'2023-11-28');
+      const treatments = Episodes.care(notes).get('heart-182');
+      assert.deepEqual(Array.from(treatments.filter(item => item.note.kind === 'Treatment'),item => item.note.id),
+        ['heart-183','heart-184','heart-185']);
+    }
+    assert.equal(notes.filter(n => n.review && Care.checkReview(n,notes).source.date < n.date).length,
+      {gut:0,move:11,heart:7}[p.key]);
+  }
+  assert.deepEqual([comparisons,pending,prompts],[34,12,10]);
+}
+gallery();
+
 async function roundTrip() {
   const secret = Vault.newId();
   const opened = await Vault.open(await Vault.seal(record, secret), secret);

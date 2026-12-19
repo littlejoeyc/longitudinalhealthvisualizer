@@ -34,11 +34,13 @@ const Plot = (() => {
     return { nanos, zone: zone === '+00:00' ? 'Z' : zone, text: text.slice(0, text.length - zone.length) };
   }
   function sample(row) {
-    const missing = row.status === 'missing';
+    const text = !!row._meta?.qualitative;
+    const missing = row.status === 'missing' && !text;
+    const blank = text || missing;
     const sign = /^[<>]=?/.exec(row.value)?.[0] || '';
     return {
-      row, missing, sign, flagged: Trends.flag(row) === 'flagged', day: day(row.date), time: clock(row.time),
-      value: missing ? null : +row.value.slice(sign.length),
+      row, missing, text, blank, sign, flagged: Trends.flag(row) === 'flagged', day: day(row.date), time: clock(row.time),
+      value: blank ? null : +row.value.slice(sign.length),
       low: row.low ? +row.low : null, high: row.high ? +row.high : null
     };
   }
@@ -69,7 +71,7 @@ const Plot = (() => {
     const top = 22;
     let lo = Infinity, hi = -Infinity;
     for (const p of points) {
-      if (p.missing) continue;
+      if (p.blank) continue;
       lo = Math.min(lo, p.value, p.low ?? p.value, p.high ?? p.value);
       hi = Math.max(hi, p.value, p.low ?? p.value, p.high ?? p.value);
     }
@@ -91,12 +93,12 @@ const Plot = (() => {
     return { ticks, y };
   }
 
-  function references(layer, points, y, overlay) {
+  function references(layer, points, y, individualLimits) {
     const first = points[0], last = points[points.length - 1];
-    if (!points.some(p => !p.missing && (p.low !== null || p.high !== null))) return '';
+    if (!points.some(p => !p.blank && (p.low !== null || p.high !== null))) return '';
     // Extend a band only between actual draws with the same complete interval.
-    if (!overlay && first.x !== last.x && first.low !== null && first.high !== null &&
-      first.low < first.high && points.every(p => !p.missing && !p.sign &&
+    if (!individualLimits && first.x !== last.x && first.low !== null && first.high !== null &&
+      first.low < first.high && points.every(p => !p.blank && !p.sign && !Dimensions.conflict(p.row) &&
         p.low === first.low && p.high === first.high)) {
       const top = y(first.high), bottom = y(first.low);
       layer.append(svg('rect', { class: 'plot-band', x: pct(first.x), y: top, width: pct(last.x - first.x),
@@ -105,7 +107,7 @@ const Plot = (() => {
       return 'band';
     }
     for (const p of points) {
-      if (p.missing || (p.low === null && p.high === null)) continue;
+      if (p.blank || (p.low === null && p.high === null)) continue;
       const x = pct(p.x);
       const a = p.high === null ? y(p.low) - 7 : y(p.high);
       const b = p.low === null ? y(p.high) + 7 : y(p.low);
@@ -124,6 +126,8 @@ const Plot = (() => {
     if (p.flagged) marker.append(svg('circle', { class: 'plot-flag', r: 9 }));
     if (p.missing) {
       marker.append(svg('path', { class: 'plot-bound', d: 'M-4 -4L4 4M-4 4L4 -4' }));
+    } else if (p.text) {
+      marker.append(svg('path', { class: 'plot-bound plot-text-point', d: 'M-5 -5H5M0 -5V5' }));
     } else if (p.sign) {
       const direction = p.sign[0] === '>' ? -1 : 1;
       marker.append(svg('path', { class: 'plot-bound', d: 'M-5 0H5M0 0V10M-4 6L0 10 4 6',
@@ -138,9 +142,9 @@ const Plot = (() => {
   }
 
   function description(x, r) {
-    return x.join([x.when(r), r.test, x.valueOf(r), r.status !== 'missing' && r.status,
+    return x.join([x.when(r), r.test, r._meta?.qualitative || x.valueOf(r), r._meta?.qualitative && 'Text result', r.status !== 'missing' && r.status,
       r.flag && 'Report flag ' + r.flag, (r.low || r.high) && 'Reference ' + x.interval(r),
-      r.source, r.specimen, r.code, r.panel]);
+      r.source, r.specimen, r.code, r.panel, r._meta?.method, r._meta?.issuer]);
   }
   function openNearby(x, p, points, width) {
     const nearby = points.filter(q => Math.abs(q.y - p.y) < 12 && Math.abs(q.x - p.x) * width < 1200);
@@ -160,10 +164,11 @@ const Plot = (() => {
     x.modal('Overlapping results', list);
   }
 
-  function bindPoints(x, graph, points, all, n, tooltip, cursors) {
+  function bindPoints(x, graph, points, all, n, tooltip, cursors, gaps) {
     let current = 0;
     const nodes = points.map((p, i) => {
-      const text = description(x, p.row);
+      const text = x.join([description(x, p.row), p.position && (p.blank ? 'Position unavailable' :
+        'Position ' + Number(p.value.toPrecision(5))), gaps.get(p)?.description]);
       const node = mark(p, n, text, i === 0);
       const show = () => {
         tooltip.textContent = text;
@@ -428,13 +433,44 @@ const Plot = (() => {
     for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) graph.addEventListener(type, end);
   }
 
+  // Keep explanations outside the numeric scale. A note marks a date only.
+  // In an overlay, identify which independent series has the gap.
+  function gapList(x, series) {
+    // Coalesce identical disclosures only after each series has been
+    // evaluated independently. One intervention can span several tests.
+    const spans = new Map();
+    for (const item of series) {
+      for (const gap of item.gaps.values()) {
+        if (!spans.has(gap.dates)) spans.set(gap.dates, {gap, items:[]});
+        spans.get(gap.dates).items.push(item);
+      }
+    }
+    const lines = [...spans.values()].map(({gap, items}) => {
+      const name = items.length < series.length && items.map(({group}) => {
+        const r = group.rows.find(row => row.unit) || group.rows[0];
+        return x.join([group.test, r.source, r.specimen, r.unit, r.code, r._meta?.method, r._meta?.issuer]);
+      }).join(' / ');
+      return x.div('plot-gap' + (items.length === 1 ? ' ' + color(items[0].n) : ''),
+        name && x.el('span', {}, name),
+        x.el('strong', {}, gap.elapsed), x.el('span', {}, gap.dates),
+        gap.during.map(note => x.button(x.join([note.topic || note.kind, note.date]),
+          () => x.noteDetail(note), 'small quiet')));
+    });
+    if (lines.length <= 2) return lines;
+    return [lines[0], x.el('details', {class:'plot-gaps'},
+      x.el('summary', {}, (lines.length - 1) + ' more breaks · View dates and elapsed time'), lines.slice(1))];
+  }
+
   function chart(x, series, range, axis, options, cursors, keys, compact) {
     const points = series.flatMap(s => s.points);
     const missing = points.some(p => p.missing);
-    const numeric = points.some(p => !p.missing);
+    const text = points.some(p => p.text);
+    const numeric = points.some(p => !p.blank);
     const bottom = !numeric ? 50 : options.expanded ? (compact ? 206 : 309) : (compact ? 140 : 209);
-    const base = bottom + (missing ? 33 : 0);
-    const { ticks, y } = scale(points, bottom);
+    const textLine = bottom + (text ? 33 : 0);
+    const base = textLine + (missing ? 33 : 0);
+    const extent=options.positions && numeric ? points.reduce((a,p)=>p.blank?a:Math.max(a,Math.abs(p.value)),1) : 0;
+    const { ticks, y } = extent ? scale([{value:0,low:-extent,high:extent}],bottom) : scale(points,bottom);
     const names = series.map(s => s.group.test).join(', ');
     const canZoom = options.advanced && options.onRange && range[0] < range[1];
     const graph = svg('svg', { class: 'plot-graph' + (canZoom ? ' plot-zoom' : ''),
@@ -445,8 +481,12 @@ const Plot = (() => {
     for (const [height, text] of ticks) {
       graph.append(line('plot-rule', 0, '100%', height, height), label(text, -14, height + 4, 'end'));
     }
+    if (extent) {
+      for (const v of [-1,0,1]) graph.append(line(v?'plot-limit':'plot-midpoint',0,'100%',y(v),y(v)));
+    }
     if (!numeric) {
-      graph.append(label(missing ? 'Missing results only' : 'No results in these dates', '50%', 37, 'middle'));
+      graph.append(label(options.positions && points.length?'No usable intervals':text ? (missing ? 'No numeric results' : 'Text results') :
+        missing ? 'Missing results only' : 'No results in these dates', '50%', 37, 'middle'));
     }
     for (const [pos, date, cls = ''] of axis.ticks) {
       const at = pct(pos);
@@ -454,17 +494,23 @@ const Plot = (() => {
       graph.append(line('plot-date-rule ' + cls, at, at, 17, base),
         label(date, at, base + 25, !pos ? 'start' : end ? 'end' : 'middle', end ? 'plot-date-end' : cls));
     }
+    if (text) {
+      graph.append(line('plot-missing-line plot-text-line', '0%', '100%', textLine, textLine),
+        label('Text', -14, textLine + 4, 'end'));
+      keys.add('text');
+    }
     if (missing) {
-      graph.append(line('plot-missing-line', '0%', '100%', base, base), label('Missing', -14, base + 4, 'end'));
+      graph.append(line('plot-missing-line', '0%', '100%', base, base), label(options.positions?'N/A':'Missing', -14, base + 4, 'end'));
       keys.add('missing');
     }
-    for (const { points: rows, n } of series) {
+    for (const { points: rows, n, gaps } of series) {
       const refs = svg('g', { class: color(n), 'aria-hidden': 'true' });
-      const style = references(refs, rows, y, series.length > 1);
+      if (gaps.size) keys.add('gaps');
+      const style = !extent && references(refs, rows, y, series.length > 1 || gaps.size > 0);
       if (style) { graph.append(refs); keys.add(style); }
-      for (const p of rows) p.y = p.missing ? base : y(p.value);
+      for (const p of rows) p.y = p.text ? textLine : p.missing ? base : y(p.value);
     }
-    for (const { points: rows, n } of series) {
+    for (const { points: rows, n, gaps } of series) {
       let previous;
       const layer = svg('g', { class: color(n), 'aria-hidden': 'true' });
       rows.forEach((p, i) => {
@@ -473,8 +519,8 @@ const Plot = (() => {
         if (p.flagged) keys.add('flag');
         if (p.row.status === 'corrected') keys.add('corrected');
         if (repeated) keys.add('repeated');
-        if (repeated || p.missing || p.sign) { previous = null; return; }
-        if (previous) layer.append(line('plot-link', pct(previous.x), pct(p.x), previous.y, p.y));
+        if (repeated || p.blank || p.sign || Dimensions.conflict(p.row)) { previous = null; return; }
+        if (previous && !gaps.has(p)) layer.append(line('plot-link', pct(previous.x), pct(p.x), previous.y, p.y));
         previous = p;
       });
       graph.append(layer);
@@ -486,36 +532,47 @@ const Plot = (() => {
     graph.append(cursor);
     cursors.push(cursor);
     const legend = x.div('plot-series');
-    for (const { group, points: rows, n } of series) {
-      const first = group.rows[0];
+    for (const { group, points: rows, n, gaps } of series) {
+      const first = group.rows.find(r => r.unit) || group.rows[0];
       const symbol = svg('svg', { width: 16, height: 16, viewBox: '-8 -8 16 16', 'aria-hidden': 'true' },
         svg('path', { class: 'plot-glyph', d: shapes[n % 4] }));
       legend.append(x.div('plot-name ' + color(n), symbol, x.el('strong', {}, group.test),
-        x.el('small', { class: 'muted' }, x.join([first?.unit, first?.source, first?.specimen, first?.code,
+        x.el('small', { class: 'muted' }, x.join([options.positions?'Original unit '+(first?.unit||'unavailable'):first?.unit, first?.source, first?.specimen, first?.code,
+          first?._meta?.method, first?._meta?.issuer, first?._meta?.unitCode && first._meta.unitCode !== first.unit &&
+          'Check unit code ' + first._meta.unitCode,
           !rows.length && 'No results in these dates']))));
       graph.append(svg('g', { class: color(n), role: 'group', 'aria-label': group.test },
-        ...bindPoints(x, graph, rows, points, n, tooltip, cursors)));
+        ...bindPoints(x, graph, rows, points, n, tooltip, cursors, gaps)));
     }
     if (canZoom) brush(graph, range, options.onRange);
-    return x.div(axis.clock ? 'plot-lane plot-clock' : 'plot-lane', legend, x.div('plot-frame', graph, tooltip));
+    return x.div(axis.clock ? 'plot-lane plot-clock' : 'plot-lane', legend, x.div('plot-frame', graph, tooltip), gapList(x, series));
   }
 
   function view(x, groups, dates, options = {}) {
     if (!groups.length) return x.line('Choose a test to plot its results.');
+    if (groups.some(g => !Dimensions.compatible(g.rows)))
+      return x.line('Separate tests, methods, units and sources before plotting.', 'notice');
     const range = dates.map(day);
     const series = groups.map((group, i) => ({
       group, n: (options.colors?.[i] ?? i) % 8,
-      points: group.rows.filter(r => r.date >= dates[0] && r.date <= dates[1]).map(sample)
+      points: group.rows.filter(r => r.date >= dates[0] && r.date <= dates[1]).map(r=>{
+        const p=sample(r);
+        if(!options.positions) return p;
+        const value=options.positions.get(r)?.reference.position;
+        const absent=!Number.isFinite(value);
+        return {...p,position:true,blank:absent,missing:absent&&!p.text,sign:'',
+          value:absent?null:value,low:null,high:null};
+      })
     }));
     const all = series.flatMap(s => s.points);
     const axis = timeline(all, range);
     for (const s of series) {
       for (const p of s.points) p.x = axis.x(p);
       s.points.sort((p, q) => p.x - q.x);
+      // Turning off the event overlay must never reconnect a line.
+      s.gaps = Chart.breaks(s.points, x.data?.notes ?? options.events);
     }
-    const unit = groups[0]?.rows[0]?.unit;
-    const overlay = groups.length > 1 && options.overlay && unit &&
-      groups.every(g => g.rows.every(r => r.unit === unit));
+    const overlay = groups.length > 1 && (options.positions || options.overlay && Dimensions.overlay(groups));
     const root = x.div('plot-view');
     if (axis.clock) root.append(x.line(axis.clock, 'plot-help'));
     const cursors = [], keys = new Set();
@@ -524,7 +581,7 @@ const Plot = (() => {
       root.append(chart(x, lane, range, axis, options, cursors, keys, lanes.length > 1));
     const text = {
       band: 'Reported interval', caps: 'Reported limits', bound: 'Bound only',
-      flag: 'Report flag', corrected: 'Corrected', missing: 'Missing', event: 'Dated note'
+      flag: 'Report flag', corrected: 'Corrected', missing: options.positions?'No usable position':'Missing', text: 'T · Text result', event: 'Dated note'
     };
     const legend = x.div('plot-key');
     for (const [key, name] of Object.entries(text)) {
@@ -536,7 +593,9 @@ const Plot = (() => {
     if (canNavigate) root.append(navigator(x, series, range, options));
     const help = [
       all.length && 'Select a point for details. Use ← and → to move between results.',
+      keys.has('gaps') && 'No intermediate value is assumed. Lines stop at missing or qualified results, across procedures or episodes with linked treatment on the first day, and after gaps over ' + Chart.maxLineDays + ' days. Timing alone cannot show cause.',
       keys.has('event') && 'Select a dashed note line or use Events below.',
+      keys.has('text') && 'Choose a T to read the text result. These entries have no numeric value.',
       keys.has('bound') && 'Arrows show reported bounds. Lines stop at these results.',
       keys.has('repeated') && (axis.clock || range[0] === range[1]
         ? 'Draws without a distinct comparable time stay separate.'

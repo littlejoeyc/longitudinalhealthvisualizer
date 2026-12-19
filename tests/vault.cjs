@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const { randomBytes, webcrypto, createCipheriv, pbkdf2Sync } = require('node:crypto');
 
-const source = ['src/import.js', 'src/vault.js'].map(path => fs.readFileSync(path, 'utf8')).join('\n');
+const source = ['src/import.js', 'src/vault.js', 'src/ledger.js'].map(path => fs.readFileSync(path, 'utf8')).join('\n');
 const run = crypto => vm.runInNewContext("'use strict';\n" + source + '\n({Intake,Vault});',
   {crypto, TextEncoder, TextDecoder, atob, btoa}, {codeGeneration: {strings:false, wasm:false}});
 const {Intake, Vault} = run(webcrypto);
@@ -89,6 +89,18 @@ async function test() {
 
   const fixture = fixtureMaker(password);
   assert.equal(JSON.stringify(await Vault.open(fixture(before), password)), before);
+  // Before the marker was added, the public examples used a fixed pairing
+  // of alias and source. Upgrade only that pair after canonical validation.
+  const prior = {rows:[], notes:[hiddenNote], history:[], patient:'Patient/Fiction-gut',
+    ledger:{version:1,issuer:'fiction-gut',results:[],archives:[],notes:[],encounters:[],priorNotes:[],warnings:[]}};
+  const legacy = JSON.stringify(prior);
+  const migrated = await Vault.open(fixture(legacy),password);
+  assert.equal(migrated.ledger.practice,true);
+  await assert.rejects(Vault.open(fixture(withDuplicateKey(legacy,'notes',[])),password), {message:failed});
+  await assert.rejects(Vault.open(fixture(legacy.replace('fiction-gut','fiction-move')),password), {message:failed});
+  const protectedPractice=await Vault.seal(migrated,password);
+  assert.doesNotMatch(protectedPractice,/Fiction-gut|fiction-gut|"practice"/);
+  assert.equal((await Vault.open(protectedPractice,password)).ledger.practice,true);
   // Both the original note shape and the extended shape use lhv-1.
   const linked = {...note, id:token(), revision:token(), source:token(), author:token()};
   const extended = {...record, notes:[linked, hiddenNote]};
@@ -199,6 +211,17 @@ async function test() {
   const encoded = '&quot;&gt;&lt;img src=x&gt;&lt;script&gt;1&lt;/script&gt;&amp;&#39;';
   assert.equal(html.split(encoded).length - 1, 9);
   assert.match(Vault.report([missing], [], true), /Demo · Fictional visit summary/);
+  assert.doesNotMatch(html,/Fictional practice|Fictional demo/);
+  const practicePage=Vault.report([], [hiddenNote], false, true);
+  assert.match(practicePage,/<h1>Fictional practice · Visit summary<\/h1>/);
+  assert.match(practicePage,/<article><h3>Fictional practice/);
+  assert.match(practicePage,/Check PDF properties/);
+  const long='line of fictional text\n'.repeat(52)+'last line';
+  const multi=Vault.report([], [{...hiddenNote,text:long}], false, true);
+  const parts=[...multi.matchAll(/<article><h3>Fictional practice[^<]*<\/h3><p>([^<]*)<\/p>/g)];
+  assert.ok(parts.length>=3);
+  assert.equal(parts.map(m=>m[1]).join(''),long);
+  assert.throws(()=>Vault.report([], [hiddenNote], false, 'true'));
   assert.match(Vault.report([missing], [], false), />missing</);
   assert.match(Vault.report([], [hiddenNote], false), /Undated/);
   assert.throws(() => Vault.report([], [], false));
