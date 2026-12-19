@@ -37,6 +37,12 @@ Before release, review the link destinations and compare filenames and hashes wi
 | `START-HERE.html` | Navigate the guide offline, copy the entire prompt, expand each portal and check the displayed web addresses. |
 | `Family_Health_Demos_V4.html` | Open the gallery offline, try a fictional story and switch back to the gallery. |
 
+## Check the deployed gallery
+
+After a deployment, the repository owner can select **Actions → Verify public offline build → Run workflow** on `main`. This option is available on the current branch. It uses a GitHub runner to request the public gallery once, without credentials or redirects. It checks the HTML against a fresh build, verifies seven response headers and rejects a response that sets a cookie. It never publishes files.
+
+Review the final step in the run. A skipped step gives no assurance about the site. If the check fails, first compare the deployed version with the selected commit. Then review the headers and check for changes to the served page. This check covers one response. Test navigation separately in a signed-out browser. Automatic push and pull request checks do not contact the gallery.
+
 ## Publication is a separate decision
 
 Inspect the final source, release bytes, workflow permissions, repository history and author metadata with an independent reviewer. Confirm third-party restrictions, accessibility, family-facing language, and any clinical claims. Keep tests, advice and source links current. Record which devices were physically tested. Defer release if identities, scope, rights or results are unclear. Require the owner’s approval for the exact material. A public example site must stay separate from the private viewer and record workflow.
