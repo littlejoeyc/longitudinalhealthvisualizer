@@ -89,7 +89,8 @@ jobs:
               conn.request("GET", "/", headers={"Accept-Encoding": "identity", "Cache-Control": "no-cache"})
               response = conn.getresponse()
               headers = response.headers
-              if response.status != 200 or headers.get_content_type() != "text/html":
+              if (response.status != 200 or len(headers.get_all("Content-Type", [])) != 1
+                      or headers.get_content_type() != "text/html"):
                   raise SystemExit("Expected the gallery directly over HTTPS")
               if "Set-Cookie" in headers:
                   raise SystemExit("Unexpected cookie on the public gallery")
