@@ -7,16 +7,16 @@ const PackageReview = (() => {
   // Compare only timestamps from the same source field. Whole dates can
   // establish distinct publication days. Times need a known offset. Preserve
   // sub-millisecond precision and never order version tokens or filenames.
+  const instant = value => {
+    const parts = /^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(?:\.(\d{1,9}))?(Z|[+-]\d\d:\d\d)$/.exec(value);
+    if (!parts || parts[3] === '-00:00' || !Intake.calendar(value.slice(0,10))) return;
+    const time = Date.parse(parts[1]+parts[3]);
+    if (Number.isFinite(time)) return [time,(parts[2] || '').padEnd(9,'0')];
+  };
   function order(a,b) {
     if (!a || !b) return 0;
     if (a.length === 10 && b.length === 10 && Intake.calendar(a) && Intake.calendar(b))
       return a === b ? 0 : a > b ? 1 : -1;
-    const instant = value => {
-      const parts = /^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(?:\.(\d{1,9}))?(Z|[+-]\d\d:\d\d)$/.exec(value);
-      if (!parts || parts[3] === '-00:00' || !Intake.calendar(value.slice(0,10))) return;
-      const time = Date.parse(parts[1]+parts[3]);
-      if (Number.isFinite(time)) return [time,(parts[2] || '').padEnd(9,'0')];
-    };
     const left = instant(a), right = instant(b);
     if (!left || !right) return 0;
     for (const i of [0,1]) if (left[i] !== right[i]) return left[i] > right[i] ? 1 : -1;
@@ -24,21 +24,50 @@ const PackageReview = (() => {
   }
 
   const correction = (row,meta)=>row.status==='corrected' || ['amended','corrected'].includes(meta.sourceStatus);
-  function resolves(row,meta,versions) {
-    if (!correction(row,meta) || !versions?.length || row.panel) return false;
+  const evidence = ({document,locator,revision,updated,issued,sourceStatus,...fields}) => fields;
+  const matches = (row,meta,other,source) =>
+    same(row,other) && same(evidence(meta),evidence(source)) &&
+    (!meta.sourceStatus || !source.sourceStatus || meta.sourceStatus===source.sourceStatus);
+
+  // One correction must supersede *every* competing version, whichever
+  // file arrived first. In particular an issue-only repeat cannot lend a
+  // date to an update-only result or inherit that result's ordering.
+  function dominates(row,meta,versions) {
+    if (!correction(row,meta) || !versions?.length) return false;
     return versions.every(({row:old,meta:prior})=>{
+      if (prior.visitId!==meta.visitId || prior.lab!==meta.lab || prior.bodySite!==meta.bodySite ||
+          old.panel!==row.panel || old.test!==row.test || old.specimen!==row.specimen ||
+          old.code!==row.code || old.source!==row.source) return false;
+      if (meta.revision && meta.revision===prior.revision) {
+        // An older viewer may omit new fields from the very same version.
+        // Accept enrichment only when all supplied evidence agrees.
+        return matches(row,meta,old,prior) &&
+          (!prior.updated || meta.updated===prior.updated) && (!prior.issued || meta.issued===prior.issued);
+      }
       const revised=order(meta.updated,prior.updated), published=order(meta.issued,prior.issued);
-      return (meta.updated && prior.updated ? revised : published)>0 && published>=0 &&
-        (!meta.revision || meta.revision!==prior.revision) && prior.visitId===meta.visitId &&
-        prior.lab===meta.lab && prior.bodySite===meta.bodySite && !old.panel && old.test===row.test && old.specimen===row.specimen &&
-        old.code===row.code && old.source===row.source;
+      return (meta.updated && prior.updated ? revised : published)>0 && published>=0;
     });
+  }
+  // Opposite update and issue orders are contradictory even when the
+  // repeated readings agree. Check the complete group, including evidence
+  // that arrived while the saved result had only one of the two clocks.
+  function crossed(versions) {
+    for (const dayOnly of [true,false]) {
+      const dated=versions.filter(m=>m.updated && m.issued &&
+        (dayOnly ? m.issued.length===10 : m.issued.length>10 && instant(m.issued)));
+      dated.sort((a,b)=>order(a.updated,b.updated) || order(a.issued,b.issued));
+      if (dated.some((m,i)=>i && order(m.issued,dated[i-1].issued)<0)) return true;
+    }
+    return false;
+  }
+  function resolves(row,meta,versions) {
+    return dominates(row,meta,versions);
   }
   const medication = n=>/^Medication(Request|Statement|Administration)\//.test(n?.source||'');
   function classify(e,history) {
     const {kind,type,row,prior,meta,priorMeta} = e;
     if (e.panelHold) return 'held';
-    if (e.disputed && !e.panelBlocked && !e.blockedBy && resolves(row,meta,e.disputed)) return 'updated';
+    if (e.disputed && kind==='conflict' && !e.panelBlocked && !e.blockedBy && resolves(row,meta,e.disputed)) return 'updated';
     if (e.disputed && !e.blockedBy) return 'held';
     if (type === 'note' && kind === 'stale' && prior?.status === 'unresolved' && medication(prior)) return 'held';
     if (kind === 'duplicate') return 'unchanged';
@@ -79,53 +108,26 @@ const PackageReview = (() => {
     const revised = order(meta.updated, priorMeta.updated);
     const published = order(meta.issued, priorMeta.issued);
     const direction = meta.updated && priorMeta.updated ? revised : published;
-    // A second export may relabel the file or add version metadata without
-    // changing the observation. Do not remove an identical reading.
-    const evidence = ({document,locator,revision,updated,issued,sourceStatus,...fields}) => fields;
-    const matches = (other,source) => same(row,other) && same(evidence(meta),evidence(source)) &&
-      (!meta.sourceStatus || !source.sourceStatus || meta.sourceStatus===source.sourceStatus);
-    const unchanged = matches(prior,priorMeta);
-    // An undated, distinct revision is still evidence. A repeated value
-    // cannot borrow a different revision's timestamp, whether the repeat
-    // arrived before or after the differing value. A legacy copy of the
-    // very same dated revision is already covered by that revision.
-    const undated = m => !m.updated && !m.issued;
-    const different = (a,b) => !a.revision || a.revision!==b.revision;
-    if (unchanged && history?.some(({row:old,meta:source})=>!matches(old,source)) &&
-        ((undated(meta) && different(meta,priorMeta)) ||
-         (undated(priorMeta) && different(priorMeta,meta)))) return 'held';
-    // A partially dated re-export must not conceal an earlier conflict.
-    // Compare incoming corrections against the archived source versions,
-    // including an update that repeats the current value.
-    const contradicted = () => history?.some(({row:old,meta:source})=>{
-      if (unchanged && matches(old,source)) return false;
-      if (meta.revision && meta.revision===source.revision) return true;
-      const issued = order(meta.issued,source.issued);
-      if (meta.updated && source.updated) return order(meta.updated,source.updated)<=0 || issued<0;
-      if (undated(source) && !different(source,priorMeta) &&
-          same(old,prior) && same(evidence(source),evidence(priorMeta))) return false;
-      return issued<=0;
-    });
-    if (unchanged) {
-      // A newer identical reading is still a new ordering boundary. Losing
-      // that evidence could let an intervening value displace it on replay.
-      if (revised && published && revised !== published) return 'held';
-      if (direction < 0) return 'older';
-      if (direction > 0 || (!direction && ((meta.updated && !priorMeta.updated) || (meta.sourceStatus && !priorMeta.sourceStatus))))
-        return contradicted() ? 'held' : 'updated';
-      return 'unchanged';
-    }
-    if ((revised && published && revised !== published) ||
-        (meta.revision && meta.revision === priorMeta.revision) ||
-        e.localLink || e.changedLink || meta.visitId !== priorMeta.visitId || meta.lab !== priorMeta.lab ||
-        meta.bodySite !== priorMeta.bodySite)
+    const unchanged = matches(row,meta,prior,priorMeta);
+    const archived = history || [];
+    if (!unchanged || archived.some(old=>!matches(row,meta,old.row,old.meta)) ||
+        crossed([meta,priorMeta,...archived.map(item=>item.meta)])) {
+      if (!unchanged && (e.localLink || e.changedLink)) return 'held';
+      // Apply the same proof to the saved and incoming candidates. A
+      // previously held item is handled above, with the same proof over
+      // its archived versions. Never break ties by arrival order.
+      const incoming=dominates(row,meta,[...archived,{row:prior,meta:priorMeta}]);
+      const saved=dominates(prior,priorMeta,[...archived,{row,meta}]);
+      if (incoming !== saved) return incoming ? 'updated' : 'older';
+      if (incoming && unchanged) return 'unchanged';
       return 'held';
-    if (direction < 0 && correction(prior,priorMeta)) {
-      if (history?.some(({meta:source})=>undated(source) && different(source,priorMeta))) return 'held';
-      return 'older';
     }
-    if (direction > 0 && correction(row,meta)) return contradicted() ? 'held' : 'updated';
-    return 'held';
+    // Only a single clinical reading is present. Keep additional ordering
+    // evidence for a future change, even for identical measurements.
+    if (direction < 0) return 'older';
+    if (direction > 0 || (meta.updated && !priorMeta.updated) ||
+        (meta.sourceStatus && !priorMeta.sourceStatus)) return 'updated';
+    return 'unchanged';
   }
 
   function decision(e,outcome) {
@@ -140,8 +142,9 @@ const PackageReview = (() => {
     if (e.type === 'result') {
       // Preserve distinct versions even when the measurement matches
       // and the source dates do not establish which export came first.
-      if (outcome === 'older' || (e.meta.revision && e.meta.revision !== e.priorMeta.revision) ||
-          (e.meta.issued && e.meta.issued !== e.priorMeta.issued)) return 'archive';
+      if (outcome === 'older' || e.meta.updated !== e.priorMeta.updated ||
+          e.meta.revision !== e.priorMeta.revision ||
+          e.meta.issued !== e.priorMeta.issued) return 'archive';
     } else if (outcome === 'older' && medication(e.prior) && e.prior.source === e.row.source &&
         e.prior.status !== 'entered-in-error' && !e.prior.review && !e.row.review) return 'archive-medication';
     return 'keep';
@@ -176,6 +179,11 @@ const PackageReview = (() => {
       const choices = [];
       for (const message of pkg.warnings) warnings.add(message);
       for (const e of plan.entries) {
+        if (e.type==='result' && typeof Dimensions!=='undefined' && Dimensions.coding(e.row,e.meta).conflict)
+          warnings.add('Check conflicting test labels, codes or interpretation flags against the original report. Affected readings are excluded from calculations.');
+        if (e.type==='note' && e.row.kind==='Withdrawal' && e.row.source?.startsWith('ORU/') &&
+            !e.withdrawn?.length && !e.retireIds?.length && !e.prior)
+          warnings.add('An ORU withdrawal had no exact prior match. Check for changed identifiers or earlier copies with the issuer before relying on this chart.');
         const outcome = classify(e,plan.history(e));
         stats[outcome]++;
         audit.push({entry:e,outcome});

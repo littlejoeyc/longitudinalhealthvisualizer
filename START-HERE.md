@@ -1,12 +1,12 @@
 # Your health dashboard, offline
 
-Longitudinal Health Visualizer · v0.2.0-preview.9 · Offline guide
+Longitudinal Health Visualizer · v0.2.0-preview.10 · Offline guide
 
 Create one password-protected HTML dashboard per person from supported health exports. Use a full desktop browser. No AI account is required. If you want help, ask an assistant for directions only. Keep records and passwords off chat.
 
 ## Explore three fictional dashboards
 
-If you only have the GitHub link, choose **Code** → **Download ZIP**. Extract the ZIP and open the **offline** folder. In the complete kit you can start in its top folder. Open `LongitudinalHealthVisualizer-v0.2.0-preview.9.html` in a full browser. Click any illustrated case or choose **Open dashboard**. Try following a lab correction in Crohn’s disease, comparing school and therapy visits in cerebral palsy or finding a heart scan after surgery. Choose **Back to gallery** to switch cases.
+If you only have the GitHub link, choose **Code** → **Download ZIP**. Extract the ZIP and open the **offline** folder. In the complete kit you can start in its top folder. Open `LongitudinalHealthVisualizer-v0.2.0-preview.10.html` in a full browser. Click any illustrated case or choose **Open dashboard**. Try following a lab correction in Crohn’s disease, comparing school and therapy visits in cerebral palsy or finding a heart scan after surgery. Choose **Back to gallery** to switch cases.
 
 The complete kit also has a separate `Practice-Gallery.html` to browse all three cases offline. The gallery is read-only. Keep personal information out of it. See section 10.1 of the [LOINC notice](https://loinc.org/kb/license) for identifiers used in the examples.
 
@@ -19,7 +19,7 @@ Use Longitudinal Health Visualizer, the open-source project at
 https://github.com/littlejoeyc/longitudinalhealthvisualizer
 to turn my EHR exports into one downloadable, password-protected
 HTML dashboard per person that opens offline. Follow START-HERE.md
-and AGENTS.md for v0.2.0-preview.9. If unavailable, ask only for the
+and AGENTS.md for v0.2.0-preview.10. If unavailable, ask only for the
 public guide.
 
 Explain what your service sees. If online or unsure, give directions
@@ -160,4 +160,4 @@ Check what was imported, held or skipped. A successful download check covers the
 
 Check where your browser saves files and whether folders sync. Keep the password separate from all copies. CSV and HTML summaries are readable without a password. Review their scope before downloading. Preserve temporary visit questions as notes before editing or closing. Phone file previews can display controls that do not work.
 
-[LOINC copyright notice and license, section 10.1](https://loinc.org/kb/license#:~:text=This%20material%20contains%20content%20from%20LOINC)
+This material contains content from LOINC. Copyright © Regenstrief Institute, Inc. and the Logical Observation Identifiers Names and Codes (LOINC) Committee. Regenstrief Institute, Inc. owns the U.S. registered trademark LOINC®. The LOINC license makes this material available free of charge. [LOINC copyright notice and license, section 10.1](https://loinc.org/kb/license#:~:text=This%20material%20contains%20content%20from%20LOINC)

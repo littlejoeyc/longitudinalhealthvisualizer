@@ -4,6 +4,8 @@ Create one password-protected HTML dashboard per person from supported health ex
 
 **[Explore three fictional dashboards](https://longitudinal-health-visualizer.pages.dev/)** before using your own files. Click a case to follow Crohn’s disease, spastic cerebral palsy or a repaired heart defect across visits. The gallery is read-only. Keep personal details out of it.
 
+**V12.2 · preview.10** — [Use the matching files on this branch](#get-the-viewer). The live gallery and Releases may be older.
+
 ## Copy this prompt for your AI
 
 Use the copy button on the text block or open [PROMPT.txt](PROMPT.txt). Paste just the prompt into a new chat. An online AI can guide you. Keep your records on your device.
@@ -13,7 +15,7 @@ Use Longitudinal Health Visualizer, the open-source project at
 https://github.com/littlejoeyc/longitudinalhealthvisualizer
 to turn my EHR exports into one downloadable, password-protected
 HTML dashboard per person that opens offline. Follow START-HERE.md
-and AGENTS.md for v0.2.0-preview.9. If unavailable, ask only for the
+and AGENTS.md for v0.2.0-preview.10. If unavailable, ask only for the
 public guide.
 
 Explain what your service sees. If online or unsure, give directions
@@ -43,9 +45,13 @@ how to reopen the HTML, add records and preview a visit brief.
 
 **Choose the right file.** Supported FHIR R4 JSON and prepared packages open under **EHR files**. For the viewer’s CSV template use the results CSV option. A trusted local helper can prepare supported CDA XML, XDM ZIP or HL7 ORU files. Read a PDF or photo alongside the viewer and enter only clear results manually. Do not rename a file to change its format.
 
-**Only have this GitHub page?** Open the [blank viewer](offline/LongitudinalHealthVisualizer-v0.2.0-preview.9.html) and choose **Download raw file**. Or choose **Code** → **Download ZIP**, extract the ZIP and open the `offline` folder. It contains the same ready-to-use viewer and [guide](offline/START-HERE.html). No build or AI account is required.
+<a id="get-the-viewer"></a>
 
-In the **v0.2.0-preview.9** kit, both files are also at the top level. Open `LongitudinalHealthVisualizer-v0.2.0-preview.9.html` in a full desktop browser. Keep your exports and dashboards separate from the software.
+**Only have this GitHub page?** Open the [blank viewer](offline/LongitudinalHealthVisualizer-v0.2.0-preview.10.html) and choose **Download raw file**. Or choose **Code** → **Download ZIP**, extract the ZIP and open the `offline` folder. It contains the same ready-to-use viewer and [guide](offline/START-HERE.html). No build or AI account is required. [LOINC notice and terms](https://loinc.org/kb/license#:~:text=This%20material%20contains%20content%20from%20LOINC)
+
+**Check the version before starting.** Match the viewer, guide and prompt to v0.2.0-preview.10. If a published kit shows a different number, use the files linked above together. For an unchanging link, open this README on GitHub and press the Y key to pin the commit before following the links. Keep earlier working copies until the new save reopens correctly.
+
+In the **v0.2.0-preview.10** kit, both files are also at the top level. Open `LongitudinalHealthVisualizer-v0.2.0-preview.10.html` in a full desktop browser. Keep your exports and dashboards separate from the software.
 
 1. **Get your exports.** Stop screen sharing and remote control. Sign in privately to your provider’s usual portal. Check whose chart is open and download a copy for yourself. Your AI can walk you through the [portal menus](docs/portals.md) using just their labels. Keep each person’s files in a separate private folder outside GitHub, the kit and synced folders.
 2. **Import files.** In the offline viewer, choose **Use your files**, then **Import medical records** → **EHR files**. Select one or more [FHIR JSON exports](docs/fhir.md) or [prepared files](docs/intake.md) for one person. The viewer checks them automatically. If a source is missing, use the [verified issuing system](docs/fhir.md#identify-the-source) for the file shown and choose **Check files**. For [other formats](docs/imports.md), a trusted, fully local [AI assistant](docs/local-agent.md) can identify and prepare supported files. Keep original reports.

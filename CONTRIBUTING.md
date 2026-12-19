@@ -2,7 +2,7 @@
 
 A helpful change starts with a task someone can try using fictional data. For example, can a reader find both draws from one day, identify the corrected value and keep the earlier copy out of a visit brief?
 
-Use the matching source folder in the local **v0.2.0-preview.9** kit. Edit source files and generate HTML with the build script. Keep the family workflow local and keep unpublished download links out of the guides.
+Use the matching source folder in the local **v0.2.0-preview.10** kit. Edit source files and generate HTML with the build script. Keep the family workflow local and keep unpublished download links out of the guides.
 
 ## Keep private work separate
 
@@ -20,7 +20,7 @@ Describe the expected behavior, what happened, the viewer version, browser and s
 
 ## Keep the GitHub starter files reproducible
 
-The only files allowed in `offline/` are the empty, matching viewer and guide. On changes to either, run `python3 -B scripts/build.py ../starter-check` with a fresh destination. Check the generated files before copying just `LongitudinalHealthVisualizer-v0.2.0-preview.9.html` and `START-HERE.html` into `offline/`. Review the two exact exceptions in `.gitignore` when changing versions. Never copy a downloads folder. Verification compares each starter byte for byte with a new build. Keep personal records outside the repository.
+The only files allowed in `offline/` are the empty, matching viewer and guide. On changes to either, run `python3 -B scripts/build.py ../starter-check` with a fresh destination. Check the generated files before copying just `LongitudinalHealthVisualizer-v0.2.0-preview.10.html` and `START-HERE.html` into `offline/`. Review the two exact exceptions in `.gitignore` when changing versions. Never copy a downloads folder. Verification compares each starter byte for byte with a new build. Keep personal records outside the repository.
 
 ## Test locally
 
@@ -61,10 +61,10 @@ Rebuild and review [the fictional inputs](gallery/README.md). Check each change 
 
 ## Review before transfer
 
-Inspect all changed lines, filenames, file metadata, version history, author and committer identities, workflow permissions, licenses and generated outputs. Check the release version and the exact archive contents. The following command creates an allowlisted source ZIP at a new path outside the checkout. Keep it distinct from the ready-to-use `LongitudinalHealthVisualizer-v0.2.0-preview.9.zip`.
+Inspect all changed lines, filenames, file metadata, version history, author and committer identities, workflow permissions, licenses and generated outputs. Check the release version and the exact archive contents. The following command creates an allowlisted source ZIP at a new path outside the checkout. Keep it distinct from the ready-to-use `LongitudinalHealthVisualizer-v0.2.0-preview.10.zip`.
 
 ```sh
-python3 -B scripts/verify.py --require-gallery --package ../LongitudinalHealthVisualizer-v0.2.0-preview.9-source.zip
+python3 -B scripts/verify.py --require-gallery --package ../LongitudinalHealthVisualizer-v0.2.0-preview.10-source.zip
 ```
 
 Follow the [release checks](docs/release-checks.md). Ask an independent reviewer to compare the files and checksums. Local verification does not upload anything. Get explicit authorization before publishing. See [privacy and recovery](docs/privacy.md) for release safeguards.

@@ -7,7 +7,7 @@ const path = require('node:path');
 const web = require('node:crypto').webcrypto;
 const read = p => fs.readFileSync(p,'utf8');
 const prompt = read('PROMPT.txt').trim();
-const version = '0.2.0-preview.9';
+const version = '0.2.0-preview.10';
 for(const doc of ['START-HERE.md','README.md','docs/quick-start.md']){
  const s=read(doc);
  assert(s.includes('v'+version),doc);
@@ -21,6 +21,13 @@ for(const file of ['src/index.html','src/app.js']){
  const s=read(file);
  assert(s.includes('v'+version)&&!s.includes('v'+version+'-rc.'),file);
 }
+for(const name of ['qa/deps/package.json','qa/deps/package-lock.json']){
+  assert.equal(JSON.parse(read(name)).version,version);
+}
+assert(read('docs/preview.md').includes('v'+version));
+assert(read('docs/release-checks.md').includes('v'+version));
+assert(read('README.md').includes('offline/LongitudinalHealthVisualizer-v'+version+'.html'));
+assert(read('README.md').includes('offline/START-HERE.html'));
 function walk(folder){
  for(const e of fs.readdirSync(folder,{withFileTypes:true})){
   if(e.name==='.git')continue;

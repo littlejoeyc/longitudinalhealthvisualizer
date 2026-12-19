@@ -398,6 +398,10 @@ def _observations(index, path, source, document, issuer, visit_id, warn):
     if origin == 'FHIR import':
         warn('A performer was not identified. Confirm the originating source before comparing.')
     body_site = _dimension(source['bodySite'], 512) if 'bodySite' in source else ''
+    # Match the viewer's site labels in saved results and series keys.
+    from_specimen, from_both = 'Specimen collection · ', 'Observation and specimen collection · '
+    _require(not body_site.startswith((from_specimen, from_both)),
+             'Review an observation site that overlaps a reserved collection label.')
     specimen = accession = collected = ''
     if 'specimen' in source:
         ref = source['specimen']
@@ -414,6 +418,11 @@ def _observations(index, path, source, document, issuer, visit_id, warn):
             if 'collection' in item:
                 c = item['collection']
                 _require(isinstance(c, dict))
+                if 'bodySite' in c:
+                    site = _dimension(c['bodySite'], 512)
+                    _require(not body_site or body_site == site,
+                             'Observation and specimen collection sites differ. Review the source before converting this file.')
+                    body_site = _text((from_both if body_site else from_specimen) + site, 512)
                 if 'collectedPeriod' in c:
                     _require('collectedDateTime' not in c, 'Review competing specimen collection times.')
                     warn('Check the specimen collection period in the source. Only observation time was plotted.')

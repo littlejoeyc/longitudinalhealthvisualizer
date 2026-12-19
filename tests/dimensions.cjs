@@ -156,3 +156,16 @@ print(json.dumps({k: v['results'] for k,v in packages.items()}))
   }
   console.log('All three fictional packages preserve assay identity, intervals, original flags and MRI search.');
 }
+
+// The six exact long names in the public notice must agree with their identifiers.
+{
+  const terms = [...fs.readFileSync('THIRD_PARTY_NOTICES.md','utf8')
+    .matchAll(/^\| \[([\d-]+)\]\([^)]+\) \| ([^|]+) \| Fictional result/gm)];
+  assert.equal(terms.length,6);
+  for (const [,id,test] of terms) {
+    const row = {test,code:'http://loinc.org|'+id};
+    assert.equal(D.conflict(row),false,test);
+    assert.equal(D.conflict({...row,test:'Unrelated test'}),true);
+    assert.equal(D.conflict({...row,specimen:'Urine'}),true);
+  }
+}

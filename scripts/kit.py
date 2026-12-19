@@ -100,7 +100,52 @@ def package(dest):
     print(hashlib.sha256(dest.read_bytes()).hexdigest(),dest.name)
 
 
+def revision(tagged=False):
+    """Bind the release to a clean checkout without changing Git state."""
+    def git(*args):
+        return subprocess.check_output(['git', *args], cwd=ROOT, text=True).strip()
+    if git('status','--porcelain','--untracked-files=all'):
+        raise ValueError('Start from a clean committed checkout.')
+    commit = git('rev-parse','HEAD')
+    tag = 'v' + build.VERSION
+    if tagged and git('rev-parse','--verify','refs/tags/' + tag + '^{commit}') != commit:
+        raise ValueError('The version tag points to a different commit.')
+    return tag, commit, git('rev-parse','HEAD^{tree}')
+
+
+def candidate(folder, tagged):
+    tag, commit, tree = revision(tagged)
+    if folder.resolve().is_relative_to(ROOT):
+        raise ValueError('Choose an unused folder outside the repository.')
+    folder.mkdir()
+    archive = folder / (RELEASE + '.zip')
+    package(archive)
+    site = pages.public_files()
+    artifacts = {archive.name: archive.read_bytes(), 'RELEASE.md': (ROOT/'docs/preview.md').read_bytes()}
+    (folder/'RELEASE.md').write_bytes(artifacts['RELEASE.md'])
+    evidence = {'offline/'+name:(ROOT/'offline'/name).read_bytes()
+                for name in (build.ARTIFACT, build.guide.ARTIFACT)}
+    evidence.update({'Pages/'+name:raw for name,raw in site.items()})
+    with zipfile.ZipFile(archive) as z:
+        for name, raw in evidence.items():
+            if name.startswith('offline/'):
+                verify.require(z.read(RELEASE+'/'+Path(name).name)==raw,'wrong starter')
+        verify.require(z.read(RELEASE+'/Practice-Gallery.html')==site['index.html'],'wrong gallery')
+        verify.require(z.read(RELEASE+'/RELEASE.md')==artifacts['RELEASE.md'],'wrong notes')
+    verify.require((tag,commit,tree)==revision(tagged),'checkout changed')
+    def sums(items):
+        return ''.join(hashlib.sha256(raw).hexdigest()+'  '+name+chr(10)
+                       for name,raw in sorted(items.items()))
+    receipt = 'Version '+tag+chr(10)+'Commit '+commit+chr(10)+'Tree '+tree+chr(10)+sums(evidence)
+    artifacts['REVISION.txt'] = receipt.encode()
+    (folder/'REVISION.txt').write_bytes(artifacts['REVISION.txt'])
+    (folder/'SHA256SUMS.txt').write_text(sums(artifacts),encoding='ascii')
+
+
 if __name__ == '__main__':
-    if len(sys.argv)!=2:
-        raise SystemExit('Use python3 -B scripts/kit.py NEW_ZIP')
-    package(Path(sys.argv[1]))
+    if len(sys.argv)==3 and sys.argv[1] in ('--candidate','--tagged'):
+        candidate(Path(sys.argv[2]),sys.argv[1]=='--tagged')
+    elif len(sys.argv)==2 and not sys.argv[1].startswith('--'):
+        package(Path(sys.argv[1]))
+    else:
+        raise SystemExit('Use scripts/kit.py NEW_ZIP or scripts/kit.py [--candidate|--tagged] NEW_FOLDER')

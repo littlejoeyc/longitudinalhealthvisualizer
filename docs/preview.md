@@ -1,4 +1,4 @@
-# V12.1 corrective build · v0.2.0-preview.9
+# V12.2 review build · v0.2.0-preview.10
 
 Start with START-HERE.html in the extracted kit on a desktop browser. The hosted gallery is for fictional examples only. Keep all private files outside the kit, repository and synced folders.
 
@@ -6,8 +6,10 @@ Start with START-HERE.html in the extracted kit on a desktop browser. The hosted
 
 ## What changed
 
-- Uncertain corrections stay on hold. Measurements at different body sites are separated. Structured interpretation codes, observation times and specimen times are preserved when supplied in supported forms.
-- The optional ORU converter stops a batch on deletion or invalidation. **Previously saved records remain unchanged.** Reconcile the affected result with the issuer before using a prior dashboard. Recheck older imports with the originals. Older viewers can reject new metadata.
+- Check revisions with different timestamp fields before relying on them. Inspect the original if a measurement was held. Older exports may have omitted a collection site. Reimport from the source to restore missing details.
+- Check the specimen collection site as well as the observation site. Resolve contradictory test labels, identifiers or interpretations with the source. A blank statistic can mean that the comparison was withheld.
+- Review the full visit summary before download. Keep temporary questions as notes if they need to survive a restart. Check automatic download and backup locations before exporting any plaintext.
+- The ORU converter supports scoped delete and wrong-result notices. Verify the affected result is absent after import, including when other results arrived with the notice. Stop and reconcile any rejected or unmatched update. **Previously saved records remain unchanged.** Reconcile the affected result with the issuer before using a prior dashboard. Recheck older imports with the originals. Older viewers can reject new metadata.
 - The viewer distinguishes calendar days and instants. It checks selected test codes for contradictions. Unknown codes still require source review. Estimates are optional historical comparisons.
 - Check the copy ID after saving and reopening. An ID identifies a file without ranking copies by freshness. Keep a private record of which file supersedes which. Keep plaintext exports separate.
 

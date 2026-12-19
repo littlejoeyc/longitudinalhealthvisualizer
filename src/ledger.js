@@ -488,7 +488,7 @@ const Ledger = (() => {
         const {document,...incoming} = meta, prior = {...saved.meta};
         delete prior.document;
         if (meta.revision) {
-          if (!meta.updated) delete prior.updated;
+          if (!meta.updated && !meta.sourceStatus) delete prior.updated;
           if (!meta.sourceStatus) delete prior.sourceStatus;
         }
         return equal(incoming,prior);
@@ -569,7 +569,8 @@ const Ledger = (() => {
         row.test==='Hemoglobin' && prior.test===row.test && key(prior)===k;
       const kind = !prior ? 'new'
         : withdrawn ? 'stale'
-        : equal(row,prior) && !(origin.updated && !original.meta.updated) && (equivalent(origin,original.meta) ||
+        : equal(row,prior) && (origin.updated===original.meta.updated ||
+          (!origin.updated && seenRow(row,origin))) && (equivalent(origin,original.meta) ||
           (origin.document === 'FHIR export' && equivalent(origin,defaultFhirMeta(original.meta,data)))) ? 'duplicate'
         : seenRow(row,origin) ? 'stale' : 'conflict';
       const entry = {type:'result', kind, row, prior, meta:origin, priorMeta:original?.meta};
@@ -602,6 +603,10 @@ const Ledger = (() => {
       e.disputed = versions.get(e.meta.id);
     }
     if (typeof Withdraw !== 'undefined') Withdraw.preview(data,entries,roster);
+    // A matching ORU cancellation can arrive before the original reading.
+    // Preserve the late source as history exactly once, never as a current row.
+    for (const e of entries) if (e.type === 'result' && e.kind === 'stale' &&
+        e.blockedBy?.source?.startsWith('ORU/') && !seenRow(e.row,e.meta)) e.archiveRetired = true;
     // A hold is not a withdrawal. Keep later evidence, including versions
     // delivered out of order, until a correction supersedes every dispute.
     if (held.size) for (const e of entries) {
@@ -630,6 +635,12 @@ const Ledger = (() => {
     const importedIds = new Set(old?.notes), changedSources = new Set();
     let changed = false;
     entries.forEach(({kind,type,row,prior,meta:origin,priorMeta,localLink,withdrawn,retireIds,panelHold,extraHeld,disputed,panelBlocked,blockedBy}, i) => {
+      if (entries[i].archiveRetired) {
+        archives.push({index:history.length,meta:origin});
+        history.push(row);
+        changed = true;
+        return;
+      }
       if (disputed && choices[i] === 'resolve') {
         check(!panelHold && !panelBlocked && !blockedBy && PackageReview.resolves(row,origin,disputed));
         held.delete(origin.id);

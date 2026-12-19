@@ -45,7 +45,7 @@ Without `--out`, the command writes no handoffs. It prints a JSON report with `o
 
 The [FHIR reader](fhir.md#identify-the-source) uses only a shared HTTPS service base from resource `fullUrl` entries to detect an issuing system. It never infers one from a display name or sign-in link. A source override must agree with that base. For [CDA XML, XDM ZIP and HL7 ORU](documents.md), supply a verified stable system label. A file signature alone cannot establish the format. The reader checks document structure before requesting a source and completes conversion once it has one. No chart identifier, including a computed alias, can prove ownership.
 
-For ORU, the reader supports a medical record identifier (`MR`) or an omitted type. It stops if both appear for one chart in a batch. Check the original identifier type before updating older dashboards. Earlier exports did not retain it. For XDM archives with conflicting issue dates or revisions, request separate source exports. Never pick a version by archive order.
+For ORU, check matched withdrawal notices against the original order and result. Reconcile unmatched notices and previously saved copies separately. The reader supports a medical record identifier (`MR`) or an omitted type. It stops if both appear for one chart in a batch. Check the original identifier type before updating older dashboards. Earlier exports did not retain it. For XDM archives with conflicting issue dates or revisions, request separate source exports. Never pick a version by archive order.
 
 ### 2. Prepare the checked files
 

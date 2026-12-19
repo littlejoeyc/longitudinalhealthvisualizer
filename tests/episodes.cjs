@@ -239,12 +239,13 @@ assert.equal(entry.source,"'  =3*5");
 assert.throws(() => Episodes.csv(Episodes.compare([visit],[])));
 assert.throws(() => Episodes.csv({events:Array(25001).fill(a)}), /fewer visits/);
 let dialog, save, downloaded;
-Object.assign(x,{modal:(heading,content)=>{dialog=content;},form:(label,run,...children)=>{
+Object.assign(x,{destinationWarning:()=>el('p',{},'Check download location'),modal:(heading,content)=>{dialog=content;},form:(label,run,...children)=>{
   save=run;
   return el('form',{},...children);
 },dismiss:()=>{dialog=null;},download:(name,content)=>{downloaded={name,content};}});
 ui.button('Export comparison').attrs.onclick();
 assert.match(dialog.text,/unencrypted/);
+assert.match(dialog.text,/Check download location/);
 assert.equal(downloaded,undefined);
 assert.throws(()=>save(),/unencrypted/);
 const consent = dialog.nodes.find(n=>n.tag==='input' && n.attrs.required);

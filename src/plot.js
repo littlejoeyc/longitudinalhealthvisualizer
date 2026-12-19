@@ -146,7 +146,7 @@ const Plot = (() => {
   function description(x, r) {
     return x.join([x.when(r), r.test, r._meta?.qualitative || x.valueOf(r), r._meta?.qualitative && 'Text result', r.status !== 'missing' && r.status,
       r.flag && 'Report flag ' + r.flag, (r.low || r.high) && 'Reference ' + x.interval(r),
-      r.source, r.specimen, r.code, r.panel, r._meta?.method, r._meta?.issuer]);
+      r.source, r.specimen, r._meta?.bodySite, r.code, r.panel, r._meta?.method, r._meta?.issuer]);
   }
   function openNearby(x, p, points, width) {
     const nearby = points.filter(q => Math.abs(q.y - p.y) < 12 && Math.abs(q.x - p.x) * width < 1200);
@@ -252,7 +252,7 @@ const Plot = (() => {
     const prefix = series[0].n + '-';
     const names = ['Start date', 'End date', 'Move date window'];
     const sliders = names.map((name, part) => {
-      const props = { role: 'slider', tabindex: 0, 'aria-label': name + ' · ' + series.map(s => s.group.test).join(', '),
+      const props = { role: 'slider', tabindex: 0, 'aria-label': name + ' · ' + series.map(s => s.name).join(', '),
         'data-plot-control': prefix + part };
       if (part === 2) return svg('rect', { ...props, class: 'plot-window', height: 40 });
       return svg('g', { ...props, class: 'plot-handle', transform: 'translate(' + (part ? 0 : -24) + ' 0)' },
@@ -450,7 +450,7 @@ const Plot = (() => {
     const lines = [...spans.values()].map(({gap, items}) => {
       const name = items.length < series.length && items.map(({group}) => {
         const r = group.rows.find(row => row.unit) || group.rows[0];
-        return x.join([group.test, r.source, r.specimen, r.unit, r.code, r._meta?.method, r._meta?.issuer]);
+        return x.join([group.test, r.source, r.specimen, r._meta?.bodySite, r.unit, r.code, r._meta?.method, r._meta?.issuer]);
       }).join(' / ');
       return x.div('plot-gap' + (items.length === 1 ? ' ' + color(items[0].n) : ''),
         name && x.el('span', {}, name),
@@ -473,7 +473,7 @@ const Plot = (() => {
     const base = textLine + (missing ? 33 : 0);
     const extent=options.positions && numeric ? points.reduce((a,p)=>p.blank?a:Math.max(a,Math.abs(p.value)),1) : 0;
     const { ticks, y } = extent ? scale([{value:0,low:-extent,high:extent}],bottom) : scale(points,bottom);
-    const names = series.map(s => s.group.test).join(', ');
+    const names = series.map(s => s.name).join(', ');
     const canZoom = options.advanced && options.onRange && range[0] < range[1];
     const graph = svg('svg', { class: 'plot-graph' + (canZoom ? ' plot-zoom' : ''),
       width: '100%', height: base + 39, role: 'group', 'data-plot-anchor': 'graph-' + series[0].n,
@@ -537,16 +537,16 @@ const Plot = (() => {
     graph.append(cursor);
     cursors.push(cursor);
     const legend = x.div('plot-series');
-    for (const { group, points: rows, n, gaps } of series) {
+    for (const { group, name, points: rows, n, gaps } of series) {
       const first = group.rows.find(r => r.unit) || group.rows[0];
       const symbol = svg('svg', { width: 16, height: 16, viewBox: '-8 -8 16 16', 'aria-hidden': 'true' },
         svg('path', { class: 'plot-glyph', d: shapes[n % 4] }));
-      legend.append(x.div('plot-name ' + color(n), symbol, x.el('strong', {}, group.test),
+      legend.append(x.div('plot-name ' + color(n), symbol, x.el('strong', {}, name),
         x.el('small', { class: 'muted' }, x.join([options.positions?'Original unit '+(first?.unit||'unavailable'):first?.unit, first?.source, first?.specimen, first?.code,
           first?._meta?.method, first?._meta?.issuer, first?._meta?.unitCode && first._meta.unitCode !== first.unit &&
           'Check unit code ' + first._meta.unitCode,
           !rows.length && 'No results in these dates']))));
-      graph.append(svg('g', { class: color(n), role: 'group', 'aria-label': group.test },
+      graph.append(svg('g', { class: color(n), role: 'group', 'aria-label': name },
         ...bindPoints(x, graph, rows, points, n, tooltip, cursors, gaps)));
     }
     if (canZoom) brush(graph, range, options.onRange);
@@ -559,7 +559,7 @@ const Plot = (() => {
       return x.line('Separate tests, methods, units and sources before plotting.', 'notice');
     const range = dates.map(day);
     const series = groups.map((group, i) => ({
-      group, n: (options.colors?.[i] ?? i) % 8,
+      group, name: x.join([group.test, group.rows[0]._meta?.bodySite]), n: (options.colors?.[i] ?? i) % 8,
       points: group.rows.filter(r => r.date >= dates[0] && r.date <= dates[1]).map(r=>{
         const p=sample(r);
         if(!options.positions) return p;

@@ -17,6 +17,10 @@ const Client = (() => {
   const demoAlias = 'Patient/Demo';
   const blank = () => ({ rows: [], notes: [], history: [] });
   const drafts = new Map();
+  // On edits, keep the words in this session but require fresh selection.
+  // Never copy a stale question automatically into a brief or an export.
+  const pendingDrafts = new Map();
+  const draftCount = () => drafts.size + pendingDrafts.size;
   let state = {}, dayRange = null;
   const noteKinds = ['Question', 'Missing report', 'Family observation', 'Medication', 'Visit', 'Episode', 'Clinical note', 'Evidence', 'Order', 'Report', 'Treatment', 'Symptom', 'Other'];
   let data = blank(), active = false, demo = false, dirty = false, view = 'trends';
@@ -86,6 +90,7 @@ const Client = (() => {
   }
   const field = (label, control) => el('label', { class: 'field' }, el('span', {}, label), control);
   const check = (label, control) => el('label', { class: 'check' }, control, el('span', {}, label));
+  const destinationWarning = () => line('Your browser may save this readable file automatically. Check Downloads, synced folders and backups before continuing.', 'notice');
   function approvedDownload(label, action) {
     const consent = input('checkbox', {required:true, class:'approve-readable'});
     const save = button(label, () => {
@@ -93,7 +98,7 @@ const Client = (() => {
     }, 'primary', 'download');
     save.disabled = true;
     consent.addEventListener('change', () => {save.disabled = !consent.checked;});
-    return div('stack', line('Your browser may save this readable file automatically. Check Downloads, synced folders and backups before continuing.', 'notice'),
+    return div('stack', destinationWarning(),
       check('I reviewed the contents and the download destination. I want an unencrypted copy.', consent), save);
   }
   const count = (n, noun) => n + ' ' + noun + (n === 1 ? '' : 's');
@@ -254,6 +259,7 @@ const Client = (() => {
     state = {};
     dayRange = null;
     drafts.clear();
+    pendingDrafts.clear();
     picked.clear();
     verifiedCopy = demo = active = dirty = false;
     view = 'trends';
@@ -285,7 +291,7 @@ const Client = (() => {
         button('Lock and close', exit, 'danger', 'lock'))));
   }
   window.addEventListener('beforeunload', event => {
-    if (dirty || drafts.size) {
+    if (dirty || draftCount()) {
       event.preventDefault();
       event.returnValue = true;
     }
@@ -772,8 +778,9 @@ const Client = (() => {
     dirty = active = true;
     message += refreshChoices(previous);
     if (drafts.size) {
+      for (const [key,text] of drafts) pendingDrafts.set(key,text);
       drafts.clear();
-      message += ' Review visit questions again after this change.';
+      message += ' Review your temporary questions in Prepare for Visit to include them again.';
     }
     if (selected) {
       state.trendKeys = [seriesKey(selected)];
@@ -1183,9 +1190,14 @@ const Client = (() => {
     show(initial);
   }
 
+  function reviewIssue(row) {
+    const issue = Dimensions.coding(row).issue;
+    return issue && line(issue,'notice');
+  }
   function summaryOf(row) {
     return div('stack', title(row.test, 'h3'), line(join([when(row), row.source, row.specimen, row.panel, row.code])),
       div('row', el('strong', {}, valueOf(row)), tag(row._meta?.qualitative?'Qualitative':row.status), row.flag && tag(row.flag, true)),
+      reviewIssue(row),
       line('Reference interval · ' + interval(row) + (row.unit ? ' ' + row.unit : '')),
       row._meta?.bodySite && line('Body site · '+row._meta.bodySite),
       row._meta?.interpretation && line('Source interpretation (system | code) · '+row._meta.interpretation),
@@ -1394,14 +1406,17 @@ const Client = (() => {
     if (n) n.textContent = String(picked.size + drafts.size);
     const pending = byId('temporary-questions');
     if (pending) {
-      pending.hidden = !drafts.size;
+      pending.hidden = !draftCount();
       pending.textContent = draftNotice();
     }
   }
   function draftNotice() {
-    return drafts.size ? count(drafts.size,'temporary question')+' · Not saved. Record edits or locking can clear these questions. Use Clinical Notes to keep them.' : '';
+    return draftCount() ? count(draftCount(),'temporary question')+' · Not saved. Locking or closing clears them. ' +
+      (pendingDrafts.size ? pendingDrafts.size+' set aside after edits. Review in Prepare for Visit. ' : '')+
+      'Use Clinical Notes to keep them.' : '';
   }
   function setDraft(key, text) {
+    pendingDrafts.delete(key);
     if (text) drafts.set(key, text);
     else drafts.delete(key);
     updateCount();
@@ -1527,8 +1542,8 @@ const Client = (() => {
           batch.map(row => el('tr', {},
             cell(pickRow(row)),
             cell(button(row.date, () => detail(row), 'quiet small'), row.time && div('muted', row.time), link(row)),
-            cell(button(row.test, () => { dismiss(); focusTest({key:seriesKey(row)}); }, 'quiet small'), div('muted', row.specimen)),
-            cell(el('strong', {}, valueOf(row)), row.flag && div('row', tag(row.flag, Trends.flag(row) === 'flagged'))),
+            cell(button(join([row.test,row._meta?.bodySite]), () => { dismiss(); focusTest({key:seriesKey(row)}); }, 'quiet small'), div('muted', row.specimen)),
+            cell(el('strong', {}, valueOf(row)), row.flag && div('row', tag(row.flag, Trends.flag(row) === 'flagged')), reviewIssue(row)),
             cell(interval(row)), cell(Ledger.displaySource(row), div('muted', join([row.panel,row._meta?.qualitative?'Qualitative':row.status])))))),
         line('Select a date for details or a test to see the trend. Flags and reference limits come from the report.'));
       if (nav) box.append(nav);
@@ -1616,7 +1631,7 @@ const Client = (() => {
     function draw(page) {
       const cards = rows.slice(page * 20, (page + 1) * 20).map(row =>
         div('list-item row between', div('', title(join([row.test, valueOf(row)]), 'h3'),
-          line(join([when(row), row.source, row.specimen, row._meta?.issuer])),
+          line(join([when(row), row.source, row.specimen, row._meta?.bodySite, row._meta?.issuer])),
           row._meta?.id && !live.has(row._meta.id) && tag(held.has(row._meta.id) ? 'Conflicting versions' : 'Withdrawn', true),
           repairs.has(row) && button('View corrected collection · ' + when(repairs.get(row)), () => detail(repairs.get(row)), 'small')),
         button('View prior result', () => detail(row, true), 'small', 'clock')));
@@ -1640,9 +1655,27 @@ const Client = (() => {
       modal('Question for this visit', form('Include question', () => {
         const question = Vault.note({date:'',kind:'Question',text:q.value.trim()});
         return () => {setDraft('visit:' + Vault.newId(), question.text); dismiss(); render();};
-      }, line('Included in your print selection only. This question clears on record changes or lock.'), field('Question', q)));
+      }, line('Included in your print selection only. After edits, include it again from Prepare for Visit. Locking or closing clears it.'), field('Question', q)));
     }
-    if (!picked.size && !drafts.size) return div('panel empty', title('Choose what to bring'),
+    function reviewDraft(key, text, index) {
+      setDraft(key,text);
+      render();
+      const controls = dashboard.querySelectorAll('.review-draft');
+      const next = controls[Math.min(index,controls.length-1)] || dashboard.querySelector('.remove-selection') || dashboard.querySelector('h2');
+      if (next) {
+        if (next.tagName === 'H2') next.tabIndex = -1;
+        next.focus();
+      }
+      notify(text ? 'Question included.' : 'Question discarded.');
+    }
+    const pending = !!pendingDrafts.size && div('panel stack',
+      title('Review questions after changes','h3'),
+      line('These questions are outside the print selection. Check them against the updated record before including them again. Locking or closing clears them.','notice'),
+      [...pendingDrafts].map(([key,text],i) => div('list-item stack',
+        title('Temporary question '+(i+1),'h3'),line(text,'pre'),
+        div('actions',button('Include question '+(i+1),()=>reviewDraft(key,text,i),'small review-draft'),
+          button('Discard question '+(i+1),()=>reviewDraft(key,'',i),'quiet small')))));
+    if (!picked.size && !drafts.size) return div('panel empty', pending, title('Choose what to bring'),
       line('Check Summary next to a result in Results, or include a note in Clinical Notes. You can prepare a summary with questions and missing reports alone.'),
       brief,
       div('row', !demo && button('Add a visit question', newQuestion, 'primary'), data.rows.length > 0 && button('Choose results', () => go('results'), '', 'flask'),
@@ -1671,17 +1704,25 @@ const Client = (() => {
       const practice = Ledger.labeled(data);
       const prefix = demo ? 'fictional-demo-' : practice ? 'fictional-practice-' : '';
       const filename = prefix + 'visit-summary-' + Vault.newId().slice(0,12) + '.html';
+      // Generate the inert report once. The reviewed document and download
+      // always use the same bytes, even if the underlying selection changes.
+      const documentText = Vault.report(rows, selectedNotes.map(({date,kind,text}) => ({date,kind,text})), demo, practice);
+      const doc = new DOMParser().parseFromString(documentText,'text/html');
+      const preview = el('div', {role:'region', 'aria-label':'Visit summary print preview', tabindex:'0',
+        style:'overflow:auto;max-width:100%;background:white;border:1px solid var(--line)'});
+      preview.attachShadow({mode:'open'}).append(document.importNode(doc.querySelector('style'),true),
+        document.importNode(doc.body,true));
       modal('Download visit summary?', div('stack',
         line(join([count(rows.length, 'result'), count(selectedNotes.length, 'note'), demo ? 'Fictional demo' : practice && 'Fictional practice'])),
         line('This HTML file is unencrypted. Review notes and source details for names or identifying information. Keep the download private.', 'notice'),
+        line('Check the entire preview. On a narrow screen, scroll across to review every column.'), preview,
         line('To print, open ' + filename + ' in your browser. Turn off print headers and footers to omit local file paths.'),
         line('Before sharing a PDF, check its properties. Your computer may include your account name as the author.'),
         div('actions', button('Back', dismiss, 'quiet'), approvedDownload('Download summary', () => {
-          const documentText = Vault.report(rows, selectedNotes.map(({date,kind,text}) => ({date,kind,text})), demo, practice);
           download(filename, documentText, 'text/html;charset=utf-8');
           dismiss();
           notify('Open ' + filename + ' to view or print your summary.');
-        }))));
+        }))),true);
     }
     return div('panel stack', div('panel-head', title(demo ? 'Fictional visit summary' : Ledger.labeled(data) ? 'Fictional practice · Visit summary' : 'Visit summary'),
       div('actions', !demo && button('Add a visit question', newQuestion, 'small'), button('Clear selection', () => {
@@ -1689,13 +1730,15 @@ const Client = (() => {
         picked.clear(); drafts.clear(); render();
       }, 'quiet small'),
         button('Print brief', confirmExport, 'primary', 'download'))),
-      brief,
-      line('This unencrypted copy includes the details below. The record alias field, private result comments and history are omitted. Check selected text for identifying details.', 'notice'),
+      pending, brief,
+      line('Print brief shows a complete preview before download. The record alias field, private result comments and history are omitted. Check selected text for identifying details.', 'notice'),
       !!rows.length && title(count(rows.length, 'result'), 'h3'),
       !!rows.length && table('Selected results', ['Observed / collected', 'Test', 'Result', 'Reference', 'Source', 'Selection'],
-        rows.map((row,i) => el('tr', {}, cell(when(row)),
-          cell(row.test, div('muted', join([row.code, row.specimen, row.panel]))),
-          cell(valueOf(row), row.status === 'missing' && !row._meta?.qualitative && row.unit && ' ' + row.unit, row.flag && div('muted', row.flag)),
+        rows.map((row,i) => el('tr', {}, cell(when(row),
+          row._meta?.collected && row._meta.effective && row._meta.collected !== row._meta.effective &&
+            div('muted','Specimen collected '+row._meta.collected)),
+          cell(row.test, div('muted', join([row.code, row.specimen, row.panel, row._meta?.bodySite]))),
+          cell(valueOf(row), row.status === 'missing' && !row._meta?.qualitative && row.unit && ' ' + row.unit, row.flag && div('muted', row.flag), reviewIssue(row)),
           cell(interval(row)), cell(Ledger.displaySource(row), div('muted', row._meta?.qualitative?'Qualitative':row.status)),
           cell(removal(row, join(['Remove result '+(i+1)+' from summary',row.test,when(row),Ledger.displaySource(row)])))))),
       !!selectedNotes.length && title(count(selectedNotes.length, 'note'), 'h3'),
@@ -1703,7 +1746,7 @@ const Client = (() => {
         div('row between', title(join([n.kind, n.date || 'Undated']), 'h3'),
           removal(n,join(['Remove note '+(i+1)+' from summary',n.kind,n.date || 'Undated']))), line(n.text, 'pre')))),
       line(demo ? 'Selections clear when you leave the demo.' :
-        'Save an encrypted file to keep selected results and notes. Visit-only questions clear on record changes or lock. Save lasting questions in Clinical Notes.'));
+        'Save an encrypted file to keep selected results and notes. After edits, review visit-only questions to include them again. Locking or closing clears them. Save lasting questions in Clinical Notes.'));
   }
   function renderHeader() {
     header.hidden = false;
@@ -1711,7 +1754,7 @@ const Client = (() => {
     else header.replaceChildren(...(Ledger.labeled(data) ? [tag('Fictional practice',true)] : []),
       line(join([dirty ? 'Unsaved changes' : verifiedCopy ? 'File verified · No new changes' : 'No new changes',
         copyId && (dirty ? 'Based on copy ID ' : 'Copy ID ')+copyId])),
-      el('p',{id:'temporary-questions',role:'status',hidden:!drafts.size},draftNotice()),
+      el('p',{id:'temporary-questions',role:'status',hidden:!draftCount()},draftNotice()),
       button('Save encrypted file', () => saveFile(), dirty ? 'small primary save-record' : 'small save-record', 'save'), button('Lock', lock, 'small', 'lock'));
   }
   function go(next) {
@@ -1804,7 +1847,7 @@ const Client = (() => {
     check('Open with the tests currently selected in Trends', pin),
     keys.length ? el('ul', {}, keys.map(key => {
       const row = groups.find(g => g.key === key).rows[0];
-      return el('li',{},join([row.test,row.unit,row.source,row.specimen,row.code]));
+      return el('li',{},join([row.test,row.unit,row.source,row.specimen,row._meta?.bodySite,row.code]));
     })) : line('Select up to eight tests in Trends to keep them here.'),
     check(dayRange ? 'Keep the dates ' + dayRange.join(' – ') : 'All dates are visible', window),
     line('Leave dates unchecked to include new results. Clear the question and both boxes to remove your saved view.'),
@@ -1812,7 +1855,7 @@ const Client = (() => {
   }
   function context() {
     return { get data(){return data;}, demo, state, el, div, line, title, tag, button, input, select, field, check,
-      count, join, when, valueOf, interval, notify, modal, dismiss, form, detail, include, go, render, addData, editNote, sourced, table, scrollTable, cell, pager, download, approvedDownload, focusTest, readFile,
+      count, join, when, valueOf, interval, notify, modal, dismiss, form, detail, include, go, render, addData, editNote, sourced, table, scrollTable, cell, pager, download, approvedDownload, destinationWarning, focusTest, readFile,
       removeNote, noteDetail, groupRows, resultsTable, chart, saveNote, rememberVisits, rememberTreatment, rememberAdministrations,
       get alias(){return alias();}, get dayRange(){return dayRange;},
       setDayRange(value){
@@ -1828,7 +1871,7 @@ const Client = (() => {
         return day.filter(r => Trends.flag(r) === 'flagged').map(row => ({...g,row,day}));
       }).sort((a,b) => b.row.date.localeCompare(a.row.date) || a.key.localeCompare(b.key));
     if (!items.length) return modal('Latest flags by test', div('stack',
-      line('No latest result has a recognized high, low or abnormal flag in this date range. A missing flag tells us nothing about the result.'),
+      line('No latest result has a recognized high, low or abnormal flag in this date range. Check Results for conflicting or unclassified flags. A missing flag tells us nothing about the result.'),
       button('See results', () => { dismiss(); go('results'); })));
     const g = items[index], row = g.row;
     const anchor=data.notes.reduce((last,n)=>n.date>last?n.date:last,
@@ -1845,7 +1888,7 @@ const Client = (() => {
         'Historical result · '+row.date+' · '+count(age,'day')+' before the last date on file ('+anchor+').',
         age>90?'notice':'muted'),
       later && div('stack',line('Another series has a later report with this test name. It stays separate. Check the source, sample and method before comparing.'),
-        button(join(['See later report',later.date,later.source,later.specimen,later._meta?.issuer]),()=>detail(later),'small')),
+        button(join(['See later report',later.date,later.source,later.specimen,later._meta?.bodySite,later._meta?.issuer]),()=>detail(later),'small')),
       g.day.length > 1 && line(count(g.day.length, 'result') + ' on this date. Check each draw in Results.'),
       summaryOf(row), check('Include in visit summary', pickRow(row)),
       linked && button('Open linked encounter · '+linked.date,()=>noteDetail(linked),'small'),
@@ -1875,20 +1918,29 @@ const Client = (() => {
         line('Groups and search terms help you find entries. Similar names may represent different measurements.'),
         !groups.length && line('Groups appear as you add results.'),
         Catalog.groups.filter(n=>groups.some(g=>g.group===n)).map(name => el('details', {}, el('summary',{},name),
-          groups.filter(g => g.group === name).map(g => button(join([g.test, g.rows[0].unit, g.rows[0].source, g.rows[0].specimen, g.rows[0].code]),
+          groups.filter(g => g.group === name).map(g => button(join([g.test, g.rows[0].unit, g.rows[0].source, g.rows[0].specimen, g.rows[0]._meta?.bodySite, g.rows[0].code]),
             () => focusTest(g), 'quiet small'))))));
+  }
+  function attribution() {
+    return el('details', {class:'muted'}, el('summary', {}, 'Terms and attribution'),
+      line('This material contains content from LOINC. Copyright © Regenstrief Institute, Inc. and the Logical Observation Identifiers Names and Codes (LOINC) Committee. Regenstrief Institute, Inc. owns the U.S. registered trademark LOINC®. The LOINC license makes this material available free of charge.'),
+      galleryOnly || (!savedPage && !active)
+        ? el('a',{href:'https://loinc.org/kb/license#:~:text=This%20material%20contains%20content%20from%20LOINC',rel:'noreferrer',target:'_blank'},
+          'Terms of use · LOINC copyright notice and license · section 10.1 (opens in a new tab)')
+        : line('Official notice and license · https://loinc.org/kb/license/ · section 10.1'));
   }
   function about() {
     if (galleryOnly || demo) {
       modal('Exploring the examples',div('stack',
         line('Every history is fictional. The size of a record and the course of a condition here cannot predict another person’s experience.'),
         line('Care timeline starts at a highlighted visit. Use Changes to examine earlier readings or Compare visits to explore a different period.'),
-        line('This practice gallery runs offline. Avoid entering personal information. Use the separate offline viewer for real records.'),
+        line('Avoid entering personal information. Use the separate offline viewer for real records.'),
+        attribution(),
         button('Done',dismiss,'primary')));
       return;
     }
     modal('About this tool', div('stack',
-      line('Longitudinal Health Visualizer · v0.2.0-preview.9', 'eyebrow'),
+      line('Longitudinal Health Visualizer · v0.2.0-preview.10', 'eyebrow'),
       title('One offline dashboard per person', 'h3'),
       line('No account or portal connection is needed. Only open records on a trusted device. Download a new password-protected dashboard after changes. Lock closes the record and clears this page.'),
       title('Reading the charts', 'h3'),
@@ -1898,6 +1950,7 @@ const Client = (() => {
       title('Preparing for a visit', 'h3'),
       line('Choose individual results and notes, then open Prepare for Visit. Downloaded summaries are unencrypted. Print only from the separate summary file.'),
       line('Check entries against original reports. Ask your care team about results, medication changes and treatment decisions.', 'notice'),
+      attribution(),
       div('actions', button('Done', dismiss, 'primary'))));
   }
   const actions = {
@@ -1939,10 +1992,7 @@ const Client = (() => {
   };
   if (typeof Practice !== 'undefined') {
     if (galleryOnly) byId('main').append(Gallery.privacy({el}));
-    (galleryOnly ? byId('main') : welcome).append(el('details',{class:'muted'}, el('summary',{},'Terms and attribution'),
-        line('Use these invented examples for learning. LOINC® identifiers accompany selected fictional results. LOINC is a registered trademark of Regenstrief Institute, Inc.'),
-        el('a',{href:'https://loinc.org/kb/license#:~:text=This%20material%20contains%20content%20from%20LOINC',rel:'noreferrer',target:'_blank'},
-          'Terms of use · LOINC copyright notice and license · section 10.1')));
+    (galleryOnly ? byId('main') : welcome).append(attribution());
     const privateActions = galleryOnly || remoteCopy ? undefined : {
       import: document.querySelector('[data-action="new"]'),
       open: document.querySelector('[data-action="open"]'),

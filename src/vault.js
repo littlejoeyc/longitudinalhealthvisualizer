@@ -442,7 +442,7 @@ const Vault = (() => {
     return `<tr>
       <td>${escape(r.date)}${detail('', r.time)}</td>
       <th scope="row">${escape(r.test)}${detail('Code', r.code)}${detail('Specimen', r.specimen)}${detail('Panel', r.panel)}</th>
-      <td>${escape(r.value || '—')} ${escape(r.unit)}${detail('Flag', r.flag)}</td>
+      <td>${escape(r.value || '—')} ${escape(r.unit)}${detail('Flag', r.flag)}${detail('', r.reviewIssue)}</td>
       <td>${detail('Low', r.low)}${detail('High', r.high)}${r.low || r.high ? '' : '—'}</td>
       <td>${escape(r.source)}${detail('', r.status)}${detail('', label)}</td>
     </tr>`;
@@ -476,6 +476,10 @@ const Vault = (() => {
     if (typeof Ledger !== 'undefined') rows.forEach((r,i) => {
       r.source = Ledger.displaySource(selectedRows[i]);
       const meta = selectedRows[i]._meta || {};
+      if (typeof Dimensions !== 'undefined') {
+        const issue = Dimensions.coding(selectedRows[i],meta).issue;
+        if (issue) r.reviewIssue = issue + (meta.interpretation ? ' Source interpretation: ' + meta.interpretation : '');
+      }
       if (meta.bodySite) r.test += ' · ' + meta.bodySite;
       if (meta.collected && meta.effective && meta.collected !== meta.effective)
         r.test += ' · Specimen collected ' + meta.collected;

@@ -4,6 +4,8 @@
 const Withdraw = (() => {
   'use strict';
 
+  const oruId = /^[a-f0-9]{64}$/;
+  const oruLocator = /^[a-f0-9]{64}\/OBX\/[1-9]\d*$/;
   const fhirId = /^fhir-[0-9a-f]{40}$/;
   const locator = /^(Observation\/(?!\.{1,2}(?:\/|$))[A-Za-z0-9.-]{1,64})(?:\/component\/(?:0|[1-9]\d{0,3}))?$/;
   const priorRows = new WeakSet();
@@ -36,7 +38,11 @@ const Withdraw = (() => {
     const original = id => ids ? ids.get(id) : id;
     const key = (id,path) => (ids ? id.slice(0,2) : '') + path;
     function resource(meta) {
-      if (!fhirId.test(original(meta.id))) return;
+      // Earlier prepared ORU packages carry a stable result ID and a
+      // message-local locator. Only the former survives message reordering.
+      const id = original(meta.id);
+      if (oruId.test(id) && oruLocator.test(meta.locator)) return key(meta.id,'ORU/'+id);
+      if (!fhirId.test(id)) return;
       const path = locator.exec(meta.locator);
       if (path) return key(meta.id,path[1]);
     }
@@ -45,6 +51,16 @@ const Withdraw = (() => {
       if (note.kind !== 'Withdrawal') {
         check(!disposition || !fhirId.test(original(note.id)) || !locator.test(note.source));
         return;
+      }
+      const id = original(note.id);
+      if (/^oru-[a-f0-9]{64}$/.test(id)) {
+        const code = note.status === 'cancelled' ? 'D' : 'W';
+        check(note.source === 'ORU/' + id.slice(4) && oruId.test(note.revision) &&
+          disposition && note.date === '' &&
+          note.text === 'ORU · OBX-11 ' + code + '. Do not use this result.' &&
+          Object.keys(note).every(field =>
+            ['kind','date','text','id','revision','source','status'].includes(field)));
+        return key(note.id,note.source);
       }
       check(fhirId.test(original(note.id)) && fhirId.test(note.revision) &&
         note.source && locator.exec(note.source)?.[1] === note.source &&
@@ -191,6 +207,44 @@ const Withdraw = (() => {
         'A result cannot change its source observation.');
       if (ids && (ids.size > 1 || active.has(path) || !ids.has(entry.meta.id) ||
           entry.meta.locator.includes('/component/'))) panelPaths.add(path);
+    }
+    // A later correction can resolve a disputed component only when the
+    // complete Observation membership is proven unchanged in every version.
+    // Group by source resource, never by the panel's display name. Missing
+    // or reused version evidence leaves the original panel block in place.
+    if (panelPaths.size && typeof PackageReview!=='undefined') {
+      const groups=new Map();
+      for (const entry of entries) {
+        if (entry.type!=='result') continue;
+        const path=resource(entry.meta);
+        if (!panelPaths.has(path)) continue;
+        if (!groups.has(path)) groups.set(path,{items:new Map(),versions:new Map(),valid:true});
+        const group=groups.get(path);
+        group.items.set(entry.meta.id,entry);
+      }
+      const collect=(meta,row)=>{
+        const group=groups.get(resource(meta));
+        if (!group) return;
+        const {items,versions}=group, entry=items.get(meta.id);
+        if (!entry || !meta.revision || !entry.meta.revision || entry.meta.revision===meta.revision ||
+            entry.localLink || entry.changedLink ||
+            !PackageReview.resolves(entry.row,entry.meta,[{meta,row}])) {
+          group.valid=false;
+          return;
+        }
+        if (!versions.has(meta.revision)) versions.set(meta.revision,new Map());
+        const version=versions.get(meta.revision);
+        if (version.has(meta.id)) group.valid=false;
+        version.set(meta.id,meta);
+      };
+      for (const {meta,index} of data.ledger.archives) collect(meta,data.history[index]);
+      for (const {meta,index} of data.ledger.results) collect(meta,data.rows[index]);
+      const coherent=metadata=>new Set(metadata.map(m=>JSON.stringify([m.revision,m.updated,m.issued]))).size===1;
+      for (const [path,{items,versions,valid}] of groups) {
+        if (valid && versions.size>=2 && coherent([...items.values()].map(e=>e.meta)) &&
+            [...versions.values()].every(v=>v.size===items.size && coherent([...v.values()])))
+          panelPaths.delete(path);
+      }
     }
     for (const entry of entries) {
       if (entry.type !== 'result') continue;

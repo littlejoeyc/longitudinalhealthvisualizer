@@ -221,6 +221,7 @@ async function reusedVersions() {
   const reading = (revision,value,n,issued=n)=>pack({value,status:'corrected'},
     {revision,updated:n ? day(n) : '',issued:issued ? day(issued) : ''});
   for (const series of [
+      [reading('one','4',1,0),reading('two','4',1,2),reading('three','4',2,1)],
       [reading('one','4',1),reading('two','4',1),reading('two','7',3)],
       [reading('one','4',1),reading('two','7',2),reading('one','7',3)],
       [reading('one','4',0,6),reading('two','4',2,0),reading('three','7',3,4)],
@@ -284,7 +285,11 @@ async function undatedRevision() {
   }));
   const a=await reading('z',1,1), c=await reading('a',3,3,'corrected');
   const pass=crypto.randomUUID();
-  for (const [b,hold] of [[await reading('b',1),true],
+  // A new issue time is not an update time. Repeating the corrected
+  // value on a separate clock cannot make that version comparable.
+  const issueOnly=await fhir(observation({status:'corrected',valueQuantity:{unit:'u',value:3},
+    meta:{versionId:'b'},issued:'2025-01-04T15:00:00Z'}));
+  for (const [b,hold] of [[issueOnly,true],[await reading('b',1),true],
       [await reading('b',3,null,'corrected'),true],[await reading('b',1,2),false]]) {
     const sequences=[[a,b,c],[a,c,b],[b,a,c],[b,c,a],[c,a,b],[c,b,a]];
     for (const seq of sequences) {
@@ -299,6 +304,17 @@ async function undatedRevision() {
       const batch=await run(blank(),...seq);
       assert.equal(batch.stats.held,hold?1:0);
       checkRecord(batch.next);
+      if (b===issueOnly) {
+        assert.ok(batch.warnings.some(w=>w.includes('Conflicting results')));
+        const afterOne=(await run(blank(),seq[0])).next;
+        checkRecord((await run(afterOne,...seq.slice(1))).next);
+        const later=await fhir(observation({status:'corrected',valueQuantity:{unit:'u',value:5},
+          meta:{versionId:'d',lastUpdated:'2025-01-05T15:00:00Z'},issued:'2025-01-05T15:00:00Z'}));
+        const fixed=(await run(batch.next,later)).next;
+        assert.equal(fixed.rows[0].value,'5');
+        assert.equal(fixed.history.length,3);
+        assert.equal((await run(fixed,...seq)).next,fixed);
+      }
       const first=(await run(blank(),...seq.slice(0,2))).next;
       const reopened=await Vault.open(await Vault.seal(first,pass),pass);
       const result=(await run(reopened,seq[2])).next;
@@ -306,6 +322,47 @@ async function undatedRevision() {
       const saved=await Vault.open(await Vault.seal(result,pass),pass);
       checkRecord(saved);
       assert.equal((await run(saved,...[...seq].reverse())).next,saved);
+    }
+  }
+}
+
+async function panelAndClockEvidence() {
+  const stamp=n=>'2025-02-0'+(n===2?1:n)+'T15:00:00Z';
+  const orders=([a,b,c])=>[[a,b,c],[a,c,b],[b,a,c],[b,c,a],[c,a,b],[c,b,a]];
+  for (const ids of [[undefined,undefined,undefined],['a','a','b']]) {
+    const series=await Promise.all(ids.map((versionId,i)=>fhir(observation({
+      valueQuantity:{unit:'u',value:i===2?3:1},status:i===2?'corrected':'final',
+      meta:{versionId,lastUpdated:i?stamp(i+1):undefined}
+    }))));
+    for (const seq of orders(series)) {
+      const {next}=await run(blank(),...seq);
+      assert.equal(next.rows.length,0);
+      assert.equal(next.history.length,3);
+      assert.equal((await run(next,...seq)).next,next);
+    }
+  }
+  const part=(text,value)=>({code:{text},valueQuantity:{unit:'u',value}});
+  for (const size of [0,1,2]) {
+    const series=await Promise.all([1,2,3].map(n=>size ? fhir(observation({
+      valueQuantity:undefined,status:'corrected',meta:{versionId:String(n),lastUpdated:stamp(n)},
+      component:[part('Primary',n),part('Sibling',12)].slice(0,size)
+    })) : pack({panel:'Fixed panel',status:'corrected',value:String(n)},
+      {revision:String(n),issued:'',updated:stamp(n)})));
+    for (const seq of orders(series)) {
+      const {next}=await run(blank(),...seq);
+      assert.equal(next.rows.map(r=>r.value).sort().join(','),size===2?'12,3':'3');
+      assert.equal(next.ledger.held,undefined);
+      assert.equal((await run(next,...seq)).next,next);
+    }
+    if (size===2) {
+      const disputed=(await run(blank(),series[0],series[1])).next;
+      const pass=crypto.randomUUID();
+      const reopened=await Vault.open(await Vault.seal(disputed,pass),pass);
+      const resolved=(await run(reopened,series[2])).next;
+      assert.equal(resolved.rows.map(r=>r.value).sort().join(','),'12,3');
+      const incomplete=await fhir(observation({valueQuantity:undefined,status:'corrected',
+        meta:{versionId:'4',lastUpdated:stamp(4)},component:[part('Primary',4)]}));
+      assert.equal((await run(reopened,incomplete)).next.rows.length,0);
     }
   }
 }
@@ -384,6 +441,7 @@ async function chronology() {
   await reusedVersions();
   await earlierEvidence();
   await undatedRevision();
+  await panelAndClockEvidence();
   await chronology();
   console.log('PASS automatic batch intake, source chronology, held and withdrawn evidence, replay and encrypted recovery');
 })().catch(err=>{console.error(err);process.exitCode=1;});

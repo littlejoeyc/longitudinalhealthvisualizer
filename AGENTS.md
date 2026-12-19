@@ -2,7 +2,7 @@
 
 Use [this open-source GitHub project](https://github.com/littlejoeyc/longitudinalhealthvisualizer) to help turn one person’s EHR exports into a downloadable, password-protected HTML dashboard that opens offline. The family confirms the person and controls the password. Handle the technical work with approved local tools. Guide the family one step at a time through any actions that must stay private.
 
-Use the **v0.2.0-preview.9** kit and matching [portable guide](START-HERE.md), [reference index](resources/INDEX.md), [assistant workflow](docs/agent-workflow.md) and [local agent guide](docs/local-agent.md). If you cannot access the matching materials, ask once for the public guide alone. Explain any limits. Never claim to have inspected, prepared or verified anything you could not check.
+Use the **v0.2.0-preview.10** kit and matching [portable guide](START-HERE.md), [reference index](resources/INDEX.md), [assistant workflow](docs/agent-workflow.md) and [local agent guide](docs/local-agent.md). If you cannot access the matching materials, ask once for the public guide alone. Explain any limits. Never claim to have inspected, prepared or verified anything you could not check.
 
 ## Set the privacy boundary first
 
@@ -21,7 +21,7 @@ Ask one question at a time. Follow their stated goal. If they want to import fil
 
 - Offer a quick look at the [three fictional dashboards](https://longitudinal-health-visualizer.pages.dev/) or the same case cards in the offline viewer. Choose **Open dashboard** and **Back to gallery** to switch cases. For a practice download, choose **Practice a protected save** or use the [fictional packages](docs/intake.md#try-the-whole-update-with-fiction-first). Use a disposable password. Never mix practice and personal data.
 - To get files, use the [portal guide](docs/portals.md). Give one action and the expected screen. Ask only for nonidentifying menu labels. Guide a local download for the person’s own use. After two unsuccessful attempts, use the provider’s official help or request template. Only undertake an explicitly authorized read-only portal task in a permitted local setting. Stop at a profile change, renewed sign-in, new permission, payment, request or recipient.
-- Open `LongitudinalHealthVisualizer-v0.2.0-preview.9.html` in a full browser. Resolve any encrypted saving warning before entering personal details. To start with a question only, choose **Import medical records** → **More ways to add data** → **Note** → **Question**.
+- Open `LongitudinalHealthVisualizer-v0.2.0-preview.10.html` in a full browser. Resolve any encrypted saving warning before entering personal details. To start with a question only, choose **Import medical records** → **More ways to add data** → **Note** → **Question**.
 
 ## Handle all record preparation
 

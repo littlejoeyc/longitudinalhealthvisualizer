@@ -320,12 +320,71 @@ async function scoped() {
   assert.ok(added.rows.every(r => r.value!=='91.25'));
 }
 
+async function oru() {
+  const header = 'MSH|^~\\&|Training|Clinic|||20240303||ORU^R01|initial|P|2.5.1\r' +
+    'PID|||fiction^^^issuer\rOBR|1||Order-A|Panel^Demo|||20240302\r';
+  const original = 'OBX|1|NM|A^Index A^local||43|u^u^UCUM|||||F\r';
+  const sibling = 'OBX|2|NM|B^Index B^local||21|u^u^UCUM|||||F\r';
+  const program = [
+    "import json, sys", "sys.path.insert(0,'scripts')", "import documents, agent",
+    "packages = [documents.parse(d.encode(), issuer='Lab', document='Demo') for d in json.load(sys.stdin)]",
+    "for package in packages: agent.enrich(package)",
+    "print(json.dumps(packages))"
+  ].join('\n');
+  const notice = code => header.replace('initial','revision') +
+    original.replace('43','').replace('|F\r','|'+code+'\r') + sibling;
+  const [first,...updates] = JSON.parse(execFileSync('python3',['-B','-c',program],
+    {encoding:'utf8',input:JSON.stringify([header+original,notice('D'),notice('W')])}));
+  const run = async (data,...packages) => PackageReview.prepare(data,packages);
+  const before = (await run(empty(),first)).next;
+  for (const pkg of updates) {
+    const {next,stats} = await run(before,pkg);
+    assert.equal(stats.removed,1);
+    assert.equal(next.history.length,1);
+    assert.equal(next.history[0].value,'43');
+    assert.equal(next.rows.length,1);
+    assert.equal(next.rows[0].value,'21');
+    assert.equal(Metrics.compute(next.rows,r => Ledger.meta(next,r)).size,1);
+    assert.doesNotMatch(Vault.report(next.rows,[],false),/Index A/);
+    assert.throws(() => Vault.report(next.history,[],false));
+    const key = webcrypto.randomUUID();
+    const reopened = await Vault.open(await Vault.seal(next,key),key);
+    const replay = (await run(reopened,first,pkg)).next;
+    assert.equal(replay.history.length,1);
+    assert.equal(replay.rows.length,1);
+    assert.equal(replay.rows[0].value,'21');
+    const early = await run(empty(),pkg,first);
+    assert.ok(early.warnings.some(w => w.includes('no exact prior match')));
+    const reverse = early.next;
+    assert.equal(reverse.rows.length,1);
+    assert.equal(reverse.rows[0].value,'21');
+    assert.equal(reverse.history.length,1);
+    assert.equal(reverse.history[0].value,'43');
+    const earlyReopen = await Vault.open(await Vault.seal(reverse,key),key);
+    const earlyReplay = (await run(earlyReopen,first,pkg)).next;
+    assert.equal(earlyReplay.history.length,1);
+    assert.equal(earlyReplay.rows.length,1);
+    assert.throws(() => Vault.report(earlyReplay.history,[],false));
+    const unrelated = clone(first);
+    unrelated.issuer = 'Unrelated Lab';
+    unrelated.results[0].row.source = unrelated.issuer;
+    const combined = (await run(empty(),first,unrelated,pkg)).next;
+    assert.equal(combined.history.length,1);
+    assert.equal(combined.rows.length,2);
+    assert.equal(combined.rows.find(r => r.value==='43').source,unrelated.issuer);
+    const invalid = clone(pkg);
+    invalid.notes[0].source = 'ORU/'+'a'.repeat(64);
+    await assert.rejects(run(before,invalid));
+  }
+}
+
 (async () => {
+  await oru();
   await parity();
   await lifecycle();
   await identity();
   await revisions();
   await panelChanges();
   await scoped();
-  console.log('FHIR observation withdrawals, panels, replay protection, source scope and encrypted history passed.');
+  console.log('ORU and FHIR observation withdrawals, panels, replay protection, source scope and encrypted history passed.');
 })().catch(error => { console.error(error); process.exitCode=1; });

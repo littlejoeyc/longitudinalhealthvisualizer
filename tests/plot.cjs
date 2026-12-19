@@ -426,4 +426,21 @@ for(const [start,disruption,end,lo,hi,topic,duration] of [
   assert.equal(find('link').length,0);
   assert.equal(find('event').length,0);
 }
+{
+  for (const sides of [['Left knee','Right knee'],['Right knee','Left knee']]) {
+    const groups=sides.map((bodySite,i)=>group([{...row(a,String(8-i*6)),_meta:{bodySite}}]));
+    find=plot(groups,[a,d],{...options,events:[],overlay:true});
+    assert.equal(find('lane').length,1);
+    const controls=root.all().filter(node=>node.attrs.role==='slider');
+    assert.equal(controls.length,3);
+    sides.forEach((site,i)=>{
+      assert.ok(find('name')[i].textContent.includes(site));
+      assert.ok(find('point')[i].attrs['aria-label'].includes(site));
+      find('point')[i].focus();
+      assert.ok(find('tip')[0].textContent.includes(site));
+      assert.ok(root.all().some(n=>n.name==='g' && n.attrs.role==='group' && n.attrs['aria-label'].includes(site)));
+      assert.ok(controls.every(n=>n.attrs['aria-label'].includes(site)));
+    });
+  }
+}
 console.log('Plot checks passed.');

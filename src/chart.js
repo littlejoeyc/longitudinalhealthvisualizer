@@ -245,7 +245,7 @@ const Chart = (() => {
       p.x = first === last ? 50 : round(100 * (p.day - first) / (last - first));
       // Same-day draws share horizontal position. Avoid suggesting a sequence
       // when more than one draw is recorded or a result cannot be plotted.
-      if (p.value === null || p.day === all[i-1]?.day || p.day === all[i+1]?.day) {
+      if (p.value === null || Dimensions.conflict(p.row) || p.day === all[i-1]?.day || p.day === all[i+1]?.day) {
         previous = null;
         continue;
       }

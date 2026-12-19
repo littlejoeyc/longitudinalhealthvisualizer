@@ -209,7 +209,7 @@ const Treatments = (() => {
     }
     const measurements = groups.map((g,i) => {
       const r = g.rows.find(row => row.unit) || g.rows[0];
-      return [String(i),join([r.test,r.unit,r.source,r.specimen,r.code,r._meta?.method,r._meta?.issuer,
+      return [String(i),join([r.test,r.unit,r.source,r.specimen,r._meta?.bodySite,r.code,r._meta?.method,r._meta?.issuer,
         r._meta?.system,r._meta?.unitCode && r._meta.unitCode !== r.unit && 'Unit code '+r._meta.unitCode])];
     });
     const measurement = select('Measurement',[['','Choose one measurement'],...measurements],'',reset);

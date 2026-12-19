@@ -20,7 +20,7 @@ function collection() {
     {resourceType:'Observation',id,subject,status:'final',effectiveDateTime:date,
       encounter:{reference:'Encounter/'+id},performer:[{display:'Fiction Lab'}],
       category:[{coding:[{system:'http://terminology.hl7.org/CodeSystem/observation-category',code:'laboratory'}]}],
-      code:{text:'Test panel'},component:['Alpha','Beta'].map((text,i)=>({
+      bodySite:{text:'Right sample hand'},code:{text:'Test panel'},component:['Alpha','Beta'].map((text,i)=>({
         code:{text},valueQuantity:{value:value+i,unit:'g'}
       }))});
   }
@@ -226,6 +226,17 @@ async function run() {
     one('input[type=password]',dialog).value=pass;
     await submit('Unlock',()=>!dialog.open);
     checkLinks(true);checkPair(true);checkTreatment(true);
+    one('#visit-count',dash).parentElement.click();
+    assert.match(dash.textContent,/Right sample hand/);
+    click('Print brief',dash);
+    const preview=one('[aria-label="Visit summary print preview"]',dialog).shadowRoot;
+    assert.match(preview.textContent,/Right sample hand/);
+    one('.approve-readable',dialog).click();
+    click('Download summary',dialog);
+    const report=await downloads.at(-1).blob.text();
+    const printed=new dom.window.DOMParser().parseFromString(report,'text/html');
+    assert(preview.querySelector('body').isEqualNode(printed.body));
+    assert.match(printed.body.textContent,/Right sample hand/);
     // A full FHIR file opened first through the dedicated tab is also
     // recognized by the default EHR picker after an encrypted round trip.
     click('Add data',dash);

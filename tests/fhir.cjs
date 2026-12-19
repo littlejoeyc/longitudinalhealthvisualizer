@@ -11,7 +11,8 @@ const crypto = require('node:crypto').webcrypto;
 const root = path.resolve(__dirname, '..');
 const code = ['import','vault','ledger','fhir','treatments','dimensions','trends'].map(file =>
   fs.readFileSync(path.join(root, 'src', file + '.js'), 'utf8')).join('\n;\n');
-const {Fhir, Ledger, Treatments, Dimensions, Trends} = vm.runInNewContext(code + '\n;({Fhir,Ledger,Treatments,Dimensions,Trends})', {crypto, TextEncoder});
+const {Fhir, Ledger, Treatments, Dimensions, Trends, Vault} = vm.runInNewContext(
+  code + '\n;({Fhir,Ledger,Treatments,Dimensions,Trends,Vault})', {crypto, TextEncoder, TextDecoder, atob, btoa});
 const issuer = 'https://example.invalid/fhir', options = {issuer, document:'Example'};
 const owner = {reference:'Patient/Fiction'};
 const sample = (changes = {}) => ({
@@ -54,7 +55,7 @@ for entry in withdrawn['entry']:
 context = bundle(sample(bodySite={'text':'Left'}, specimen={'reference':'Specimen/a'},
                  interpretation=[{'coding':[{'system':'http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation',
                                               'code':'H','display':'Above interval'}]}]),
-                 {'resourceType':'Specimen','id':'a','subject':{'reference':'Patient/Fiction'},'type':{'text':'Fluid'},'collection':{'collectedDateTime':'2023-09-13'}})
+                 {'resourceType':'Specimen','id':'a','subject':{'reference':'Patient/Fiction'},'type':{'text':'Fluid'},'collection':{'bodySite':{'text':'Left'},'collectedDateTime':'2023-09-13'}})
 records = [context, full, medications(), withdrawn, episode(period={'end':'2024-04-01'}), partial, sample()]
 out = []
 for record in records:
@@ -281,8 +282,27 @@ async function withdrawals() {
 
 (async () => {
   await parity();
+  const bySite = (site, observation = {}) => bundle(sample({specimen:{reference:'Specimen/test'}, ...observation}),
+    {resourceType:'Specimen',id:'test',subject:owner,type:{text:'Fluid'},collection:site ? {bodySite:{text:site}} : {}});
+  const sites = [];
+  for (const side of ['Left knee','Right knee','Left knee','']) {
+    const record = Ledger.apply({rows:[],notes:[],history:[]},await parse(bySite(side)));
+    const row = record.rows[0], meta = Ledger.meta(record,row);
+    assert.equal(meta.bodySite, side ? 'Specimen collection · '+side : undefined);
+    sites.push({...row,_meta:meta});
+  }
+  assert(!Dimensions.compatible([sites[0],sites[1]]));
+  assert(Dimensions.compatible([sites[0],sites[2]]));
+  assert(!Dimensions.compatible([sites[0],sites[3]]));
+  const both = await parse(bySite('Left knee',{bodySite:{text:'Left knee'}}));
+  assert.equal(both.results[0].meta.bodySite,'Observation and specimen collection · Left knee');
+  const staged = Ledger.apply({rows:[],notes:[],history:[]},both), token = crypto.randomUUID();
+  const reopened = await Vault.open(await Vault.seal(staged,token),token);
+  assert.equal(Ledger.meta(reopened,reopened.rows[0]).bodySite,both.results[0].meta.bodySite);
+  await reject(bySite('',{bodySite:{text:'Specimen collection · Left knee'}}));
+  await assert.rejects(parse(bySite('Right knee',{bodySite:{text:'Left knee'}})), /sites differ/);
   const system = 'http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation';
-  for (const [issuer, code, expected] of [[system,'H','flagged'],[system,'L','flagged'],[system,'N','normal'],
+  for (const [issuer, code, expected] of [[system,'H','flagged'],[system,'L','flagged'],[system,'N','unclassified'],
                                           [system,'X','unclassified'],['urn:local','H','unclassified']]) {
     const input = sample({bodySite:{text:'Left'},interpretation:[{coding:[{system:issuer,code,display:'Source label'}]}]});
     const pkg = await parse(input);

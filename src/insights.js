@@ -9,7 +9,7 @@ const Insights = (() => {
   }
   const fmt = v => v == null || !Number.isFinite(v) ? '—' : String(+v.toPrecision(5));
   const signed = v => (v>0?'+':'') + fmt(v);
-  const descriptor = r => [r.test,r.unit,r.source,r.specimen,r.code,r._meta?.method,r._meta?.issuer,r._meta?.system,
+  const descriptor = r => [r.test,r.unit,r.source,r.specimen,r._meta?.bodySite,r.code,r._meta?.method,r._meta?.issuer,r._meta?.system,
     r._meta?.unitCode && r._meta.unitCode!==r.unit && 'Unit code '+r._meta.unitCode].filter(Boolean).join(' · ');
   function stories(data,visits) {
     const linked=new Map(), focus=new Set(data.focus?.keys||[]);
@@ -245,6 +245,7 @@ const Insights = (() => {
     excluded>0 && x.line('Excluded '+x.count(excluded,'package result')+' to protect source IDs. Use EHR files for updates.','notice'),
     x.line('Includes manual, CSV and basic FHIR results only. Standalone notes, visit links, history, focus, mappings and calculations stay out. Use Save encrypted file to keep the full record.'),
     x.line('Choose Import medical records or Add data. Select the unedited CSV on its own. Avoid spreadsheets, which can change dates and IDs. Limit of 5,000 results and 4 MiB. Formula-like text stops the export.'),
+    x.destinationWarning(),
     x.check('I want an unencrypted copy of these basic results.',confirm)));
   }
   function exportData(x) {
@@ -256,6 +257,7 @@ const Insights = (() => {
     x.line('This analysis CSV cannot be imported. Use Save encrypted file to save and reopen your work.'),
     !Ledger.labeled(x.data) && x.line('For basic results you can load through CSV, choose Export for re-import instead.'),
     x.line('Keep it outside the project in a private folder. Import as text in a spreadsheet.'),
+    x.destinationWarning(),
     x.check('I want an unencrypted copy of all current results.',confirm)));
   }
   function view(x) {
