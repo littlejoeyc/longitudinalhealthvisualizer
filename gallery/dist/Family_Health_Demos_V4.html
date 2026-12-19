@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta http-equiv="x-dns-prefetch-control" content="off">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-O34PrVevt1bZWofDVM3QxPQr2bQdvorjwSXdi5th7iw='; img-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'; frame-src 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-ctf5I9+9HCFKcXcMsgSUse3CdTGJl9vTbGhd21c+Hu8='; img-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'; frame-src 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="format-detection" content="telephone=no, date=no, address=no, email=no">
   <meta name="referrer" content="no-referrer">
@@ -4190,7 +4190,7 @@ const Gallery = (() => {
         el('h1', {id:'welcome-title'}, 'Your medical records, ', el('em', {}, 'one offline dashboard.'))),
       div('gallery-start',
         el('p', {}, 'Ask your AI assistant to use this open-source GitHub project to organize visits, lab results and notes. ',
-          'Download one password-protected HTML dashboard per person.'),
+          'Create one password-protected HTML file per person. This file contains the data you include in encrypted form. You choose where to save it. Synced folders and automatic backups may create extra copies. This is health data, so treat it accordingly. You are responsible for keeping every copy safe. The guide recommends AES-256 encryption, but depending on when you’re reading this, you may need to upgrade it.'),
         div('row', copy, button('View prompt', () => showPrompt(x, prompt)),
           privateActions && el('a', {class:'gallery-jump', href:'#offline-viewer'},
             'Use your files', el('span', {'aria-hidden':'true'}, ' ↓'))),
