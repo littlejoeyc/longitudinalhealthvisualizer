@@ -130,6 +130,128 @@ const Intake = (() => {
     return preview;
   }
 
+  // A hint can only request review. It cannot change identity, replace a
+  // result or decide which version is newer. Use the checked rows supplied
+  // to stage (including source-backed rows) and the original staged objects.
+  function analyze(data, entries) {
+    const alerts = new Map(), snapshots = new Map(), prior = new Map(), measurements = new Map();
+    // Ignore decimal spelling only for a hint. Preserve comparator and
+    // unit case. Missing measurements are never zero.
+    function reading(r) {
+      if (!r.value) return null;
+      const number = r.value.replace(/^[<>]=?/, '');
+      return [r.unit, r.value.slice(0, r.value.length - number.length), Number(number)];
+    }
+    const key = (r, fields) => JSON.stringify(fields.map(name => r[name]));
+    const measured = r => JSON.stringify([...identity.map(name => r[name]), reading(r)]);
+    if (entries.every(e => e.kind === 'duplicate')) return alerts;
+    data.history.forEach((original, index) => {
+      const r = row(original), ref = { from:'history', index, row:original };
+      snapshots.set(key(r, names), ref);
+      prior.set(key(r, identity), ref);
+      measurements.set(measured(r), ref);
+    });
+    entries.forEach(e => {
+      if (e.kind === 'duplicate') return;
+      const replay = snapshots.get(key(e.row, names));
+      if (replay) {
+        alerts.set(e, { ...replay, kind:'replay', reason:'All result fields match a previously replaced version.' });
+      } else if (e.kind === 'conflict') {
+        const current = data.rows[e.index], old = measurements.get(measured(e.row));
+        if (current.status === 'corrected' && e.row.status !== 'corrected') {
+          alerts.set(e, { from:'current', index:e.index, row:current, kind:'reverse',
+            reason:'The saved result is marked corrected. This entry could undo the correction.' });
+        } else if (old && measured(e.row) !== measured(row(current))) {
+          alerts.set(e, { ...old, kind:'reverse',
+            reason:'The value or missing status matches an earlier version in History. Check the latest report.' });
+        }
+      } else {
+        const old = prior.get(key(e.row, identity));
+        if (old) alerts.set(e, { ...old, kind:'possible', reason:'These collection details match a replaced result.' });
+      }
+    });
+    if (!entries.some(e => e.kind === 'new')) return alerts;
+
+    // Index one example per clue, in order of preference. A busy day with
+    // thousands of similar entries must not materialize all matching pairs.
+    const clues = new Map(), daily = [];
+    const incoming = ref => ref?.from === 'batch' && entries[ref.index].kind === 'new';
+    const fold = s => s.normalize('NFC').toLowerCase().replace(/\s+/g, ' ');
+    function suggest(entry, ref, reason) {
+      if (entry.kind === 'new' && !alerts.has(entry))
+        alerts.set(entry, { ...ref, kind:'possible', reason });
+    }
+    function index(ref) {
+      const r = row(ref.row), { patient, date, time, code, specimen, unit, value } = r;
+      const source = fold(r.source), test = fold(r.test), series = [patient, source, test];
+      const entry = ref.from === 'batch' && entries[ref.index];
+      // The slot distinguishes complementary evidence such as time present
+      // versus absent, or neighboring (never arbitrary) dates and minutes.
+      function clue(fields, reason, slot = 0, seek = [slot], checkRun = false) {
+        const prefix = JSON.stringify(fields) + ':';
+        if (entry?.kind === 'new') {
+          for (const other of seek) {
+            const match = clues.get(prefix + other);
+            if (!match) continue;
+            const compare = () => {
+              suggest(entry, match, reason);
+              if (match.from === 'batch') suggest(entries[match.index], ref, reason);
+            };
+            // Repeated readings in a daily log are common. Suppress only
+            // this weak hint within a run of three or more incoming days.
+            if (checkRun && incoming(match)) {
+              const start = Math.min(slot, other);
+              daily.push(() => {
+                if (!incoming(clues.get(prefix + (start - 1))) && !incoming(clues.get(prefix + (start + 2)))) compare();
+              });
+            } else compare();
+          }
+        }
+        if (!clues.has(prefix + slot)) clues.set(prefix + slot, ref);
+      }
+
+      clue(['draw', ...series, date, time], 'Check the test, source and optional collection fields for the same draw.');
+      if (code) clue(['code', patient, source, code, date, time], 'The code, source and collection details match.');
+      clue(['untimed', ...series, date], 'The same test and source appear on this date with a collection time missing from one entry.',
+        !!time, [!time]);
+      const measure = reading(r);
+      if (value) clue(['source', patient, test, date, time, measure],
+        'The test, date and measurement match. Check the source labels.');
+
+      function adjacent(fields, slot, reason) {
+        if (!value) return;
+        const neighbors = [slot - 1, slot + 1];
+        clue(['reading', ...fields, measure], reason, slot, neighbors, fields[0] === 'date');
+        const corrected = r.status === 'corrected';
+        clue(['amendment', ...fields, unit], reason, slot + '/' + corrected,
+          neighbors.map(n => n + '/' + !corrected));
+      }
+      adjacent(['date', ...series, code, specimen, time], Date.parse(date) / 86400000,
+        'The collection dates are one day apart. Check the date against the original report.');
+      if (!time) return;
+      const zoned = time.length > 5;
+      clue(['precision', ...series, date, time.slice(0,5)], 'One collection time has more detail. Check the original time and zone.',
+        zoned, [!zoned]);
+      // Compare zoned timestamps as instants without losing fractional
+      // seconds to Date.parse. Never assign a local clock the browser zone.
+      const fraction = (time.match(/\.\d+/)?.[0] || '').replace(/0+$/, '').replace(/^\.$/, '');
+      const clock = zoned ? time.replace(/\.\d+/, '') : time + ':00Z';
+      const seconds = Date.parse(date + 'T' + clock) / 1000;
+      if (zoned) clue(['instant', ...series, seconds, fraction], 'Both zoned collection times describe the same instant.');
+      adjacent(['minute', ...series, code, specimen, zoned, fraction, (seconds % 60 + 60) % 60], Math.floor(seconds / 60),
+        'The collection times are one minute apart. Check whether these were separate draws.');
+    }
+    data.rows.forEach((row, i) => index({ from:'current', index:i, row }));
+    data.history.forEach((row, i) => index({ from:'history', index:i, row }));
+    // A changed measurement in a conflict may itself resemble a new row.
+    // Flag both sides of a new pair so file order never chooses a winner.
+    for (const kind of ['conflict','new']) entries.forEach((e, i) => {
+      if (e.kind === kind) index({ from:'batch', index:i, row:e.row });
+    });
+    for (const compare of daily) compare();
+    return alerts;
+  }
+
   function checkedBatch(rows) {
     check(rows.length, 'No results were found.');
     stage([], rows);
@@ -420,5 +542,5 @@ const Intake = (() => {
     return alias;
   }
 
-  return Object.freeze({ csv, fhir, row, stage, patient, calendar, template });
+  return Object.freeze({ csv, fhir, row, stage, analyze, patient, calendar, template });
 })();

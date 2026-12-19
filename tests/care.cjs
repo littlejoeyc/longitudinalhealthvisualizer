@@ -127,7 +127,20 @@ for (const [n, evidence] of [
 }
 
 const privateView = context([source]);
-assert.match(Care.view(privateView).textContent, /No medication entries/);
+assert.match(Care.view(privateView).textContent, /No saved reviews or medication notes/);
+{
+  const order={kind:'Order',id:'med1',date:'2021-01-18',status:'cancelled',topic:'Fictional item',text:'Not given',source:'MedicationRequest/med1'};
+  const orders=context([order]);
+  orders.sourced=()=>true;
+  const page=Care.view(orders);
+  assert.match(page.textContent,/Orders and requests \(1\)/);
+  assert.doesNotMatch(page.textContent,/No medication entries/);
+  const section=find(page,'details').find(n=>n.textContent.includes('Orders and requests'));
+  section.open=true;
+  section.attrs.ontoggle();
+  click(section,'2021-01-18 · cancelled · Fictional item');
+  assert.equal(orders.opened,order);
+}
 Care.edit(privateView);
 assert.throws(() => submit(privateView), /Enter a medication/);
 change(privateView, 'Medication or treatment *', 'Fictional topic');

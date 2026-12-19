@@ -57,6 +57,41 @@ def clinical(kind, key, **kwargs):
     return dict(resourceType=kind, id=key, subject=OWNER, **kwargs)
 
 
+def episode(**changes):
+    record = dict(resourceType='EpisodeOfCare', id='one', patient=OWNER, status='finished',
+                  type=[{'text': 'Example course'}],
+                  managingOrganization={'reference': 'Organization/center'},
+                  period={'start': '2023-09-12T14:30:20-04:00', 'end': '2023-09-15'})
+    record.update(changes)
+    return record
+
+
+def medications():
+    concept = {'text': 'Example medicine', 'coding': [{'system': 'urn:example', 'code': 'Ex'}]}
+    quantity = {'value': 2.5, 'unit': 'milligrams', 'code': 'mg', 'system': 'http://unitsofmeasure.org'}
+    route = {'text': 'Example route', 'coding': [{'system': 'urn:route', 'code': 'X'}]}
+    instruction = dict(text='Example directions', route=route, asNeededBoolean=False,
+                       patientInstruction='Example instruction', additionalInstruction=[{'text': 'More text'}],
+                       timing={'code': {'text': 'Example schedule'}, 'event': ['2023-09-14'],
+                               'repeat': {'frequency': 2, 'period': 1, 'periodUnit': 'd', 'dayOfWeek': ['mon'],
+                                          'timeOfDay': ['08:00:00'], 'boundsPeriod': {'start': '2023-09-13'}}},
+                       doseAndRate=[{'type': {'text': 'Example amount'}, 'doseQuantity': quantity}])
+    request = clinical('MedicationRequest', 'a', medicationCodeableConcept=concept, status='cancelled',
+                       statusReason={'text': 'Superseded'}, intent='order', authoredOn='2023-09-12',
+                       dosageInstruction=[instruction, {'asNeededCodeableConcept': {'text': 'Example condition'},
+                                                       'doseAndRate': [{'doseRange': {'low': quantity}}]}])
+    administration = clinical('MedicationAdministration', 'b', medicationCodeableConcept=concept,
+                              status='completed', effectiveDateTime='2023-09-13T08:00:00Z',
+                              dosage={'text': 'Example administration', 'dose': quantity, 'route': route,
+                                      'rateRatio': {'numerator': quantity, 'denominator': {'value': 1, 'unit': 'h'}}})
+    statement = clinical('MedicationStatement', 'c', medicationCodeableConcept=concept, status='not-taken',
+                         statusReason=[{'text': 'Reported during review'}], informationSource=OWNER,
+                         dateAsserted='2023-09-15', effectivePeriod={'start': '2023-09-12', 'end': '2023-09-14'},
+                         context={'reference': 'EpisodeOfCare/one'}, dosage=[instruction],
+                         note=[{'text': 'Example statement about use.'}])
+    return bundle(request, administration, statement)
+
+
 def fiction():
     visit = {'reference': 'Encounter/first'}
     return bundle(panel(),
@@ -154,6 +189,11 @@ assert.equal(L.preview(next,a).entries.filter(e => e.kind === 'stale').length,3)
         doc['entry'][0]['fullUrl'] = BASE + '/Observation/wrong'
         with self.assertRaises(ValueError):
             read(doc)
+        for issuer in ['https://host:70000', 'https://.invalid', 'https://host/_history',
+                       'https://host/../root', 'http://example.invalid', 'source?private', 'source#secret']:
+            with self.assertRaises(ValueError) as caught:
+                read(sample(), issuer)
+            self.assertNotIn(issuer, str(caught.exception))
 
     def test_explicit_uuid_and_episode_boundaries(self):
         target = 'urn:uuid:eddb511d-d02b-4f87-9416-15e78b609ed1'
@@ -169,6 +209,20 @@ assert.equal(L.preview(next,a).entries.filter(e => e.kind === 'stale').length,3)
         with self.assertRaises(ValueError):
             read(doc)
 
+    def test_ambulatory_class_uses_exact_code_and_system(self):
+        visit = clinical('Encounter', 'v', status='finished', period={'start': '2023-09-14'},
+                         type=[{'text': 'Example visit'}])
+        standard = 'http://terminology.hl7.org/CodeSystem/v3-ActCode'
+        for fields, expected in [({'code': 'AMB', 'system': standard}, 'Clinic'),
+                                 ({'code': 'AMB'}, 'Other'), ({'code': 'amb'}, 'Other'),
+                                 ({'code': 'AMB', 'system': 'urn:local'}, 'Other'),
+                                 ({'code': 'OTHER', 'system': standard}, 'Other')]:
+            visit['class'] = dict(fields, display='Ambulatory care')
+            package = read(visit)
+            self.assertEqual(package['notes'][0]['encounterKind'], expected)
+            self.assertIn('Ambulatory care · finished · Example visit', package['notes'][0]['text'])
+            self.assertEqual(package['encounters'][0]['kind'], 'Example visit')
+
     def test_intent_and_statement_stay_distinct(self):
         code = {'text': 'Example drug'}
         proposal = clinical('MedicationRequest', 'r', medicationCodeableConcept=code,
@@ -181,6 +235,167 @@ assert.equal(L.preview(next,a).entries.filter(e => e.kind === 'stale').length,3)
         self.assertEqual(pkg['notes'][1]['status'], 'not-taken')
         self.assertIn('MedicationStatement · not-taken', pkg['notes'][1]['text'])
         self.assertTrue(all('review' not in n for n in pkg['notes']))
+
+    def test_episode_is_source_evidence_and_never_an_extra_visit(self):
+        original = fiction()
+        original['entry'] += [{'resource': episode()},
+                              {'resource': {'resourceType': 'Organization', 'id': 'center', 'name': 'Example Center'}},
+                              {'resource': clinical('Encounter', 'another', status='finished',
+                                                    period={'start': '2023-09-14'})}]
+        pkg = read(original)
+        self.assertEqual(len(pkg['encounters']), 2)
+        self.assertEqual(pkg['encounters'][1]['episodeId'], '')
+        entry = next(n for n in pkg['notes'] if n['source'] == 'EpisodeOfCare/one')
+        self.assertEqual(entry['id'], pkg['encounters'][0]['episodeId'])
+        self.assertEqual(entry['kind'], 'Clinical note')
+        self.assertEqual((entry['topic'], entry['status'], entry['date']),
+                         ('Episode of care', 'finished', '2023-09-12'))
+        for text in ['EpisodeOfCare · finished', 'Example course', 'Example Center [Organization/center]',
+                     'Start 2023-09-12T14:30:20-04:00', 'End 2023-09-15']:
+            self.assertIn(text, entry['text'])
+        self.assertNotIn('through', entry)
+        self.assertNotIn('visitId', entry)
+        self.assertFalse(any('unsupported' in w.lower() for w in pkg['warnings']))
+        current = read(episode(period={'end': '2023-09-15'}))
+        self.assertEqual(current['notes'][0]['date'], '')
+        self.assertEqual(current['encounters'], [])
+        self.assertEqual(current['notes'][0]['id'], entry['id'])
+        self.assertNotEqual(current['notes'][0]['revision'], entry['revision'])
+
+    def test_episode_error_unresolved_and_ambiguous_links(self):
+        visit = clinical('Encounter', 'v', status='finished', period={'start': '2023-09-14'},
+                         episodeOfCare=[{'reference': 'EpisodeOfCare/one'}])
+        partial = read(visit)
+        self.assertEqual(partial['encounters'][0]['episodeId'], read(episode())['notes'][0]['id'])
+        self.assertTrue(any('episode reference' in w for w in partial['warnings']))
+        withdrawn = read(bundle(visit, episode(status='entered-in-error')))
+        self.assertEqual(withdrawn['encounters'][0]['episodeId'], '')
+        self.assertEqual(len(withdrawn['notes']), 1)
+        self.assertTrue(any('withdrawals' in w for w in withdrawn['warnings']))
+        incomplete = episode(subject=OWNER)
+        del incomplete['patient']
+        for invalid in [incomplete, episode(status=''), episode(period={'end': '2024-02-30'}),
+                        episode(period={'start': '2024-01-01T10:00:00Z', 'end': '2024-01-01T09:00:00Z'}),
+                        bundle(visit, episode(patient={'reference': 'Patient/Elsewhere'})),
+                        episode(managingOrganization={'reference': 'Patient/Other'}),
+                        dict(visit, episodeOfCare=[{'reference': 'EpisodeOfCare/one'},
+                                                   {'reference': 'EpisodeOfCare/two'}])]:
+            with self.assertRaises(ValueError):
+                read(invalid)
+
+    def test_unsupported_names_and_counts_only(self):
+        pkg = read(bundle(sample(), {'resourceType': 'Device', 'id': 'one', 'name': 'Do not import'},
+                          {'resourceType': 'Device', 'id': 'two'}, {'resourceType': 'Procedure', 'id': 'three'}))
+        self.assertEqual(len(pkg['warnings']), 2)
+        self.assertIn('Device · 2 skipped', pkg['warnings'][0])
+        self.assertIn('Procedure · 1 skipped', pkg['warnings'][1])
+        self.assertNotIn('Do not import', json.dumps(pkg))
+
+    def test_medication_details_stay_with_their_source(self):
+        pkg = read(json.dumps(medications()).replace('2.5,', '2.500,').encode())
+        request, admin, statement = pkg['notes']
+        for note in pkg['notes']:
+            self.assertEqual(note['topic'], 'Example medicine')
+            self.assertEqual(note['text'].splitlines()[1], 'Example medicine urn:example|Ex')
+            self.assertIn('Dose 2.500 milligrams [mg]', note['text'])
+            self.assertIn('Route Example route [urn:route|X]', note['text'])
+            self.assertNotIn('review', note)
+        self.assertEqual(request['kind'], 'Order')
+        self.assertEqual(request['date'], '2023-09-12')
+        for text in ['MedicationRequest · cancelled', 'Status reason Superseded', 'Authored 2023-09-12',
+                     'Instruction 1', 'Directions Example directions', 'Additional instruction More text',
+                     'Schedule Example schedule', 'Scheduled event 2023-09-14', 'Schedule start 2023-09-13',
+                     'frequency 2 · period 1 · periodUnit d · dayOfWeek mon · timeOfDay 08:00:00',
+                     'As needed no', 'Instruction 2', 'As needed Example condition', 'Dose range · low']:
+            self.assertIn(text, request['text'])
+        self.assertEqual(admin['date'], '2023-09-13')
+        self.assertIn('MedicationAdministration · completed', admin['text'])
+        self.assertIn('Effective 2023-09-13T08:00:00Z', admin['text'])
+        self.assertIn('Rate 2.500 milligrams [mg] / 1 h', admin['text'])
+        self.assertNotIn('Schedule', admin['text'])
+        self.assertNotIn('visitId', statement)
+        self.assertEqual(statement['date'], '2023-09-12')
+        for text in ['MedicationStatement · not-taken', 'Effective end 2023-09-14', 'Asserted 2023-09-15',
+                     'Information source Patient', 'Episode context EpisodeOfCare/one',
+                     'Example statement about use.', 'Status reason Reported during review']:
+            self.assertIn(text, statement['text'])
+
+    def test_no_medication_date_or_dose_invented(self):
+        resource = clinical('MedicationStatement', 's', status='active', dateAsserted='2023-09-14',
+                            medicationCodeableConcept={'text': 'Example medicine'})
+        note = read(resource)['notes'][0]
+        self.assertEqual(note['date'], '')
+        self.assertIn('Asserted 2023-09-14', note['text'])
+        self.assertNotIn('Dose', note['text'])
+        self.assertNotIn('Schedule', note['text'])
+        resource['dosage'] = [{'maxDosePerPeriod': {'numerator': {'value': 12, 'unit': 'u'}}}]
+        partial = read(resource)
+        self.assertIn('Some dosage fields', partial['notes'][0]['text'])
+        self.assertTrue(any('Some dosage fields' in w for w in partial['warnings']))
+
+    def test_unsafe_medication_fields(self):
+        request, admin, statement = [e['resource'] for e in medications()['entry']]
+        for invalid in [dict(statement, informationSource={'reference': 'Patient/Other'}),
+                        dict(statement, effectiveDateTime='2023-09-14'),
+                        dict(statement, effectivePeriod={'start': '2023-09-14', 'end': '2023-09-13'}),
+                        dict(admin, dosage=[{}]), dict(admin, dosage={'dose': {'value': 1}}),
+                        dict(admin, dosage={'dose': {'value': -1, 'unit': 'u'}}),
+                        dict(admin, dosage={'rateRatio': {'numerator': {'value': 1, 'unit': 'u'},
+                                                         'denominator': {'value': 0, 'unit': 'h'}}}),
+                        dict(request, doNotPerform='false'), dict(request, dosageInstruction={}),
+                        dict(request, dosageInstruction=[{'asNeededBoolean': True,
+                                                          'asNeededCodeableConcept': {'text': 'Other'}}]),
+                        dict(request, dosageInstruction=[{'doseAndRate': [{'doseQuantity': {}, 'doseRange': {}}]}]),
+                        dict(request, dosageInstruction=[{'timing': {'repeat': {'frequency': 'twice'}}}]),
+                        dict(request, dosageInstruction=[{'text': 'x' * 2000}] * 2)]:
+            with self.assertRaises(ValueError):
+                read(invalid)
+        for instruction in [{'sequence': -1}, {'timing': {'repeat': {'period': 1}}},
+                            {'timing': {'repeat': {'frequency': 0}}},
+                            {'doseAndRate': [{'doseRange': {'low': {'value': 5, 'unit': 'mg'},
+                                                           'high': {'value': 1, 'unit': 'mg'}}}]},
+                            {'doseAndRate': [{'rateRange': {'low': {'value': 1, 'unit': 'u'},
+                                                           'high': {'value': 2, 'unit': 'v'}}}]}]:
+            with self.assertRaises(ValueError):
+                read(dict(request, dosageInstruction=[instruction]))
+
+    def test_medication_withdrawal_requires_review_and_retires_earlier_evidence(self):
+        doc = medications()
+        before = read(doc)
+        for entry in doc['entry']:
+            entry['resource'].update(status='entered-in-error', context={'reference': 'Encounter/unavailable'},
+                                     note=[{'text': 'Withdrawn directions must stay out.'}])
+        after = read(doc)
+        self.assertEqual(after['warnings'], [
+            'Review withdrawn medication records. Accept the withdrawal to move an earlier entry into History.'])
+        self.assertEqual(len(after['notes']), 3)
+        for old, new in zip(before['notes'], after['notes']):
+            self.assertNotEqual(old['revision'], new['revision'])
+            self.assertEqual(new, dict(id=old['id'], source=old['source'], kind=old['kind'], date='',
+                                       status='entered-in-error', revision=new['revision'],
+                                       topic='Withdrawn medication record',
+                                       text='This medication record was marked in error. '
+                                            'Do not use it as evidence of treatment.'))
+        check = r"""
+const fs = require('node:fs'), vm = require('node:vm'), assert = require('node:assert/strict');
+const js = ['import','vault','ledger','treatments'].map(x => fs.readFileSync('src/'+x+'.js','utf8')).join('\n');
+const {Ledger:L,Treatments:T} = vm.runInNewContext(js+'\n;({Ledger,Treatments})');
+const [a,b] = L.parse(fs.readFileSync(0,'utf8'));
+const saved = L.apply({rows:[],history:[],notes:[]}, a);
+assert.equal(saved.notes.filter(T.completed).length, 1);
+const plan = L.preview(saved,b);
+assert(plan.entries.every(e => e.kind === 'conflict'));
+assert.throws(() => L.apply(saved,b));
+assert.equal(L.apply(saved,b,plan.entries.map(()=>'keep')), saved);
+const next = L.apply(saved,b,plan.entries.map(()=>'replace'));
+assert.equal(next.ledger.priorNotes.length, 3);
+assert.equal(next.ledger.priorNotes.filter(item=>T.completed(item.note)).length, 1);
+assert(!next.notes.some(T.completed));
+assert(next.notes.every(n=>T.roles(n).length===0));
+assert(L.preview(next,b).entries.every(e=>e.kind==='duplicate'));
+assert(L.preview(next,a).entries.every(e=>e.kind==='stale'));
+"""
+        subprocess.run(['node', '-e', check], cwd=ROOT, input=json.dumps([before, after]).encode(), check=True)
 
     def test_printed_status_and_erroneous_condition(self):
         med = {'text': 'Example drug'}
@@ -238,6 +453,13 @@ assert(!output.includes('Fictional condition'));
                     bundle(sample(), {'resourceType': 'Patient', 'id': 'Other'}),
                     bundle(sample(), sample()), duplicate,
                     sample(subject={'reference': 'Patient/..'}),
+                    sample(subject={'reference': ' Patient/Fiction'}),
+                    sample(subject={'reference': 'Patient/Fiction', 'type': None}),
+                    sample(resourceType='Observation '), sample(hasMember={}),
+                    sample(effectivePeriod={'start': '2023-09-13'}), sample(effectiveTiming={}),
+                    sample(effectiveInstant='2023-09-13T12:00:01Z'),
+                    clinical('DiagnosticReport', 'a', status='final', code={'text': 'Example'},
+                             effectivePeriod={'end': '2023-01-02'}, effectiveDateTime='2023-01-01'),
                     sample(subject={'reference': 'https://elsewhere.invalid/Patient/Fiction'}),
                     sample(valueString='also a number'), sample(id=None), sample(modifierExtension=[{}]),
                     sample(valueQuantity={'value': 0.123456789012345, 'unit': 'u'}),

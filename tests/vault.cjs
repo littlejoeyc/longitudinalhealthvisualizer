@@ -5,7 +5,8 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const { randomBytes, webcrypto, createCipheriv, pbkdf2Sync } = require('node:crypto');
 
-const source = ['src/import.js', 'src/vault.js', 'src/ledger.js'].map(path => fs.readFileSync(path, 'utf8')).join('\n');
+const source = ['import','vault','ledger','catalog','dimensions','care','episodes','treatments']
+  .map(name => fs.readFileSync('src/'+name+'.js','utf8')).join('\n;\n');
 const run = crypto => vm.runInNewContext("'use strict';\n" + source + '\n({Intake,Vault});',
   {crypto, TextEncoder, TextDecoder, atob, btoa}, {codeGeneration: {strings:false, wasm:false}});
 const {Intake, Vault} = run(webcrypto);
@@ -50,6 +51,123 @@ function withDuplicateKey(json, key, value) {
   return '{' + JSON.stringify(key) + ':' + JSON.stringify(value) + ',' + json.slice(1);
 }
 
+// Use the actual save snapshot, commit and lock paths without a browser.
+// Only the renderer and event listeners are detached.
+async function savedChoices(password, fixture) {
+  const client = fs.readFileSync('src/app.js','utf8');
+  const stub = {addEventListener(){},replaceChildren(){},open:false};
+  const script = client.slice(0,client.indexOf("  for (const node of document.querySelectorAll('[data-action]'))"));
+  const app = vm.runInNewContext(source + '\n;'+script+
+    'render=renderHeader=()=>{};return {start,context,commit,reset,resetViews,recordForSave,Ledger,'+
+    'get picked(){return picked;},get dirty(){return dirty;}};})();Client',
+    {crypto:webcrypto,TextEncoder,TextDecoder,atob,btoa,document:{getElementById(){return stub;}},window:stub,
+      setTimeout(){},clearTimeout(){}},{codeGeneration:{strings:false,wasm:false}});
+  const {start,context,reset,commit,recordForSave,Ledger} = app;
+  const entry = (kind,day,more={}) => ({id:token(),revision:token(),kind,date:'2024-02-'+day,text:token(),...more});
+  const visit = entry('Visit',10,{encounterKind:'Emergency'}), follow = entry('Visit',18,{encounterKind:'Clinic'});
+  const admin = entry('Administration',12,{status:'completed',topic:token()});
+  const later = entry('Administration',15,{status:'completed',topic:admin.topic});
+  const other = entry('Administration',19,{status:'completed',topic:token()});
+  const question = entry('Question',11);
+  const ids = [visit,follow,admin,later,other,question].map(n => n.id);
+  const pkg = {format:'lhv-intake-1',patient:alias,issuer:'Fictional',
+    results:[result,result,missing].map(row => ({row,meta:{id:token(),lab:true}})),
+    notes:[visit,follow,admin,later,other,question],encounters:[{id:visit.id,kind:'Emergency'}],warnings:[]};
+  const base = Ledger.apply({rows:[],history:[],notes:[]},pkg);
+  const [test,,second] = base.rows.map(r => Ledger.series(base,r));
+  start(base,false);
+  const x = context();
+  x.setDraft('temporary',token());
+  x.state.episodes = {ids:new Set([ids[0]]),test,days:14,linked:true,pairs:new Map([[ids[0],ids[1]]])};
+  assert.equal(app.dirty,false);
+  assert.equal(recordForSave().choices,undefined); // suggestions and draft are temporary
+  x.rememberVisits();
+  assert.equal(app.dirty,true);
+  x.rememberTreatment({start:x.data.notes[2],role:'administration',end:x.data.notes[3],
+    endRole:'administration',test,days:7,confirmed:true});
+  x.rememberAdministrations({ids:ids.slice(2,4),keys:[test,second],confirmed:true});
+  app.picked.add(x.data.rows[1]); // one of two simultaneous, otherwise identical draws
+  app.picked.add(x.data.notes[5]);
+  const snapshot = Vault.record(recordForSave());
+  const c = snapshot.choices;
+  assert.equal(Object.keys(c).length,4);
+  assert(!JSON.stringify(snapshot).includes(x.drafts.get('temporary')));
+  assert.doesNotMatch(JSON.stringify(c),/confirmed/);
+  const sealed = await Vault.seal(snapshot,password);
+  assert(!ids.some(id => sealed.includes(id)));
+  reset();
+  assert.equal(app.picked.size,0);
+  assert.equal(context().drafts.size,0);
+  assert.equal(context().state.episodes,undefined);
+  const opened = await Vault.open(sealed,password);
+  start(opened,false);
+  assert.equal(app.dirty,false);
+  assert.equal(JSON.stringify(recordForSave().choices),JSON.stringify(c));
+  assert.equal(app.picked.size,2);
+  assert(app.picked.has(context().data.rows[1]) && app.picked.has(context().data.notes[5]));
+  assert.equal(context().state.treatment.start,context().data.notes[2]);
+  assert.equal(context().state.episodes.pairs.get(ids[0]),ids[1]);
+  context().rememberTreatment(null);
+  assert.equal(app.dirty,true);
+  assert.equal(recordForSave().choices.treatment,undefined);
+  start(opened,false);
+  context().rememberAdministrations(null);
+  assert.equal(app.dirty,true);
+  assert.equal(recordForSave().choices.administrations,undefined);
+
+  const {visits:v,brief:b,administrations:a,treatment:t} = c;
+  const bad = [null,{},[],{irrelevant:true},{brief:{...b,notes:[ids[0]]}},
+    {brief:{...b,rows:[b.rows[0],b.rows[0]]}}, {brief:{rows:[],notes:[]}},
+    ...[{days:31},{stale:0},{test:''},{test:'unknown'},{ids:b.notes},{ids:[...v.ids,...v.ids]},
+      {pairs:[v.pairs[0],v.pairs[0]]},{pairs:[[...v.pairs[0]].reverse()]},{pairs:[[v.ids[0],v.ids[0]]]},
+      {ids:Array(1)},{linked:1}].map(change => ({visits:{...v,...change}})),
+    ...[{days:2},{start:t.end},{role:'order'},{endRole:'change'},{confirmed:true},{end:''},
+      {test:token()}].map(change => ({treatment:{...t,...change}})),
+    ...[{keys:[]},{ids:[]},{keys:[test,test]},{keys:[test,second,token()]},{ids:v.ids},
+      {ids:[a.ids[0],Vault.noteRef(other)]}].map(change => ({administrations:{...a,...change}}))];
+  for (const choices of bad) assert.throws(() => Vault.record({...opened,choices}));
+  const stale = {...opened,notes:opened.notes.map(n => n.id === ids[0] ? {...n,revision:token()} : n)};
+  await assert.rejects(Vault.open(fixture(JSON.stringify(stale)),password),/Could not open/);
+
+  // Package updates rebuild all objects. Keep exact copies, even if another
+  // simultaneous draw is replaced. A reused revision alone proves nothing.
+  start(opened,false);
+  const apply = patch => {
+    const p = {...pkg,results:[],notes:[],encounters:[],...patch};
+    const next = Ledger.apply(context().data,p,Array(10).fill('replace'));
+    app.resetViews();
+    commit(next,'changes','Applied');
+    return Vault.record(recordForSave()).choices;
+  };
+  const corrected = i => ({...pkg.results[i],row:{...result,value:'3.10'}});
+  assert.equal(JSON.stringify(apply({results:[corrected(0)]})),JSON.stringify(c));
+  assert(app.picked.has(context().data.rows[0]));
+  const revised = apply({results:[corrected(1)],notes:[{...admin,text:token()},visit],
+    encounters:[{...pkg.encounters[0],start:visit.date+'T12:00'}]});
+  assert.equal(revised.brief.rows.length,0);
+  assert.equal(revised.brief.notes.length,1);
+  assert.equal(revised.visits.pairs.length,0);
+  assert.equal(revised.visits.ids.length,0);
+  assert.equal(revised.visits.stale,true);
+  assert.equal(revised.administrations,undefined);
+  assert.equal(revised.treatment,undefined);
+  const changed = apply({results:[0,1].map(i => ({...pkg.results[i],row:{...result,unit:'new'}}))});
+  assert.equal(changed.visits.test,'');
+  start(await Vault.open(await Vault.seal(recordForSave(),password),password),false);
+  assert.equal(context().state.episodes.test,'');
+  assert.equal(context().state.episodesStale,true);
+  // An earlier notes-only file gets local IDs after authentication. Saving a
+  // brief does not require a result, a package, or a comparison.
+  start({rows:[],notes:[note],history:[],patient:alias},false);
+  app.picked.add(context().data.notes[0]);
+  start(await Vault.open(await Vault.seal(recordForSave(),password),password),false);
+  assert.equal(app.picked.size,1);
+  assert(app.picked.has(context().data.notes[0]));
+  start({rows:[],notes:[note],history:[],patient:token()},false);
+  assert.equal(app.picked.size,0);
+  assert.equal(recordForSave().choices,undefined);
+}
+
 async function test() {
   const password = '  ' + token() + '🚀  ';
   const before = JSON.stringify(record);
@@ -88,6 +206,7 @@ async function test() {
   }
 
   const fixture = fixtureMaker(password);
+  await savedChoices(password,fixture);
   assert.equal(JSON.stringify(await Vault.open(fixture(before), password)), before);
   // Before the marker was added, the public examples used a fixed pairing
   // of alias and source. Upgrade only that pair after canonical validation.

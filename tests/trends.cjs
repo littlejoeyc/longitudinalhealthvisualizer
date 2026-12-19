@@ -10,7 +10,10 @@ function el(name, attrs = {}, ...nodes) {
     focus() {}, scrollIntoView() {},
     setAttribute(k, v) { this.attrs[k] = v; },
     addEventListener(k, fn) { this.attrs['on' + k] = fn; },
-    append(...items) { this.children.push(...children(items)); },
+    // Unlike el(), native append converts booleans into visible text.
+    append(...items) {
+      this.children.push(...items.map(c => c && typeof c === 'object' ? c : String(c)));
+    },
     replaceChildren(...items) { this.children = children(items); },
     querySelector(selector) { return walk(this).find(c => c.attrs['data-tr'] === selector.split('"')[1]); },
     get text() { return this.children.map(c => typeof c === 'object' ? c.text : c).join(' '); }
@@ -205,6 +208,9 @@ const recentGroups = [
 root = Trends.view({ ...x, state: {}, dayRange: ['2024-01-01', '2024-01-01'], groupRows: () => recentGroups,
   data: { rows: recentGroups.flatMap(g => g.rows), notes: demo.notes } });
 check.match(root.text, /90 days ending on the latest result across all groups/);
+const sidebar = walk(root).find(n => n.name === 'aside');
+check.match(sidebar.text, /Clinical groups/);
+check.doesNotMatch(sidebar.text, /\bfalse\b|reported lab result|No results marked as labs/);
 check.match(root.text, /2024-01-02 – 2024-03-31/);
 check.match(find('group-0').text, /3 flagged 2 series/);
 check.match(find('group-0').attrs['aria-label'], /3 flagged by the source, 2024-01-02 – 2024-03-31, 2 series/);

@@ -23,7 +23,7 @@ examples/synthetic/example.csv examples/synthetic/observation.json
 scripts/gut_case.py tests/test_gut_case.py docs/gut-case.md
 scripts/review_dates.py scripts/enrich_demo.py docs/fictional-reports.md
 scripts/pages.py scripts/prepare.py scripts/documents.py scripts/fhir.py scripts/practice.py src/practice.js
-qa/workflow.cjs docs/browser-checks.md
+qa/workflow.cjs qa/full-record.cjs qa/review.cjs qa/correction.cjs qa/family.cjs docs/browser-checks.md
 src/localmap.js tests/localmap.cjs docs/localmap.md
 scripts/combine.py tests/test_combine.py docs/multi-source.md
 src/treatments.js tests/treatments.cjs docs/treatments.md
@@ -34,7 +34,7 @@ tests/ledger.cjs tests/dimensions.cjs tests/metrics.cjs tests/episodes.cjs tests
 tests/handoff.cjs tests/roundtrip.cjs tests/insights.cjs
 docs/documents.md docs/fhir.md docs/metrics.md docs/episodes.md docs/dimensions.md docs/intake.md docs/estimates.md docs/enrichment.md
 scripts/build.py scripts/verify.py scripts/portals.py scripts/guide.py
-src/index.html src/style.css src/landscape.svg src/import.js src/catalog.js
+src/index.html src/style.css src/landscape.svg src/import.js src/fhir.js tests/fhir.cjs src/catalog.js
 src/app.js src/chart.js src/vault.js
 src/plot.js src/plot.css src/trends.js src/trends.css src/analysis.js src/analysis.css
 src/care.js src/care.css src/journey.js src/journey.css src/notebook.js src/notebook.css

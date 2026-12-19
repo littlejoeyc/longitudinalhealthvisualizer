@@ -7,7 +7,7 @@ const vm = require('node:vm');
 
 const read = path => readFileSync(path, 'utf8');
 const context = vm.createContext({}, { codeGeneration: { strings: false, wasm: false } });
-const { csv, fhir, row, stage, template } = vm.runInContext(read('src/import.js') + '\nIntake', context);
+const { csv, fhir, row, stage, analyze, template } = vm.runInContext(read('src/import.js') + '\nIntake', context);
 const input = { patient: 'Example-A', date: '2024-02-29', test: 'Marker', source: 'Example clinic', value: '4.10', unit: 'u' };
 const result = { ...input, time: '', low: '', high: '', flag: '', code: '', specimen: '', panel: '', note: '', status: 'final' };
 const header = 'date,patient,test,source,value,unit';
@@ -200,4 +200,132 @@ test('published synthetic CSV and Observation can be reviewed together', () => {
   const extra = fhir(read('examples/synthetic/observation.json'));
   assert.ok(rows.length);
   assert.deepEqual(shape(stage(rows, extra)), [['new', -1]]);
+});
+
+function review(rows, incoming, history = []) {
+  const entries = stage(rows, incoming);
+  const before = JSON.stringify([rows, incoming, history, entries]);
+  const alerts = analyze({ rows, history }, entries);
+  assert.equal(JSON.stringify([rows, incoming, history, entries]), before);
+  return Array.from(entries, e => alerts.get(e));
+}
+
+test('optional fields, panel changes and missing time trigger a comparison without changing identity', () => {
+  const current = Object.freeze(row({ ...input, time:'09:50', panel:'Panel X', specimen:'Tube', code:'x' }));
+  for (const patch of [
+    { panel:'' }, { panel:'Other' }, { code:'' }, { specimen:'' }, { time:'' },
+    { time:'09:50:19+04:00' }, { test:'Renamed' }, { source:'Example   Clinic' },
+    { panel:'', specimen:'', code:'', time:'', value:'5', status:'corrected' }
+  ]) {
+    const item = { ...current, ...patch };
+    assert.equal(stage([current], [item])[0].kind, 'new');
+    const [alert] = review([current], [item]);
+    assert.equal(alert?.kind, 'possible', JSON.stringify(patch));
+    assert.equal(alert.from, 'current');
+    assert.equal(alert.row, current);
+  }
+  const [alert] = review([current], csv(header + '\n' + line));
+  assert.equal(alert.kind, 'possible');
+  assert.equal(alert.index, 0);
+});
+
+test('nearby time or date needs corroboration, and separate serial measurements remain available', () => {
+  const current = row({ ...input, time:'09:50' });
+  for (const patch of [
+    { time:'09:49', value:'4.1' }, { time:'09:51', value:'8', status:'corrected' },
+    { date:'2024-03-01' }, { date:'2024-02-28', value:'9', status:'corrected' }
+  ]) assert.equal(review([current], [{ ...current, ...patch }])[0]?.kind, 'possible');
+  assert.equal(review([{ ...current, status:'corrected' }], [{ ...current, time:'09:51', value:'8' }])[0]?.kind, 'possible');
+  assert.equal(review([result], [{ ...input, date:'2024-03-01' }])[0]?.kind, 'possible');
+  const serial = [
+    { time:'09:59' }, { time:'09:51', value:'8' }, { time:'09:51', unit:'U' },
+    { date:'2024-03-01', value:'8' }, { date:'2024-03-01', value:'<4.10' },
+    { date:'2024-03-02' }, { date:'2024-03-02', status:'corrected' }, { test:'Other' }
+  ];
+  for (const patch of serial) assert.equal(review([current], [{ ...current, ...patch }])[0], undefined);
+  const missing = row({ ...input, value:'', unit:'', status:'missing' });
+  assert.equal(review([missing], [{ ...missing, date:'2024-03-01' }])[0], undefined);
+});
+
+test('both members of an ambiguous batch are reviewable, while exact copies still skip', () => {
+  const other = { ...input, panel:'P' };
+  const [a,b,copy] = review([], [input, other, other]);
+  assert.equal(a.from, 'batch');
+  assert.equal(a.index, 1);
+  assert.equal(a.row.panel, 'P');
+  assert.equal(b.index, 0);
+  assert.equal(b.row.panel, '');
+  assert.equal(copy, undefined);
+  const [existing,changed] = review([result], [input, other]);
+  assert.equal(existing, undefined);
+  assert.equal(changed.from, 'current');
+});
+
+test('archived rows are exact replay warnings even after a collection repair', () => {
+  const saved = row({ ...input, value:'5', status:'corrected' });
+  const history = [result, row({ ...input, value:'4.3' })];
+  const [alert] = review([saved], [input], history);
+  assert.equal(alert.kind, 'replay');
+  assert.equal(alert.from, 'history');
+  assert.equal(alert.index, 0);
+  assert.equal(alert.row, result);
+  assert.equal(review([saved], [saved], history)[0], undefined);
+  const repaired = { ...saved, date:'2024-08-20' };
+  assert.equal(review([repaired], [input], history)[0].kind, 'replay');
+  assert.equal(review([repaired], [{ ...input, value:'3' }], history)[0].kind, 'possible');
+  assert.equal(review([repaired], [{ ...input, panel:'Added' }], history)[0].from, 'history');
+  assert.equal(review([saved], [{ ...input, value:'4.1' }], [])[0].kind, 'reverse');
+  assert.equal(review([saved], [{ ...input, status:'missing', value:'' }])[0].kind, 'reverse');
+  assert.equal(review([saved], [{ ...input, value:'6', status:'corrected' }])[0], undefined);
+  const [similar] = review([saved], [{ ...input, value:'4.1', status:'corrected', note:'Reissued' }], history);
+  assert.equal(similar.kind, 'reverse');
+  assert.equal(similar.from, 'history');
+  assert.equal(review([saved], [{ ...input, value:'<4.1', status:'corrected' }], history)[0], undefined);
+});
+
+test('FHIR preview compares missing performer, equivalent zoned instants and changed time without rounding seconds', () => {
+  const timed = { ...obs, effectiveDateTime:'2024-02-29T23:50:00.010000001-01:00' };
+  const [saved] = parse(timed);
+  const renamed = parse({ ...timed, performer:[{ display:'Example clinic' }] });
+  assert.equal(review([saved], renamed)[0].kind, 'possible');
+  const same = parse({ ...timed, effectiveDateTime:'2024-03-01T00:50:00.010000001Z' });
+  assert.equal(review([saved], same)[0].kind, 'possible');
+  const different = parse({ ...timed, effectiveDateTime:'2024-03-01T00:50:00.010000002Z' });
+  assert.equal(review([saved], different)[0], undefined);
+  const corrections = parse(bundle(timed, { ...timed, status:'corrected', valueQuantity:{ value:5, unit:'u' },
+    effectiveDateTime:'2024-02-29T23:51:00.010000001-01:00' }));
+  assert.ok(review([], corrections).every(a => a?.from === 'batch'));
+});
+
+test('current and archived source rows in a mixed ledger stay separate from basic import candidates', () => {
+  const Ledger = vm.runInContext(read('src/ledger.js') + '\nLedger', context);
+  const current = row({ ...input, panel:'Recorded' });
+  const data = { rows:[current, { ...current }], history:[result], ledger:{
+    results:[{ index:0, meta:{ id:'draw-a' } }, { index:1, meta:{ id:'draw-b' } }],
+    archives:[{ index:0, meta:{ id:'draw-a' } }]
+  } };
+  assert.throws(() => Ledger.stage(data, [current]), /Several draws/);
+  const entries = Ledger.stage(data, [input, { ...input, panel:'Extra' }]);
+  const alerts = analyze(data, entries);
+  assert.equal(alerts.get(entries[0]).kind, 'replay');
+  assert.equal(alerts.get(entries[1]).from, 'current');
+  assert.equal(data.rows.length, 2);
+});
+
+test('daily runs stay quiet within one file while saved neighbors and one-minute shifts still warn', () => {
+  const days = ['2024-02-28','2024-02-29','2024-03-01'].map(date => row({ ...input, date }));
+  assert.deepEqual(review([], [days[1], days[0], days[2]]), [undefined, undefined, undefined]);
+  assert.equal(review([days[0]], days.slice(1))[0]?.from, 'current');
+  assert.ok(review([], days.map((r,i) => i === 1 ? { ...r, status:'corrected' } : r)).every(Boolean));
+  assert.ok(review([], ['09:50','09:51','09:52'].map(time => ({ ...input, time }))).every(Boolean));
+});
+
+test('bounded comparisons retain one warning per row even on a very busy day', () => {
+  const rows = Array.from({ length:2500 }, (_,i) => row({ ...input, panel:'Saved ' + i }));
+  const history = Array.from({ length:10000 }, (_,i) => ({ ...rows[i % rows.length], value:String(i) }));
+  const incoming = rows.map((r,i) => ({ ...r, panel:'New ' + i }));
+  const entries = stage(rows, incoming);
+  const alerts = analyze({ rows, history }, entries);
+  assert.equal(alerts.size, incoming.length);
+  assert.ok(entries.every(entry => alerts.get(entry).from === 'current'));
 });

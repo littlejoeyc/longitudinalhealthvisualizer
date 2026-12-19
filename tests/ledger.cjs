@@ -158,9 +158,79 @@ async function separateDraws(password) {
     assert.equal(visit.visitId,Ledger.meta(d,r).visitId);
   }
 }
+async function manualRepairs(password) {
+  const current = Intake.row({patient, date:'2020-04-16', test:'Paper A', source:'Test lab', value:'2.2', unit:'u'});
+  const later = {...current,time:'16:20',value:'2.3'};
+  const prior = {...current,value:'2'};
+  const visit = {kind:'Visit',date,text:'Fictional visit',id:'v1'};
+  const base = {patient,rows:[current,later],notes:[visit],history:[prior],
+    links:[{key:Ledger.key({},current),lab:true,visitId:'v1'}],
+    focus:{keys:[Ledger.series({},current)],question:'Compare these reports',start:'',end:''}};
+  const before = JSON.stringify(base);
+  const changed = {...current,date:'2020-04-15'};
+  for (const item of [current, later, {...changed,patient:'other'}])
+    assert.throws(()=>Vault.repair(base,current,item));
+  const fixed = Vault.repair(base,current,changed);
+  assert.equal(JSON.stringify(base),before);
+  assert.equal(fixed.rows.length,2);
+  assert.equal(fixed.rows[1],later);
+  assert.equal(fixed.links.length,0);
+  assert.equal(fixed.focus.keys.length,1);
+  assert.equal(fixed.repairs.length,2);
+  assert.deepEqual(copy(fixed.history),copy([prior,current]));
+  const reopen = obj => Vault.seal(obj,password).then(text=>Vault.open(text,password));
+  const saved = await reopen(fixed);
+  assert.deepEqual(copy(saved),copy(fixed));
+  for (const mutate of [p=>p.repairs.pop(),p=>p.repairs[0].key='unknown',
+      p=>p.repairs[1].index=0,p=>p.repairs[0].index=-1,p=>p.history[0].patient='other',
+      p=>p.repairs[0].extra=true]) {
+    const bad = copy(saved); mutate(bad); assert.throws(()=>Vault.record(bad));
+  }
+  const renamed = Vault.repair(saved,saved.rows[0],{...changed,test:'Paper B',time:'09:45'});
+  assert.equal(renamed.repairs.length,3);
+  assert.equal(new Set(renamed.repairs.map(r=>r.key)).size,1);
+  const back = Vault.repair(renamed,renamed.rows[0],current);
+  assert.equal((await reopen(back)).repairs.length,2);
+  const mixed = Ledger.apply(renamed,copy(first));
+  const local = copy(mixed);
+  const entry = local.ledger.results.find(r=>r.meta.id==='Observation/two');
+  local.links.push({key:entry.key,visitId:'visit1',lab:false});
+  const verified = Vault.record(local);
+  const changedVisit = copy(first);
+  changedVisit.results[1].row.date = '2020-04-13';
+  assert.ok(Ledger.preview(verified,changedVisit).entries[1].localLink);
+  assert.throws(()=>Ledger.apply(verified,changedVisit,['','replace']),/linked visit/);
+  const kept = await reopen(Ledger.apply(verified,changedVisit,['','replace-linked']));
+  assert.equal(kept.links.length,2);
+  assert.ok(kept.links.some(l=>l.visitId==='visit1' && !l.lab && l.key.includes('2020-04-13')));
+  assert.equal(Ledger.apply(verified,changedVisit,['','replace-unlinked']).links.length,1);
+  assert.equal(Ledger.apply(verified,changedVisit,['','keep']).links.length,2);
+  changedVisit.results[1].meta.visitId='visit1';
+  assert.ok(Ledger.preview(verified,changedVisit).entries[1].changedLink);
+  assert.throws(()=>Ledger.apply(verified,changedVisit,['','replace-linked']));
+  const sourceRow = mixed.rows.find(r=>Ledger.meta(mixed,r).id);
+  assert.throws(()=>Vault.repair(mixed,sourceRow,{...sourceRow,time:'05:30'}));
+  const wrong = copy(mixed);
+  wrong.repairs[0].key=Ledger.key(mixed,sourceRow);
+  assert.throws(()=>Vault.record(wrong));
+  const edited = Vault.repair(mixed,mixed.rows[0],{...changed,time:'09:50'});
+  const update=copy(first);
+  update.results[0].row.value='5.00';
+  const out=await reopen(Ledger.apply(edited,update,['replace']));
+  assert.equal(out.repairs.length,4);
+  assert.equal(out.history.length,5);
+  assert.equal(out.ledger.archives[0].index,4);
+  assert.equal(out.rows.length,4);
+  assert.ok(out.repairs.every(item=>item.key===Ledger.key(out,out.rows[0])));
+  const forged=copy(out);
+  forged.repairs.push({index:4,key:out.repairs[0].key});
+  assert.throws(()=>Vault.record(forged));
+}
+
 async function run() {
   checkInput();
   const password = webcrypto.randomUUID();
+  await manualRepairs(password);
   await separateDraws(password);
   // Legacy payloads work without ledger fields. Local rows and notes survive an append.
   const old = {patient,history:[],notes:[{kind:'Question',date,text:'Question'}],
@@ -242,3 +312,59 @@ async function run() {
   console.log('Source ledger, replay, conflict decisions, links, revisions and encrypted compatibility passed.');
 }
 run().catch(e=>{console.error(e);process.exitCode=1;});
+
+// Standalone EpisodeOfCare summaries group source visits and never count as an extra encounter.
+{
+  const pkt=copy(first);
+  pkt.notes.push({id:'series1',topic:'Episode of care',kind:'Clinical note',
+    date,text:'A fictional episode',source:'EpisodeOfCare/series1',revision:'episode-r1'});
+  const data=Ledger.apply(empty(),pkt);
+  assert.equal(Ledger.episodeNote(data,'series1').text,'A fictional episode');
+  assert.equal(Ledger.episodeNote(data,undefined),undefined);
+  assert.equal(Ledger.episodeNote(data,'visit1'),undefined);
+  assert.equal(data.ledger.encounters.length,1);
+  const manual=fresh();
+  manual.notes.push(pkt.notes.at(-1));
+  assert.equal(Ledger.episodeNote(manual,'series1'),undefined);
+}
+
+// An earlier prepared package can give the same FHIR export its own document label.
+{
+  const pkg=copy(first);
+  Object.assign(pkg.results[0].meta,{id:'fhir-'+'a'.repeat(40),locator:'Observation/one/component/0'});
+  Object.assign(pkg.results[1].meta,{id:'fhir-'+'b'.repeat(40),locator:'Observation/two',document:'Lab report'});
+  const base=Ledger.apply(empty(),pkg);
+  const replay=copy(pkg);
+  for (const r of replay.results) r.meta.document='FHIR export';
+  const kinds=(data,input)=>copy(Ledger.preview(data,input).entries.slice(0,2).map(e=>e.kind));
+  assert.deepEqual(kinds(base,replay),['duplicate','duplicate']);
+  assert.equal(Ledger.apply(base,replay),base);
+  assert.equal(Ledger.meta(base,base.rows[0]).document,'A');
+  assert.equal(replay.results[0].meta.document,'FHIR export');
+  for (const modify of [
+    r=>r.row.value='5',r=>r.row.source='Another lab',r=>r.meta.revision='b',
+    r=>r.meta.locator='Observation/one/component/1',r=>r.meta.method='Another method',
+    r=>r.meta.lab=false,r=>delete r.meta.visitId,r=>r.meta.document='Explicit label'
+  ]) {
+    const update=copy(replay);
+    modify(update.results[0]);
+    assert.deepEqual(kinds(base,update),['conflict','duplicate'],modify.toString());
+    assert.throws(()=>Ledger.apply(base,update),/decision/);
+    assert.equal(Ledger.apply(base,update,['keep']),base);
+  }
+  const correction=copy(pkg);
+  Object.assign(correction.results[0].meta,{revision:'b',document:'Correction'});
+  const updated=Ledger.apply(base,correction,['replace']);
+  assert.deepEqual(kinds(updated,replay),['stale','duplicate']);
+  assert.equal(Ledger.apply(updated,replay),updated);
+  assert.equal(Ledger.meta(updated,updated.history[0]).document,'A');
+  assert.equal(Ledger.meta(updated,updated.rows.find(r=>r.value)).document,'Correction');
+  assert.deepEqual(kinds(Ledger.apply(empty(),replay),pkg),['conflict','conflict']);
+  for (const modify of [m=>m.id='fhir-short',m=>m.locator='row 2',m=>delete m.locator,m=>delete m.document]) {
+    const other=copy(pkg);
+    modify(other.results[0].meta);
+    const before=Ledger.apply(empty(),other);
+    other.results[0].meta.document='FHIR export';
+    assert.equal(kinds(before,other)[0],'conflict');
+  }
+}

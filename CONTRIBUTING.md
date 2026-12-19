@@ -2,7 +2,7 @@
 
 A helpful change starts with a task someone can try using fictional data. For example, can a reader find both draws from one day, identify the corrected value and keep the earlier copy out of a visit brief?
 
-Use [`main`](https://github.com/littlejoeyc/longitudinalhealthvisualizer/tree/main) for proposed changes. Use the [v0.2.0-preview.2 tag](https://github.com/littlejoeyc/longitudinalhealthvisualizer/tree/v0.2.0-preview.2) to reproduce the [public preview](https://github.com/littlejoeyc/longitudinalhealthvisualizer/releases/tag/v0.2.0-preview.2). Edit the source files. The build generates the downloadable HTML.
+Use the [matching tag](https://github.com/littlejoeyc/longitudinalhealthvisualizer/tree/v0.2.0-preview.4) or the kit’s source folder to reproduce the public preview. Edit source files and generate the HTML with the build script.
 
 ## Keep private work separate
 
@@ -75,10 +75,10 @@ Review both inventories before running the checks from the repository root. A ma
 
 ## Review before transfer
 
-Inspect all changed lines, filenames, file metadata, version history, author and committer identities, workflow permissions, licenses and generated outputs. Check the release version and the exact archive contents. The following command creates an allowlisted source ZIP at a new path outside the checkout. Keep it distinct from the ready-to-use `LongitudinalHealthVisualizer-v0.2.0-preview.2.zip`.
+Inspect all changed lines, filenames, file metadata, version history, author and committer identities, workflow permissions, licenses and generated outputs. Check the release version and the exact archive contents. The following command creates an allowlisted source ZIP at a new path outside the checkout. Keep it distinct from the ready-to-use `LongitudinalHealthVisualizer-v0.2.0-preview.4.zip`.
 
 ```sh
-python3 -B scripts/verify.py --require-gallery --package ../LongitudinalHealthVisualizer-v0.2.0-preview.2-source.zip
+python3 -B scripts/verify.py --require-gallery --package ../LongitudinalHealthVisualizer-v0.2.0-preview.4-source.zip
 ```
 
 Follow the [release checks](docs/release-checks.md). Ask an independent reviewer to compare the files and checksums. Local verification does not upload anything. Get explicit authorization before publishing. See [privacy and recovery](docs/privacy.md) for release safeguards.

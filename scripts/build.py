@@ -6,9 +6,9 @@ import sys
 import guide
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = '0.2.0-preview.2'
+VERSION = '0.2.0-preview.4'
 ARTIFACT = f'LongitudinalHealthVisualizer-v{VERSION}.html'
-MODULES = ('import.js', 'vault.js', 'chart.js', 'catalog.js',
+MODULES = ('import.js', 'fhir.js', 'vault.js', 'chart.js', 'catalog.js',
            'plot.js', 'analysis.js', 'trends.js', 'notebook.js', 'care.js', 'journey.js',
            'dimensions.js', 'ledger.js', 'package.js', 'metrics.js', 'episodes.js',
            'estimates.js', 'treatments.js', 'localmap.js', 'insights.js', 'app.js')

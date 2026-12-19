@@ -129,3 +129,7 @@
   .jy-meta .jy-pager { width: 100%; justify-content: space-between; }
   .jy-meta .jy-pager .btn.small { padding-inline: .14rem; }
 }
+
+.jy-episode { border-inline-start: 3px solid var(--series, currentColor); padding: .5rem .85rem; overflow-wrap: anywhere }
+.jy-episode summary { cursor: pointer; font-weight: 650 }
+.jy-episode[open] summary { margin-bottom: .65rem }

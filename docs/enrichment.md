@@ -1,6 +1,6 @@
 # How a report becomes a timeline
 
-**Public preview v0.2.0-preview.2**
+**Public preview v0.2.0-preview.4**
 
 Start with one question. For example, “What did the two reports show before and after the visit?” Open a reading, check its source, then look at the surrounding dates. You can do this without exporting a spreadsheet.
 
@@ -14,8 +14,10 @@ The viewer preserves the reported value and adds context for browsing and compar
 4. **Choose the dates.** In **Trends** → **Year / custom**, choose a year, a calendar quarter or an inclusive date range. Use **All** to restore the whole record. Choose **Chart type** → **One chart · range position** to compare where values fall relative to their own reported limits. The lower limit is −1, the midpoint is 0 and the upper limit is +1. Positions can extend beyond those limits. A missing usable interval leaves no position. This scale cannot establish an individual goal or severity.
 5. **Inspect a change.** Open **Changes**, choose one measurement and select a collection date. Check what counted, the prior readings and the reported interval. This view uses the full history even when Trends shows a shorter period. The [calculation guide](metrics.md) explains the formulas, exclusions and handling of tied times.
 6. **Check the event.** In **Care timeline**, open the visit. In [Compare visits](episodes.md), check which readings have a documented link and which merely fall within the date window. In **Medications** → [Compare treatment dates](treatments.md), distinguish an order, documented administration and reported use. Timing alone cannot explain a change.
-7. **Check optional calculations.** For a [historical estimate or documented care goal](estimates.md), confirm the applicable inputs, date and care plan against the original. Leave uncertain inputs blank. Temporary comparisons in Calculations and Medications do not become reported results.
+7. **Check optional calculations.** For a [historical estimate or documented care goal](estimates.md), confirm the applicable inputs, date and care plan against the original. Leave uncertain inputs blank. Calculations stay temporary. Treatment comparison choices can be saved. Neither view adds a reported result.
 8. **Save and verify.** Save the encrypted record, lock and reopen it. Check a known result, a correction, a visit link and the selected question. Retain the earlier verified file and viewer. For updates, check late results and older dates too. Keep a private list of unsupported or unverified material.
+
+For a larger chart, follow [one question across two visits](intake.md#follow-a-question-through-a-large-export). In **Changes**, expand **Source checks** when present. Open a collection and compare **Source and classification** with the original. A clinical group helps locate a measurement. It cannot establish that two series belong together.
 
 ## An example with two draws on one day
 
@@ -36,16 +38,17 @@ If the Monday clocks were missing, the daily comparison could still be available
 | --- | --- | --- |
 | Reopen and update the record | **Save encrypted file** | The protected `.lhv` record. Keep the matching viewer. |
 | Prepare a question for the care team | **Prepare for Visit** → **Print brief** | An unencrypted summary of selected material. Check the actual download before sharing. |
+| Move current basic results into the CSV tab | **Changes** → **Export for re-import** | An unencrypted [15-column CSV](imports.md#csv) across all dates for manual, CSV and basic FHIR results only. Check the excluded package count. It omits visit links, history, standalone notes, focus, mappings and calculations. |
 | Study one test across encounters | **Compare visits** → **Export comparison** | An unencrypted CSV of the selected test and visit windows across all selected pages. A reading can occur in more than one window. |
 | Inspect all current measurements | **Changes** → **Export all results** → **Download private CSV** | An unencrypted wide table. Each current result occupies one row, regardless of the current chart, dates, search or visit selection. |
 
-**The analytical CSV can identify a person.** It can include original patient and result identifiers, comments, visit links, source references and evidence from active local mappings. Clear mappings before exporting if you do not want those local decisions included. Locking the viewer leaves existing downloads untouched. Follow the [privacy guide](privacy.md).
+**All three CSVs can identify a person.** Only **Export for re-import** produces a file for the CSV tab. Keep that file unedited. The full analytical export can include original patient and result identifiers, comments, visit links, source references and evidence from active local mappings. Clear mappings before exporting if you do not want those local decisions included. Locking the viewer leaves existing downloads untouched. Follow the [privacy guide](privacy.md).
 
-The full export stops above 32 MiB. It does not create a partial file. Import CSV fields locally as text, especially dates, IDs, codes and qualified values. The exporter quotes fields and prefixes some formula-like text with an apostrophe. Keep the originals for exact source wording. This table omits earlier versions, standalone clinical notes, medication reviews and temporary comparisons. It cannot replace a backup or be loaded through the smaller CSV template.
+The full export stops above 32 MiB. It does not create a partial file. Import CSV fields locally as text, especially dates, IDs, codes and qualified values. The exporter quotes fields and prefixes some formula-like text with an apostrophe. Keep the originals for exact source wording. This table omits earlier versions, standalone clinical notes, medication reviews and comparison settings. It cannot replace a backup or be loaded through the smaller CSV template.
 
 ## Field guide for the results CSV
 
-The standard export has 150 fields. The fictional practice export appends a 151st field named `fictional_practice` to every row. Practice comparisons carry the same marker after the 36 standard fields. Keep the marker when working with extracts.
+The **Export all results** table has 150 fields. The fictional practice export, including test charts where Patient/Fiction-Name is paired with the matching name.example.invalid FHIR issuer, appends a 151st field named `fictional_practice` to every row. Practice comparisons carry the same marker after the 36 standard fields. Keep the marker when working with extracts.
 
 These groups describe the header produced by [the exporter](../src/insights.js). Some fields require a package or a reviewed mapping. Empty fields can mean unknown, unavailable or inapplicable. Inspect the record before assigning meaning to a blank.
 
