@@ -283,6 +283,14 @@ def _revision(resource):
     return _identifier(meta['versionId']) if 'versionId' in meta else ''
 
 
+def _updated(resource, entry):
+    # Do not substitute collection or issue time for a source revision instant.
+    meta = resource.get('meta', {})
+    if 'lastUpdated' in meta:
+        entry['updated'] = _stamp(meta['lastUpdated'])
+        _require('T' in entry['updated'], 'A FHIR update needs a time with seconds and an explicit zone.')
+
+
 def _period(period):
     _require(isinstance(period, dict))
     start = _stamp(period['start']) if 'start' in period else ''
@@ -343,7 +351,7 @@ def _episode(index, resource):
 def _observations(index, path, source, document, issuer, visit_id, warn):
     status = source.get('status')
     if status not in ('final', 'corrected', 'amended'):
-        warn('Non-final, cancelled, erroneous or unknown observations were excluded. Check for withdrawals.')
+        warn('Preliminary or unsupported observation statuses were excluded. Check the original.')
         return
     members = _many(source, 'hasMember')
     if members:
@@ -420,6 +428,8 @@ def _observations(index, path, source, document, issuer, visit_id, warn):
                     issued=issued, revision=_revision(source), accession=accession, method=method,
                     qualitative='', system=system, unitCode='', locator=path + suffix,
                     visitId=visit_id, lab=lab)
+        meta['sourceStatus'] = status
+        _updated(source, meta)
         _reading(part, row, meta, warn)
         if status != 'final':
             row['note'] = ('FHIR status ' + status + '. ' + row['note']).strip()
@@ -713,7 +723,11 @@ def _convert(raw, issuer, document):
                      text=_text(text, 4000), source=path, **extra)
         if 'status' in src:
             entry['status'] = _text(src['status'], 80)
+        # Preserve existing note identities on an upgrade.
         entry['revision'] = _token(_revision(src), json.dumps(entry, sort_keys=True))
+        if entry['kind'] != 'Withdrawal' and _revision(src):
+            entry['sourceVersion'] = _revision(src)
+        _updated(src, entry)
         notes.append(entry)
         return entry['id']
 
@@ -743,6 +757,17 @@ def _convert(raw, issuer, document):
         kind = src['resourceType']
         if kind not in _CLINICAL or kind in ('Encounter', 'Specimen'):
             continue
+        if kind == 'Observation' and src.get('status') in ('cancelled', 'entered-in-error'):
+            note(path, 'Withdrawal', '',
+                 'Observation · ' + src['status'] + '. Do not use this result or its components.')
+            warn('Withdrawn observations and their components move to History.')
+            continue
+        if (kind in ('DiagnosticReport', 'DocumentReference')
+                and (src.get('status') == 'entered-in-error'
+                     or (kind == 'DiagnosticReport' and src.get('status') == 'cancelled'))):
+            note(path, 'Report', '', 'The source withdrew this report. Its earlier text is no longer current.')
+            warn('A withdrawn report is excluded. Separately issued observations keep their own status.')
+            continue
         if (src.get('status') == 'entered-in-error'
                 and kind in ('MedicationRequest', 'MedicationAdministration', 'MedicationStatement')):
             # Keep the source identity for review without carrying forward
@@ -750,7 +775,7 @@ def _convert(raw, issuer, document):
             note(path, _medication_kind(src), '',
                  'This medication record was marked in error. Do not use it as evidence of treatment.',
                  topic='Withdrawn medication record')
-            warn('Review withdrawn medication records. Accept the withdrawal to move an earlier entry into History.')
+            warn('A withdrawn medication record moves to History automatically.')
             continue
         verification = src.get('verificationStatus', {}) if kind == 'Condition' else {}
         is_error = any(item.get('code') == 'entered-in-error' for item in _many(verification, 'coding'))

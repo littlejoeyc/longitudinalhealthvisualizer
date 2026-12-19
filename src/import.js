@@ -92,9 +92,10 @@ const Intake = (() => {
 
   // This is a preview, never a mutation. A conflicting batch has no implicit
   // winner, even if one version matches a result already in the current set.
-  function stage(previous, rows) {
+  function stage(previous, rows, ledger = false) {
+    const cap = ledger ? 15000 : maxRows;
     check(Array.isArray(previous) && Array.isArray(rows), 'Expected lists of results.');
-    check(previous.length <= maxRows && rows.length <= maxRows, 'Use at most 5,000 results per set.');
+    check(previous.length <= cap && rows.length <= maxRows, 'Use at most 5,000 results per set.');
     let patient = '', count = previous.length;
     const current = new Map(), incoming = new Map(), preview = [];
     function read(raw) {
@@ -121,7 +122,7 @@ const Intake = (() => {
       } else if (found) {
         kind = same(found.result, result) ? 'duplicate' : 'conflict';
       } else {
-        check(++count <= maxRows, 'The current set would exceed 5,000 results.');
+        check(++count <= cap, ledger ? 'Use at most 15,000 results.' : 'The current set would exceed 5,000 results.');
         kind = 'new';
       }
       incoming.set(key, result);

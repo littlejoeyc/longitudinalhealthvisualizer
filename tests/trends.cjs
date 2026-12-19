@@ -239,7 +239,7 @@ if (fs.existsSync('gallery')) {
     'import sys,json;sys.path.insert(0,"scripts");import practice;print(json.dumps(practice.profiles()))'
   ], {encoding:'utf8',maxBuffer:8_000_000}));
   const read = n => fs.readFileSync('src/'+n+'.js','utf8');
-  const modules = ['import','vault','catalog','care','ledger','dimensions','analysis','episodes','practice','trends']
+  const modules = ['import','vault','catalog','care','ledger','withdraw','metrics','insights','dimensions','analysis','episodes','practice','trends']
     .map(read).join('\n;\n').replace('/*@@CASES@@*/ []','fixtureProfiles');
   const app = read('app').split("  for (const node of document.querySelectorAll('[data-action]'))")[0];
   const stub = {addEventListener(){}, replaceChildren(){}}, main=el('main');

@@ -1,6 +1,6 @@
 # Download a copy of your records
 
-v0.2.0-preview.4 · Public instructions reviewed 2026-12-18 · No live accounts tested
+v0.2.0-preview.5 · Public instructions reviewed 2026-12-18 · No live accounts tested
 
 Use your provider’s usual app or website. The links below lead to public help outside the viewer. Sign in privately, check the organization and choose the correct person. If you need proxy access, ask the practice how to set it up.
 

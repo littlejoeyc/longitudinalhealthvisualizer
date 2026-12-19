@@ -1,31 +1,31 @@
 # Open a FHIR R4 export offline
 
-**Start a record** → **FHIR** → **Full record · FHIR R4** opens an original JSON export in the local viewer. You can review supported results, visits, episodes, reports and medication records together. No Python installation or intermediate file is needed. “Full record” describes the import option. It reads selected structured fields and can leave out parts of a chart.
+**Start a record** → **EHR files** opens one or more original JSON exports for the same person. The offline viewer handles selected structured fields without Python or an intermediate file. It cannot sign in to a portal, follow links, retrieve missing pages or open attachments.
 
-Confirm the chart, issuing organization, export dates and permission to use this device. **The original JSON is unencrypted.** Keep it in a private location outside the software, public gallery and synced folders. Do not send it to a hosted assistant or online converter. The viewer does not sign in to a portal, follow links, fetch additional pages or open attachments.
+**Original JSON is unencrypted.** Keep it in a private location outside the software, public gallery and synced folders. Never send it to a hosted assistant or online converter.
 
 ## Review a file
 
-1. Open the matching offline viewer in a full browser with Web Crypto. For an update, open the latest verified encrypted record first and choose **Add data** → **FHIR**. Leave **Full record · FHIR R4** selected. Pick one original UTF-8 JSON file up to 16 MiB. A ZIP or PDF needs separate handling.
-2. Choose **Review file**. If asked for the issuing system, open **Source details if needed** and follow the [source checks below](#identify-the-source). If you already have a prepared intake package, switch to **Package** → **Review package**.
-3. In **Review source package**, verify the person, issuing system, visits, episodes and results. Read **Source checks**. Compare the names and counts of skipped resource types against your own source inventory. A panel can produce several result rows. Each episode counts as one clinical entry, even if several visits refer to it.
-4. Compare a panel, two draws on a busy day and any revised reports against the originals. Inspect **Decisions** and verify all new entries across pages. A filter changes only the list you see. Confirm the checks and choose **Apply reviewed package** only when the whole batch is ready. Cancel if identity or a correction is unclear.
-5. Check **Care timeline**, **Clinical Notes** and **History**. Save a new encrypted copy, lock and reopen it. Verify the totals and one linked visit. Keep the earlier verified copy, viewer and original reports. See [reconciliation and limits](intake.md#reconciliation-and-limits) and [privacy and recovery](privacy.md).
+1. Open the matching offline viewer in a full browser with Web Crypto. For an update, open the latest verified encrypted record first and choose **Add data** → **EHR files**. Select UTF-8 JSON files up to 16 MiB each and 48 MiB together. A ZIP or PDF needs separate handling.
+2. Choose **Check files**. If an issuing system is missing, select that file alone and follow the [source checks below](#identify-the-source). Prepared packages use the same tab.
+3. At **Confirm source charts**, check each source against the original chart, including the open record. If all belong to the same person, tick the box and choose **Import records**. Otherwise close the window. If nothing changes, choose **Done**.
+4. Save a new encrypted copy, lock and reopen it. Keep the earlier verified copy, viewer and original reports. See [reconciliation and limits](intake.md#reconciliation-and-limits) and [privacy and recovery](privacy.md).
 
-For a single simple Observation or a collection you previously imported in the basic format, see [Basic results only](imports.md#basic-fhir-r4-json-tab). That route has a 4 MiB limit and lacks stable source identities, panels and visit links. Avoid importing the same results through both routes.
+The optional **What is in these files?** section includes repeats across exports. A panel can produce multiple results. Each episode summary is one clinical entry, regardless of the number of visits. **Source notices and possible omissions** can flag unsupported sections. **Inspect changes and source evidence** shows the basis for changes.
+
+For earlier basic imports, see [basic FHIR](imports.md#basic-fhir-r4-json-tab). That route has a 4 MiB limit and lacks stable source identities, panels and visit links. Avoid importing the same results through both routes.
 
 ## Identify the source
 
-The viewer looks for a common HTTPS service base in the Bundle entries’ `fullUrl` values. For `https://example.invalid/site/fhir/Observation/abc`, the issuing system is `https://example.invalid/site/fhir`. Verify the whole base including its path. The address is used only as a label. Never enter a sign-in link, credentials, query parameters, a fragment or a trailing slash.
+The viewer looks for a common HTTPS service base in the Bundle entries’ `fullUrl` values. For `https://example.invalid/site/fhir/Observation/abc`, the issuing system is `https://example.invalid/site/fhir`. Keep the whole base including its path. The address is used as a label. Never enter a sign-in link, credentials, query parameters or a fragment.
 
-- If the file has only local IDs or in-file UUIDs, verify the assigning system privately with the exporter. Enter one stable label under **Source details if needed** → **Issuing system**. Reuse it for every update. If you cannot verify the source, stop.
-- Leave **Document label** blank to use `FHIR export`. When the only difference is the default label on an otherwise identical FHIR result, the saved label stays in place. A different custom label, updated version or other changed evidence can require review. Avoid names and paths.
-- **Opening an earlier record** leaves it unchanged. Some older records classify outpatient visits as Other. Check the source and choose **Confirm as follow-up** for an appropriate linked visit. Reprocessing an older export may surface many decisions because the new reader preserves more visit and medication details. Check those decisions against the source. Keep the original encrypted copy until the updated record has been verified.
-- Use one person and one issuing system per file. The resolved Patient reference becomes the local alias. Different systems can assign the same ID to different people. Never change an identifier to force a match. For separately verified providers, see [multiple sources](multi-source.md) before importing.
+For a file containing only local IDs or in-file UUIDs, verify the assigning system privately with the exporter. Select that file alone. Open **File types and source details** → **Issuing system for a single file** and use the same verified label for all later imports from that system. Stop if the source is unclear.
+
+Use one person and one issuing system per file. The resolved Patient reference becomes the initial alias for a single source. Different systems can assign the same ID to different people. Never change an identifier to force a match. See [multiple sources](multi-source.md) for additional providers.
 
 ## Coverage
 
-Use one supported resource or a collection, document or searchset [Bundle](https://hl7.org/fhir/R4/bundle.html) with up to 10,000 resources. Each needs a stable resource ID, which can also come from a matching HTTPS REST `fullUrl`. In-file UUIDs require an entry with a resource ID. Clinical resources must refer to the same Patient using `subject` or, for EpisodeOfCare, `patient`. Each record can hold up to 5,000 current results and 1,000 clinical entries including visits and episode summaries.
+Use one supported resource or a collection, document or searchset [Bundle](https://hl7.org/fhir/R4/bundle.html) with up to 10,000 resources. Each needs a stable resource ID, which can also come from a matching HTTPS REST `fullUrl`. In-file UUIDs require an entry with a resource ID. Clinical resources must refer to the same Patient using `subject` or, for EpisodeOfCare, `patient`. Each original FHIR file can supply up to 5,000 results and 1,000 clinical entries including visits and episode summaries. A protected EHR record can hold up to 15,000 current results and 3,000 clinical entries across imports, subject to size limits.
 
 | Source | What to check in the viewer |
 |---|---|
@@ -39,9 +39,15 @@ Use one supported resource or a collection, document or searchset [Bundle](https
 
 Patient, Organization, Medication and Specimen can supply context without becoming separate clinical entries. Only an explicit standard laboratory category marks a confirmed lab. A referenced performer must identify an organization. Coded methods and specimen types keep their coding beside the label. A specimen reference needs a type or supplied display. Coded units require the UCUM system and code. The reader never converts units. Complex intervals stay in the source. Changed component identifiers, coding or order can require review.
 
+## Corrections and withdrawals
+
+A supported corrected result with clear source evidence can replace an earlier reading. The earlier version stays in **History**. An unresolved conflict keeps both result versions out of current views. A clear source correction with a timestamp newer than all earlier versions can restore a held single result. If the panel’s component set changes, the whole panel is held. Rebuild a fresh record from a definitive export in that case. A conflicting clinical note can be skipped with a warning while the earlier entry stays visible. Ambiguous imported medication administrations are set aside.
+
+An Observation explicitly marked `cancelled` or `entered-in-error` creates a withdrawal notice. Matching readings, including panel components, leave current views. Replaying an older copy cannot restore them. An omitted Observation alone never withdraws a reading. A DiagnosticReport marked cancelled or entered in error, or a DocumentReference entered in error, replaces the previous report with a withdrawal notice. Referenced Observations retain their own statuses. Other resource types marked in error may be skipped with a warning.
+
 ## Read a medication entry
 
-**Withdrawn medication record** means the source marked a request, administration or statement `entered-in-error`. The viewer shows an undated warning with the original source reference. It leaves out the medication name, dose, directions and visit link. If a matching earlier entry exists, verify the withdrawal under **Decisions** and choose **Use incoming and retain prior version**. Applying that choice moves the earlier entry into **History** and removes it from current treatment comparisons. **Keep saved** leaves the earlier entry in use.
+**Withdrawn medication record** means the source marked a request, administration or statement `entered-in-error`. The viewer shows an undated warning with the original source reference. It leaves out the medication name, dose, directions and visit link. A matching earlier entry moves to **History** and leaves current treatment comparisons automatically.
 
 For other medication entries, start with the resource type and status at the top of the note. They remain in the body if you select it for a visit brief. A cancelled order, a `not-done` administration and a `not-taken` statement describe different events. Check the full source before relying on a summary.
 
@@ -55,7 +61,7 @@ Some details, including dose ceilings and other timing bounds, need separate rev
 
 ## Optional local conversion
 
-The matching source kit also provides a Python 3.9 or later converter. This route is useful when preparing packages for [verified sources](multi-source.md). It creates a second **unencrypted** JSON file. Use an existing approved private directory outside the software and a fresh output path. These paths and labels are fictional.
+The matching source kit also provides a Python 3.9 or later converter. This is optional for a supported FHIR export. A [local agent](local-agent.md) can prepare the file with navigation labels. It creates a second **unencrypted** JSON file. Use an existing approved private directory outside the software and a fresh output path. These paths and labels are fictional.
 
 ```sh
 python3 -B scripts/prepare.py --fhir ../practice/collection.json \
@@ -63,12 +69,12 @@ python3 -B scripts/prepare.py --fhir ../practice/collection.json \
   --out ../practice/review.json
 ```
 
-Supply the verified issuer and document label explicitly. In the viewer select the output under **Package** → **Review package** and complete the same review. Keep temporary files private.
+Supply the verified issuer and document label explicitly. Choose the output under **EHR files** → **Check files** and complete the same chart confirmation. Keep temporary files private.
 
 ## When conversion stops
 
 Check for a mismatched person or issuer, repeated IDs or keys, ambiguous coding or panel identities, modifiers, contained resources, incomplete dates, unsupported value types or excessive precision. Transactions and full version histories are outside this reader’s scope. For a large record, request a smaller self-contained export and check overlaps, omissions and missing pages. Preserve the original. Never remove clinical context to make an import pass.
 
-Check withdrawals separately. Other resource types marked in error can be skipped with a warning. No import automatically removes an earlier entry. A successful review cannot confirm that everything was captured.
+A successful import cannot confirm that everything was captured. Keep original reports, attachments and any missing pages available separately.
 
 Developers can run `python3 -B tests/test_fhir.py`, `node tests/fhir.cjs` and `node tests/roundtrip.cjs` from the source root. These checks use invented data and require Node.js 20 or later.

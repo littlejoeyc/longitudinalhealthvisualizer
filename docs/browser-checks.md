@@ -23,16 +23,17 @@ node qa/review.cjs
 node qa/correction.cjs
 node qa/family.cjs
 node qa/full-record.cjs
+node qa/mobile.cjs
 ```
 
-The full-record test exercises direct FHIR intake with fictional linked visits. The other checks cover duplicate and replay decisions, corrections to the collection details, a question-first start and visit links. The review check exposes test controls in memory only. The others run the built script unchanged. They use invented data and temporary test passphrases.
+The full-record test exercises direct FHIR intake with fictional linked visits. The mobile check exercises the section menu and chart navigation. The other checks cover repeats, replays, automatic file handling, manual corrections, question-first starts and visit links. The review check exposes test controls in memory only. The others run the built script unchanged. They use invented data and temporary test passphrases.
 
 The main check accepts no paths or records. It builds the viewer and creates fresh fictional intake packages in a private temporary directory. It runs the viewer’s own inline JavaScript in a simulated document. Only run it from a trusted, reviewed checkout. The script intercepts document resource requests and common network APIs, uses Node Web Crypto, captures downloads in memory and removes its temporary directory on normal exit or a handled test failure.
 
 The script tests two different files.
 
 - **Practice-Gallery.html** opens each case in one session and returns to the first case. It checks guided visits, search and reset, result details, comparisons, correction history and the matching family question in Trends. It verifies that leaving a case clears the previous selection and search, and that no private record upload or save controls appear.
-- **Offline viewer** checks package review, filtering, paging, applying the package, opening the source details, independently checking exported CSV values and source links, exporting selected visit comparisons, viewing trends, saving a focus question, comparing visits and browsing the care timeline. It saves and reopens encrypted records with disposable passphrases, verifies a historical correction and tests unchanged replay.
+- **Offline viewer** checks file selection, chart confirmation, importing records, opening the source details, independently checking exported CSV values and source links, exporting selected visit comparisons, viewing trends, saving a focus question, comparing visits and browsing the care timeline. It saves and reopens encrypted records with disposable passphrases, verifies a historical correction and tests unchanged replay.
 
 A successful run reports the number of rows, columns, saves, runtime errors and attempted requests.
 
@@ -43,9 +44,9 @@ jsdom simulates file selection, dialogs, scroll methods and download capture. Se
 Use only the fictional packages in a clean browser profile for these additional checks.
 
 1. Open the built viewer offline at desktop and narrow widths. Check both themes, 200% zoom, visible focus and horizontal scrolling inside wide tables.
-2. Tab through package review, search, paging and the correction decision. Verify keyboard focus returns after closing a dialog. Test several readings on the same day.
+2. Tab through file selection, **Check files**, **Confirm source charts**, optional evidence search and **Import records**. On a phone, open and close the section list, jump to **Dates** and **Charts** in **Trends**, and swipe across a wide matrix. Verify keyboard focus returns after closing a dialog. Test several readings on the same day.
 3. Choose **Save encrypted file**, verify the actual download, lock the viewer, reload the HTML and open that exact file. Check the saved question, selected tests, visit links and earlier result. Save a visit pair, selected brief items and an administration comparison. Reopen the file and verify the selections and the required fresh treatment check. Open a different chart and confirm that none of those choices carried over.
-4. Inspect the exported CSV and the separate print summary. Verify that selective printing excludes unselected records. Keep both unencrypted outputs local.
+4. Inspect the exported CSV, one-page brief and separate detailed print summary. Verify that selective printing excludes unselected records. Keep both unencrypted outputs local.
 5. Check the browser’s network panel while opening, navigating, saving and reopening. Investigate any external request or browser error. Record only reproducible steps with invented data.
 
 See the [release checklist](release-checks.md) for the remaining gates.

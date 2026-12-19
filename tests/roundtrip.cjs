@@ -10,7 +10,7 @@ const web = require('node:crypto').webcrypto;
 const {spawnSync} = require('node:child_process');
 
 const root = path.resolve(__dirname,'..');
-const code = ['import','catalog','dimensions','ledger','vault','metrics','insights','episodes'].map(x =>
+const code = ['import','catalog','dimensions','ledger','withdraw','vault','metrics','insights','episodes'].map(x =>
   fs.readFileSync(path.join(root,'src',x+'.js'),'utf8')).join('\n;\n');
 const {Ledger, Vault, Insights, Episodes} = vm.runInNewContext(code + '\n;({Ledger, Vault, Insights, Episodes})',
   {crypto:web, TextEncoder,TextDecoder,atob,btoa});
@@ -61,7 +61,7 @@ async function upgradeOriginal() {
   const app = vm.runInNewContext(script.slice(0,attach)+
     'render=()=>{};return {start,context,commit,reset,Vault,Ledger};})();return Client;})();',
     {crypto:web,TextEncoder,TextDecoder,atob,btoa,clearTimeout(){},setTimeout(){},
-     document:{getElementById(){return stub;}},window:stub});
+     document:{addEventListener(){},getElementById(){return stub;}},window:stub});
   const opened = await app.Vault.open(fixture,password);
   assert.equal(JSON.stringify(opened),JSON.stringify(expected));
   app.start(opened,false);
@@ -128,7 +128,7 @@ async function gallery(dir) {
     const visit = {date:sample.date,id:'test',kind:'Visit'};
     const compared = Episodes.compare([visit],[sample]);
     assert.throws(()=>Episodes.csv(compared,false,false));
-    for (const [csv,count,columns] of [[Episodes.csv(compared),1,37],[Insights.csv(saved),total,151]]) {
+    for (const [csv,count,columns] of [[Episodes.csv(compared),1,37],[Insights.csv(saved),total,154]]) {
       const header=csv.split('\r\n',1)[0];
       assert.equal(header.split(',').length,columns);
       assert.ok(header.endsWith(',"fictional_practice"'));

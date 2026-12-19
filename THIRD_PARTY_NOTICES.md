@@ -1,10 +1,11 @@
-# Origins and distribution · v0.2.0-preview.4
+# Origins and distribution · v0.2.0-preview.5
 
 No external JavaScript, font, image pack, framework, terminology database, analytics script or portal interface ships in the offline HTML. Source code and SVG artwork are original. Scope is documented in [LICENSE](LICENSE).
 
 | Source | Use and distribution decision |
 | --- | --- |
 | [Zero-Clause BSD](https://opensource.org/license/0bsd) and [Creative Commons Zero 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | License texts in LICENSES describe the treatment of original material. The applicable terms of other material remain separate. |
+| [llama-cpp-python](https://github.com/abetlen/llama-cpp-python) | Optional local Python interface for a user-supplied GGUF model. No runtime or weights are bundled. Check the licenses of any separately installed software and model. |
 | [HL7 FHIR R4 4.0.1](https://hl7.org/fhir/R4/license.html) | The direct reader and optional local adapter implement selected structures for observations, bundles and related clinical resources. Only original sample resources and code ship. No official validators, implementation guides, value sets or terminology tables are packaged. |
 | [LOINC](#loinc) | Six test identifiers appear in the [fictional lab reports](docs/fictional-reports.md) and three section identifiers guide the [CDA reader](docs/documents.md). See the [notice and names](#loinc) below. |
 | [UCUM](https://ucum.org/license) | The reader recognizes the system URI and checks consistency with a supplied unit. The local mapping option uses project-written decimal arithmetic for a narrow set of reviewed scale changes. No UCUM grammar, external conversion table or code library is included. No terminology version is assumed. |

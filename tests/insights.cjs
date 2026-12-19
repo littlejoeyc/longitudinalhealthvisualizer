@@ -34,7 +34,7 @@ assert.match(exported,/"'\u200b=SUM/);
 assert.doesNotMatch(exported,/Never part/);
 assert.equal(exported.trim().split('\r\n').length,6);
 assert.equal(exported.split('\r\n')[0].split(',').length,Object.keys(flat).length);
-assert.equal(new Set(Object.keys(flat)).size,150);
+assert.equal(new Set(Object.keys(flat)).size,153);
 assert.equal(Insights.flat(data.rows[4],derived.get(data.rows[4])).result_kind,'missing');
 assert.equal(Insights.flat(data.rows[2],derived.get(data.rows[2])).result_kind,'bound');
 assert.equal(Insights.stories(data,[{id:'V1',date:'2025-01-03'}]).length,1);

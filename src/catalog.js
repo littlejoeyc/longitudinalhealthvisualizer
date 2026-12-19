@@ -283,6 +283,11 @@ const Catalog = (() => {
     const entry = byName.get(test);
     const specimen = key(row.specimen);
     if (!specimen) return entry;
+    if ((/\b(?:arterial|venous)\b/.test(test) && /\b(?:plasma|serum)\b/.test(specimen)) ||
+        (/\bserum\b/.test(test) && /\b(plasma|whole blood|arterial blood|venous blood)\b/.test(specimen)) ||
+        (/\bplasma\b/.test(test) && /\b(serum|whole blood|arterial blood|venous blood)\b/.test(specimen)) ||
+        (/\barterial\b/.test(test) && /\bvenous\b/.test(specimen)) ||
+        (/\bvenous\b/.test(test) && /\barterial\b/.test(specimen))) return;
     const blood = /\b(?:serum|blood|plasma)\b/.test(specimen);
     const urine = /\b(?:urine|urinary)\b/.test(specimen);
     const stool = /\b(?:stool|fecal|faecal|feces|faeces)\b/.test(specimen);

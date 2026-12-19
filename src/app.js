@@ -62,11 +62,11 @@ const Client = (() => {
   const count = (n, noun) => n + ' ' + noun + (n === 1 ? '' : 's');
   const join = values => values.filter(Boolean).join(' · ');
   const alias = () => data.patient || data.rows[0]?.patient || '';
-  function checkAlias(patient, practice = Ledger.practice(data)) {
+  function checkAlias(patient, practice = Ledger.practice(data), migration = false) {
     if (!practice && Ledger.practiceAlias(patient))
       throw Error('This alias is reserved for a fictional practice package. Use a different alias for personal records.');
     if (patient === demoAlias) throw Error('Patient/Demo is reserved for the supplied examples. Use a different alias.');
-    if (alias() && patient !== alias()) throw Error('The patient alias must match the open record. Use a separate file for each child.');
+    if (!migration && alias() && patient !== alias()) throw Error('The patient alias must match the open record. Use a separate file for each child.');
     return patient;
   }
   const when = row => [row.date, row.time].filter(Boolean).join(' ');
@@ -335,7 +335,7 @@ const Client = (() => {
     const pass = passphrase(false);
     modal('Open encrypted file', form('Unlock', async current => {
       try {
-        const text = await readFile(file, 32);
+        const text = await readFile(file, 64);
         if (!current()) return;
         const record = await Vault.open(text, pass.value);
         checkAlias(record.patient || record.rows[0]?.patient, Ledger.practice(record));
@@ -387,9 +387,9 @@ const Client = (() => {
   }
 
   function validateSize(next) {
-    if (next.notes.length > 1000) throw Error('A record can contain up to 1,000 notes.');
+    if (next.notes.length > (next.ledger ? 3000 : 1000)) throw Error('This exceeds the clinical entry limit.');
     if (next.history.length > 10000) throw Error('This change exceeds the 10,000 prior result limit.');
-    if (new TextEncoder().encode(JSON.stringify(next)).length > 24 * 1024 * 1024 - 1024)
+    if (new TextEncoder().encode(JSON.stringify(next)).length > 48 * 1024 * 1024 - 1024)
       throw Error('This would exceed the encrypted file limit. Use a smaller batch.');
   }
   function visitKey(r) {
@@ -404,6 +404,7 @@ const Client = (() => {
       // Derived, non-enumerable fields keep the original observation unchanged.
       Object.defineProperties(row, {
         _meta: {configurable:true, value:sourceInfo(row)},
+        _agent: {configurable:true, value:data.agentLabels && Agent.label(row,sourceInfo(row),data.agentLabels)},
         _visit: {configurable:true, value:link?.visitId || ''},
         _lab: {configurable:true, value:link?.lab || false}
       });
@@ -415,6 +416,7 @@ const Client = (() => {
       _gapKey: {configurable:true,value:gaps.links.get(row)},
       _uncertainGap: {configurable:true,value:gaps.ambiguous.has(row) || gaps.unmatched.has(row)}
     });
+    if (data.ledger) Insights.materialize(data);
     state.journey = null;
   }
   function retainLinks(next) {
@@ -797,7 +799,7 @@ const Client = (() => {
     });
     const file = input('file', { accept: fhir ? '.json,application/json' : '.csv,text/csv', required: true });
     return form('Review file', async current => {
-      if (Ledger.practice(data)) throw Error('Use a matching fictional package for updates to this practice record.');
+      if (Ledger.labeled(data)) throw Error('Use a matching fictional package for updates to this practice record.');
       // The analysis export can exceed the intake limit. Inspect only its
       // header in that case, without raising the limit or parsing a partial file.
       const selected = file.files[0];
@@ -806,7 +808,7 @@ const Client = (() => {
         if (!current()) return;
         if (!globalThis.crypto?.subtle) throw Error('Use a full browser with Web Crypto to check and save this record.');
         if (/^[\s\uFEFF]*\{\s*"format"\s*:\s*"lhv-intake-1"/.test(raw))
-          throw Error('This is a prepared package. Choose Package and select this file again.');
+          throw Error('This is a prepared package. Choose EHR files and select this file again.');
         const issuer=system.value.trim();
         if (issuer && (/[?#@]/.test(issuer) || /^(?!https:)[a-z][a-z0-9.+-]*:\/\//i.test(issuer))) {
           source.open=true;
@@ -853,7 +855,7 @@ const Client = (() => {
       }
       checkAlias(rows[0].patient);
       const stage = data.ledger ? Ledger.stage(data,rows) : Intake.stage(data.rows, rows);
-      return () => review(stage, back, fhir);
+      return () => confirmFlatFile(stage);
     }, title(fhir ? 'FHIR JSON' : 'CSV results', 'h3'),
     fhir ? div('stack',
       field('Import type',mode),hint,source)
@@ -863,28 +865,57 @@ const Client = (() => {
     fhir && line('Different providers may use the same patient ID for different children. Check the source and child before importing.', 'notice'),
     alias() && line('The ' + (fhir ? 'subject reference' : 'patient column') + ' must match ' + alias() + '.', 'notice'),
     field(fhir ? 'FHIR file (.json)' : 'Results file (.csv)', file),
-    line(fhir ? 'One person per file. Full records can be up to 16 MiB, with at most 5,000 current results and 1,000 clinical entries per record. Use JSON, not a ZIP.'
-      : 'One child per record. UTF-8 files up to 4 MiB. A record can hold up to 5,000 current results. Review entries before adding them.'));
+    line(fhir ? 'One person per file. Full records can be up to 16 MiB, with at most 5,000 current results and 1,000 clinical entries per FHIR file. Use JSON, not a ZIP.'
+      : 'One child per record. UTF-8 files up to 4 MiB. A record can hold up to 5,000 current results. The viewer skips uncertain matches.'));
   }
-  function addData(initial = 'manual') {
+  // Flat files cannot prove revision order. Admit only unambiguous new
+  // rows. Keep the source record unchanged when a file repeats a result.
+  function confirmFlatFile(entries) {
+    const alerts = Intake.analyze(data,entries);
+    const additions = entries.filter(e => e.kind==='new' && !alerts.has(e)).map(e=>e.row);
+    const same = entries.filter(e => e.kind==='duplicate').length;
+    const skipped = entries.length - additions.length - same;
+    const patient = entries[0].row.patient;
+    const confirm = input('checkbox',{required:true});
+    const totals = join([additions.length+' new',same+' unchanged',skipped+' skipped']);
+    const summary = div('stack',title(patient,'h3'),line(totals),
+      skipped>0 && line('Ambiguous or conflicting entries were skipped. The saved values stay unchanged. Your agent can use the full EHR export to check source identities and revisions.','notice'));
+    const content = additions.length ? form('Import results',()=>{
+      if (!confirm.checked) throw Error('Confirm these results belong to the same person.');
+      const next = {...data,rows:[...data.rows,...additions],patient};
+      validateSize(next);
+      Vault.record(next);
+      return ()=>commit(next,'trends',totals+'. Save an encrypted copy.',additions[0]);
+    },summary,check('These results belong to the same person.',confirm))
+      : div('stack',summary,line('The current record is unchanged.'),button('Done',dismiss,'primary'));
+    modal('Confirm results file',content,true);
+  }
+
+  function addData(initial = 'package') {
     if (demo) return;
     const drafts = new Map();
     function show(mode) {
       const back = () => show(mode);
       const packageContext={...context(),readFile,pager,checkAlias,validateSize,
-          accept: next => {
+          enrich: (next,wrappers) => {
+            const prior = next.agentLabels || [];
+            const labels = Agent.prune(next,[...wrappers.flatMap(w=>Agent.verify(w)),...prior,...Agent.suggest(next)]);
+            if (!labels.length || JSON.stringify(labels) === JSON.stringify(prior)) return next;
+            return Vault.record({...next,agentLabels:labels});
+          },
+          accept: (next,stats) => {
             if (next === data) {dismiss(); notify('The current record is unchanged.'); return;}
             const lost = (data.focus?.keys.length||0) - (next.focus?.keys.length||0);
             resetViews(); dayRange = null;
             commit(next,next.rows.length ? 'changes' : 'notes',
-              'Package applied. Save an encrypted copy.' + (lost ? ' Recheck your saved tests.' : ''));
+              'Records imported. Save an encrypted copy.' + (lost ? ' Recheck your saved tests.' : ''));
             if (data.focus) restoreFocus();
           }};
       if (!drafts.has(mode)) drafts.set(mode, mode === 'manual' ? manualForm(null, back)
         : mode === 'package' ? PackageReview.inputForm(packageContext)
         : mode === 'note' ? noteForm() : importForm(mode === 'fhir', back, packageContext));
-      const tabs = div('tabs', [['manual', 'Manual'], ['csv', 'CSV'], ['fhir', 'FHIR'], ['package', 'Package'], ['note', 'Note']]
-        .filter(([id]) => !Ledger.practice(data) || !['csv','fhir'].includes(id)).map(([id, name]) =>
+      const tabs = div('tabs', [['package', 'EHR files'], ['fhir', 'FHIR'], ['csv', 'CSV'], ['manual', 'Manual'], ['note', 'Note']]
+        .filter(([id]) => !Ledger.labeled(data) || !['csv','fhir'].includes(id)).map(([id, name]) =>
         el('button', { type: 'button', 'aria-current': String(mode === id), 'aria-pressed': String(mode === id),
           onclick: () => show(id) }, name)));
       modal(active ? 'Add data' : 'Start a record', div('stack', tabs,
@@ -1123,7 +1154,7 @@ const Client = (() => {
     selections.set(checkbox, item);
     return checkbox;
   }
-  const pickRow = row => include(row, join([row.test, when(row), valueOf(row), row.panel]));
+  const pickRow = row => include(row, join([row.test, when(row), valueOf(row), row.panel, Ledger.displaySource(row)]));
   function visitLinkButton(row, hasVisits) {
     return !demo && !row._meta?.visitId && hasVisits &&
       button(row._visit ? 'Change visit link' : 'Link to a visit', () => visitLink(row), 'small');
@@ -1182,6 +1213,7 @@ const Client = (() => {
     });
   }
   function scrollTable(region) {
+    Mobile.table(region);
     const scroll=dir=>{ region.scrollLeft+=dir*Math.max(64,Math.floor(region.clientWidth*.72)); };
     const step=(dir,label,arrow)=>el('button',{type:'button',class:'btn small',
       'aria-label':label,onclick:()=>scroll(dir)},arrow);
@@ -1229,7 +1261,7 @@ const Client = (() => {
             cell(button(row.date, () => detail(row), 'quiet small'), row.time && div('muted', row.time), link(row)),
             cell(button(row.test, () => { dismiss(); focusTest({key:seriesKey(row)}); }, 'quiet small'), div('muted', row.specimen)),
             cell(el('strong', {}, valueOf(row)), row.flag && div('row', tag(row.flag, Trends.flag(row) === 'flagged'))),
-            cell(interval(row)), cell(row.source, div('muted', join([row.panel,row._meta?.qualitative?'Qualitative':row.status])))))),
+            cell(interval(row)), cell(Ledger.displaySource(row), div('muted', join([row.panel,row._meta?.qualitative?'Qualitative':row.status])))))),
         line('Select a date for details or a test to see the trend. Flags and reference limits come from the report.'));
       if (nav) box.append(nav);
     }
@@ -1264,7 +1296,7 @@ const Client = (() => {
   function results() {
     if (!data.rows.length) return div('panel empty', title('No results yet'),
       line('You can record questions and visits before you add your first report.'),
-      !demo && button('Add a result', () => addData(), 'primary'));
+      !demo && button('Add a result', () => addData('manual'), 'primary'));
     const s = state.results ||= { query: '', filter: '', order: 'desc', limit: false };
     const groups = groupRows(), slot = div('stack');
     const search = input('search', {value: s.query, placeholder: 'Test, source, panel or code', maxlength: 120,
@@ -1303,9 +1335,11 @@ const Client = (() => {
         n.review && line(join([n.review.decision,n.review.monitoring,n.review.followUp]))))));
     if (!data.history.length && prior.length) return summary;
     if (!data.history.length) return div('panel empty', title('No replaced results'),
-      line('When you replace a result during review, the earlier version appears here.'));
+      line('Replaced, withdrawn and unresolved lab versions appear here.'));
     const box = div('panel stack');
     const rows = [...data.history].reverse();
+    const held = new Set(data.ledger?.held);
+    const live = new Set(data.ledger?.results.map(item=>item.meta.id));
     const repairs = new Map();
     if (data.repairs) {
       const current = new Map(data.rows.map(r => [visitKey(r), r]));
@@ -1314,10 +1348,11 @@ const Client = (() => {
     function draw(page) {
       const cards = rows.slice(page * 20, (page + 1) * 20).map(row =>
         div('list-item row between', div('', title(join([row.test, valueOf(row)]), 'h3'),
-          line(join([when(row), row.source, row.specimen])),
+          line(join([when(row), row.source, row.specimen, row._meta?.issuer])),
+          row._meta?.id && !live.has(row._meta.id) && tag(held.has(row._meta.id) ? 'Conflicting versions' : 'Withdrawn', true),
           repairs.has(row) && button('View corrected collection · ' + when(repairs.get(row)), () => detail(repairs.get(row)), 'small')),
         button('View prior result', () => detail(row, true), 'small', 'clock')));
-      box.replaceChildren(summary,title('Replaced results'),
+      box.replaceChildren(summary,title('Earlier results'),
         line('Latest replacements first. The dates are collection dates. Prior versions stay out of charts and visit summaries.'),
         div('compact-list', cards));
       const nav = pager(page, rows.length, 20, draw);
@@ -1330,6 +1365,7 @@ const Client = (() => {
     const rows = data.rows.filter(r => picked.has(r)).sort((a, b) => when(b).localeCompare(when(a)));
     const selectedNotes = data.notes.filter(n => !n.review && picked.has(n));
     for (const [key, text] of drafts) selectedNotes.push({date:'', kind:'Question', text, key});
+    const brief = Brief.view(context(),rows,selectedNotes);
     function newQuestion() {
       if (demo) return;
       const q = el('textarea', {required:true, rows:4, maxlength:600, placeholder:'Type one question for this visit.'});
@@ -1340,6 +1376,7 @@ const Client = (() => {
     }
     if (!picked.size && !drafts.size) return div('panel empty', title('Choose what to bring'),
       line('Check Summary next to a result in Results, or include a note in Clinical Notes. You can prepare a summary with questions and missing reports alone.'),
+      brief,
       div('row', !demo && button('Add a visit question', newQuestion, 'primary'), data.rows.length > 0 && button('Choose results', () => go('results'), '', 'flask'),
         data.notes.length > 0 ? button('Choose notes', () => go('notes'), '', 'note')
           : !demo && button('Add a question', () => addData('note'), '', 'plus')));
@@ -1371,13 +1408,14 @@ const Client = (() => {
         picked.clear(); drafts.clear(); render();
       }, 'quiet small'),
         button('Print brief', confirmExport, 'primary', 'download'))),
+      brief,
       line('This unencrypted copy includes the details below. The record alias field, private result comments and history are omitted. Check selected text for identifying details.', 'notice'),
       !!rows.length && title(count(rows.length, 'result'), 'h3'),
       !!rows.length && table('Selected results', ['Collected', 'Test', 'Result', 'Reference', 'Source', 'Selection'],
         rows.map(row => el('tr', {}, cell(when(row)),
           cell(row.test, div('muted', join([row.code, row.specimen, row.panel]))),
           cell(valueOf(row), row.status === 'missing' && !row._meta?.qualitative && row.unit && ' ' + row.unit, row.flag && div('muted', row.flag)),
-          cell(interval(row)), cell(row.source, div('muted', row._meta?.qualitative?'Qualitative':row.status)),
+          cell(interval(row)), cell(Ledger.displaySource(row), div('muted', row._meta?.qualitative?'Qualitative':row.status)),
           cell(iconButton('Remove ' + row.test + ' from summary', () => remove(row), 'close'))))),
       !!selectedNotes.length && title(count(selectedNotes.length, 'note'), 'h3'),
       !!selectedNotes.length && div('compact-list', selectedNotes.map(n => div('list-item stack',
@@ -1396,7 +1434,7 @@ const Client = (() => {
   function go(next) {
     view = next;
     render();
-    dashboard.querySelector('.tabs [aria-current="page"]').focus();
+    Mobile.focus(dashboard);
   }
   function render() {
     welcome.hidden = true;
@@ -1407,7 +1445,7 @@ const Client = (() => {
       heading, line(join([count(data.rows.length, 'result'), count(data.notes.filter(n => !n.review).length, 'note'), data.notes.some(n => n.review) && count(data.notes.filter(n => n.review).length, 'review')]))),
       div('actions', !demo && button('My focus', focusForm, 'small'),
         !demo && view === 'notes' && data.notes.some(n => !n.review) && button('Add note', () => addData('note'), 'small', 'note'),
-        !demo && button('Add data', () => addData('manual'), 'primary', 'plus'),
+        !demo && button('Add data', () => addData(), 'primary', 'plus'),
         view === 'trends' && data.rows.length > 0 && button('Review flags by test', () => tour(0), '', 'chart')));
     const sections = [
       ['trends', 'Trends', () => Trends.view(context())], ['changes','Changes',()=>Insights.view(context())],
@@ -1427,6 +1465,9 @@ const Client = (() => {
         el('p',{id:'range-hint',class:'muted',hidden: !dayRange || !data.rows.some(r => !inRange(r))}, 'Some results are outside this window. Select All to see every date.')),
         button('Restore my view', () => {restoreFocus(); render();}, 'quiet small')));
     }
+    if (data.ledger?.held?.length) body.prepend(line(count(data.ledger.held.length,'result') +
+      ' with conflicting versions set aside. Both versions stay in History and are excluded from trends and summaries.', 'notice'));
+    Mobile.attach(tabs, body, el, icon);
     dashboard.append(tabs, body);
     heading.focus({ preventScroll: true });
   }
@@ -1542,6 +1583,7 @@ const Client = (() => {
       line('Normal shows the main results. Advanced adds event groups and date controls. Notes with approximate dates stay in Clinical Notes.'),
       line('Each result keeps its own reference limits and report flag. A blank flag or a missing value is not a normal result.'),
       line('The flag review checks every draw on the latest date for each series in this window. Only recognized source flags count. For ties, check each draw in Results.'),
+      line('EHR imports prepare the analysis table automatically. Local label suggestions help organize tests. Values, ranges and visit links come from the record. The viewer calculates trends from compatible readings and leaves unsupported details blank.'),
       line('Check original records for corrections. A date or correlation cannot show why a result changed. A review can only reflect the sources someone selected.'),
       line('Care timeline shows documented connections. Explicit visit links stay in your encrypted record. Recheck links after replacing a result.'),
       line('An encrypted file keeps notes, review wording, My focus, visit and treatment comparison choices, and the results and notes selected for your visit brief. Lock clears this page. Visit-only questions and search filters stay out of the file.'),
@@ -1563,7 +1605,7 @@ const Client = (() => {
       return;
     }
     modal('About this tool', div('stack',
-      line('Longitudinal Health Visualizer · v0.2.0-preview.4', 'eyebrow'),
+      line('Longitudinal Health Visualizer · v0.2.0-preview.5', 'eyebrow'),
       title('One local file per child', 'h3'),
       line('No account or portal connection is needed. Only open records on a trusted device. Save an encrypted .lhv copy after changes. Lock closes the record and clears this page.'),
       title('Reading the charts', 'h3'),

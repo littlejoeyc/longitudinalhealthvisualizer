@@ -214,7 +214,7 @@ async function withdrawals() {
   assert.equal(withdrawn.text, 'This medication record was marked in error. Do not use it as evidence of treatment.');
   assert.ok(!('visitId' in withdrawn));
   assert.equal(correction.warnings.length, 1);
-  assert.equal(correction.warnings[0], 'Review withdrawn medication records. Accept the withdrawal to move an earlier entry into History.');
+  assert.equal(correction.warnings[0], 'A withdrawn medication record moves to History automatically.');
   assert.equal(Ledger.preview(record, correction).entries[0].kind, 'conflict');
   assert.throws(() => Ledger.apply(record, correction));
   assert.equal(Ledger.apply(record, correction, ['keep']), record);

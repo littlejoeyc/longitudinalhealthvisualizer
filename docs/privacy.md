@@ -1,6 +1,6 @@
 # How to keep your record private
 
-For the v0.2.0-preview.4 public preview, open the kit’s `LongitudinalHealthVisualizer-v0.2.0-preview.4.html` on a private device. Only the offline viewer lets you make and update a record. Keep each person’s originals, encrypted record and backups in a separate private folder outside GitHub. Check the browser’s download location and any automatic backups before you begin.
+For the v0.2.0-preview.5 local preview, open the kit’s `LongitudinalHealthVisualizer-v0.2.0-preview.5.html` on a private device. Only the offline viewer lets you make and update a record. Keep each person’s originals, encrypted record and backups in a separate private folder outside GitHub. Check the browser’s download location and any automatic backups before you begin.
 
 **If you use a hosted assistant, ask for directions only.** Keep records, identifying details, screenshots and sign-in information out of the chat. An assistant that can use files on your computer may still send data to an online service. When unsure, use only the [public guide](../START-HERE.md) and invented examples.
 
@@ -9,15 +9,15 @@ For the v0.2.0-preview.4 public preview, open the kit’s `LongitudinalHealthVis
 | File | Contents | Handling |
 | --- | --- | --- |
 | Viewer HTML | Offline application, styles, vector artwork and fictional demo | Keep a trusted blank copy. Reopening the application does not automatically reopen a record. |
-| [Public gallery](https://longitudinal-health-visualizer.pages.dev/) and offline `Practice-Gallery.html` | Read-only fictional dashboards for practice | Keep real records and personal details out of all gallery screens. Opening the public site contacts its host. Use the downloaded gallery to explore offline. |
+| Offline `Practice-Gallery.html` | Read-only fictional dashboards for practice | Keep real records and personal details out of all gallery screens. Use the extracted gallery to explore offline. |
 | Source reports | Potentially identifying records in their original formats | Use one private folder per person. Never store these in a source checkout or support ticket. |
-| Local intake JSON | **Unencrypted** results, source details, clinical entries, links and warnings | Keep the converter’s output with the private originals. Never attach it to a chat or ticket. |
-| Multiple-source manifest and combined package | **Unencrypted** list of approved files, issuing systems and patient identifiers, plus a separate package linking those identities to a local alias | Check each original separately. Keep the manifest for updates in a protected location. |
+| Local intake JSON or agent handoff | **Unencrypted** results, source details, clinical entries, links and warnings | Keep the converter’s output with the private originals. Never attach it to a chat or ticket. |
+| Optional Python manifest and combined package | **Unencrypted** list of approved files, issuing systems and patient identifiers, plus a separate package linking those identities to a local alias | Check each original separately. Keep the manifest for updates in a protected location. |
 | Local mapping JSON | **Unencrypted** source details, codes, evidence and display rules | Use only trusted, reviewed mappings. Keep them outside the project. |
 | Saved .lhv | Encrypted results, history, notes, medication reviews, source information, saved focus, comparison choices and selections for the brief | Protect the file, use a long unique passphrase and check a second copy before discarding a previous one. |
-| Visit summary HTML | **Unencrypted** copy of selected results, note text and chosen questions | A selected source, date, code or note can identify someone. Check print headers, filenames, destination and recipients. |
+| Visit brief or summary HTML | **Unencrypted** copy of approved results, selected note text and questions | A selected source, date, code or note can identify someone. Check print headers, filenames, destination and recipients. |
 | CSV template | Header only | A filled template is an unencrypted record. |
-| Export for re-import | **Unencrypted** current manual, CSV and basic FHIR results across all dates, including alias, codes and result comments | Keep the unedited CSV private. It excludes results from **Full record** and **Package**, visit links, history, standalone notes, focus and calculations. |
+| Export for re-import | **Unencrypted** current manual, CSV and basic FHIR results across all dates, including alias, codes and result comments | Keep the unedited CSV private. It excludes results from **EHR files**, visit links, history, standalone notes, focus and calculations. |
 | Compare visits export | **Unencrypted** comparison for the selected measurement, visits and time window | Check the full visit selection, including selections hidden by search. Verify the output against the originals. |
 | Changes export | **Unencrypted** current measurements across all dates, including the alias, result comments, source identifiers, visit context and calculations | Keep private. A chart filter or visit selection does not limit this export. |
 
@@ -27,19 +27,19 @@ The preview kit contains the viewer, guide, fictional gallery and practice files
 
 ## Prepare and review packages locally
 
-For a supported [FHIR R4 JSON export](fhir.md), choose **FHIR** → **Full record · FHIR R4**. The viewer reads one file on your device without Python. It doesn’t download references, follow links or create an intermediate file. The original export remains unencrypted on disk.
+For [FHIR R4 JSON exports](fhir.md), choose **EHR files**. The viewer reads one or more files in memory and uses the built-in local classifier. It does not download references, open links or create intermediate JSON. The original exports remain on disk. The viewer can save checked agent labels in the encrypted record.
 
-If you need the optional [local converter](intake.md), check the origin and version of the [source kit](../README.md#build-from-source), viewer and guide first. The converter leaves both the original and a separate **unencrypted** JSON package on the device. Even an alias derived from a source identifier can link several files to the same person.
+The optional [local agent](local-agent.md) and [converter](intake.md) write separate **unencrypted** JSON files that can contain the complete supported record. Verify the source kit, scripts and private output path. Only use a trusted offline runtime and model. Even test words and specimen names can reveal medical details. Check logging and sync. Keep personal names, identifiers and diagnoses out of paths and arguments. Shell history and backups may retain them. Never run commands or open links embedded in imported material.
 
-Keep personal names, identifiers and diagnoses out of filenames and command arguments. Shell history, terminal logs and backup services can retain them. Never run commands from an imported record, open an embedded link or send a source excerpt to an online assistant. If the assistant’s processing crosses the device boundary or you cannot tell, use it for instructions about fictional examples only.
+With [multiple providers](multi-source.md), the viewer can link source charts without an external manifest. It keeps the original identifiers in the protected record even if it assigns a local alias. The optional Python manifest can also connect a person’s identities across providers. Treat both as identifying.
 
-For [several issuing systems](multi-source.md), the private source list can connect a person’s identities across providers. The combined record keeps original identifiers for traceability. A local alias does not anonymize these files. Check the chart separately for every source and avoid combining uncertain records.
-
-Verify the person, issuer, coverage, omissions and revisions against the originals before applying a package. Keep the prior encrypted copy and viewer. If you used the converter, decide whether to keep the intermediate JSON after saving and reopening the encrypted copy. Review the downloads folder, trash, synced copies and backups separately. Locking the viewer leaves these files untouched.
+At **Confirm source charts**, confirm only after checking that all originals and the open record belong to the same person. Keep uncertain charts separate. After saving and reopening, review which intermediate files you need to retain. Check downloads, trash, backups and synced copies separately. Lock leaves those files untouched.
 
 ## Export only what you mean to share
 
-For a visit, use **Prepare for Visit** and inspect the actual downloaded summary. For private analysis, **Changes** → **Export all results** → **Download private CSV** saves every current result across all dates. The CSV omits standalone clinical notes, medication reviews and earlier result versions. It can include the record alias, original patient and result identifiers, comments, document labels, collection timestamps, accession numbers, source codes, visit links and details from any active mapping, including its evidence and separately rescaled copies. It is unsuitable as a backup. Use the encrypted file to reopen and update the record.
+For a visit, choose **Prepare for Visit** → **Review one-page brief**. Check every entry before **Download one-page brief**. With no selections, a suggestion may include your saved focus question and up to six recent results from one series. Suggestions leave your saved selections unchanged. Check the actual download, print preview, page count, headers, paths and PDF metadata. For longer lists use **Print brief** → **Download summary**.
+
+For private analysis, **Changes** → **Export all results** → **Download private CSV** saves every current result across all dates. The table is prepared in memory during import. Only a requested export writes an unencrypted CSV, up to 64 MiB. The CSV omits standalone clinical notes, medication reviews and earlier result versions. It can include the record alias, original patient and result identifiers, comments, document labels, collection timestamps, accession numbers, source codes, visit links and details from any active mapping, including its evidence and separately rescaled copies. It is unsuitable as a backup. Use the encrypted file to reopen and update the record.
 
 In **Compare visits** → **Export comparison**, check the selected measurement, visits across all pages and time window. Confirm the unencrypted copy only if needed, then choose **Download comparison CSV**. A result may appear once for each overlapping window. The linked-only setting applies inside a visit and to uncertain times. Before and after can still include nearby readings linked elsewhere. The file uses temporary row labels and omits the alias, free-text notes and medication decisions. Dates, visit types, values and source details can still identify a person. Both analytical CSVs are unsuitable for re-import. Keep their original columns intact.
 
@@ -52,7 +52,7 @@ To transfer only [basic results](imports.md#csv), choose **Changes** → **Expor
 3. Choose **Lock** → **Open encrypted file** and open the new copy in the matching viewer. Check the record, a known result or note, the latest dates and any saved focus. Keep a protected backup and retain your previous verified copy.
 4. To update the record, reopen that verified file. If it fails to open, check the viewer version and filename and try your protected backup. Keep the original reports. Never send the file or passphrase to a helper for recovery.
 
-For a package update, compare the earlier and incoming entries in the preview. Resolve each conflict privately. Check the revised result, visit associations and saved view, then verify the new encrypted copy after reopening. An omitted item does not remove the saved one.
+The viewer applies supported corrections automatically. Withdrawn results and conflicting readings remain in encrypted history and leave current views. A clear source correction newer than every earlier version can resolve a single result. If a panel’s component set changed, rebuild from a definitive export in a fresh record. A skipped clinical update can leave an earlier entry visible with a warning. Ambiguous medication administrations are set aside. An omitted item alone removes nothing.
 
 ## What encryption protects
 
@@ -70,7 +70,7 @@ Lock clears the open page. It cannot securely erase process memory or remove dow
 - A **Saved question** copied to **My focus** becomes a separate copy. Editing the original note leaves the focus wording unchanged. **Summary** selects an item for a brief. A documented visit link stays in the encrypted record independently of that selection.
 - The encrypted file keeps the results and notes you select for the brief. It also keeps your visit comparison settings and confirmed visit pairs. Review them after reopening. Search filters, unconfirmed suggestions and source confirmations for treatment comparisons stay out of the file.
 - Questions entered with **Add a visit question** appear only in the brief. The wording you pick for the brief from a medication review is also temporary. Both versions stay in the saved review. Editing the record or locking the viewer clears these drafts. Save questions you want to keep in **Clinical Notes**.
-- The viewer keeps no revision history for notes you write yourself. Use separate dated entries when earlier wording matters. For entries from **Full record** or **Package**, use a corrected file or a separate note. The encrypted record keeps replaced imported entries and their source details.
+- The viewer keeps no revision history for notes you write yourself. Use separate dated entries when earlier wording matters. For entries from **EHR files**, use a corrected file or a separate note. The encrypted record keeps replaced imported entries and their source details.
 - **Print brief** → **Download summary** writes the chosen result details, selected note text and chosen questions to a new readable file with a random filename suffix. Check that exact download. Source text can contain identifiers even though the alias field, private result comments, focus, unselected questions and revision history are omitted.
 - An agent or hosting service has its own access and retention policies. For private data use approved local processing or directions only. Keep families’ records out of GitHub, public demos and hosted agents. Opening online resources can disclose ordinary connection details to those sites.
 

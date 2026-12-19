@@ -130,3 +130,6 @@ assert.doesNotMatch(Catalog.search({test:'Valve leakage',panel:'Cardiac MRI', un
 assert.match(Catalog.search({test:'Valve leakage', panel:'Cardiac MRI', unit:'%',
   note:'Pulmonary regurgitant fraction measured by cardiac MRI.'}), /Pulmonary valve/);
 console.log('Context-specific MRI discovery passed.');
+
+for (const [test,specimen] of [['Serum glucose','Plasma'],['Fasting plasma glucose','Serum'],['Serum sodium','Whole blood']])
+  assert.equal(Catalog.lookup({test,specimen}),undefined);

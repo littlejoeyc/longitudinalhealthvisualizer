@@ -110,7 +110,7 @@ const Insights = (() => {
           ['Rescaled display only',conversion && (conversion.value+' '+conversion.unit)],
           ['Rescaled limits',conversion && x.interval(conversion)],
           ['Method',meta.method],['Issuer',meta.issuer],['Source ID',meta.originalId||meta.id],['Local ID',meta.originalId&&meta.id],['Revision',meta.revision],['Accession',meta.accession],
-          ['Document',meta.document],['Location',meta.locator],['Issued',meta.issued],['Source visit',meta.visitId],
+          ['Document',meta.document],['Location',meta.locator],['Issued',meta.issued],['Updated',meta.updated],['Source visit',meta.visitId],
           ['Collected',join([c.weekday,'Q'+c.quarter,c.year,'ISO week '+c.week])],['Precision',c.precision],['UTC',c.utc]]),
         dim.review && line(dim.review))));
   }
@@ -124,7 +124,7 @@ const Insights = (() => {
   }
   function flat(r,m,visit={},rules) {
     const a=r._meta||{}, d=Dimensions.describe(r,a,rules), scaled=Dimensions.rescale(r,rules);
-    const o={...r,result_kind:a.qualitative?'qualitative':r.status==='missing'?'missing':/^[<>]/.test(r.value)?'bound':'number',qualitative:a.qualitative,source_id:a.originalId||a.id,source_subject:a.subject,local_id:a.id,issuer:a.issuer,
+    const o={...r,result_kind:a.qualitative?'qualitative':r.status==='missing'?'missing':/^[<>]/.test(r.value)?'bound':'number',qualitative:a.qualitative,source_id:a.originalId||a.id,source_subject:a.subject || (a.id ? r.patient : undefined),local_id:a.id,issuer:a.issuer,
       mapping_version:d.version,mapping_evidence:d.evidence,rescaled_value:scaled?.value,rescaled_unit:scaled?.unit,
       rescaled_low:scaled?.low,rescaled_high:scaled?.high,document:a.document,locator:a.locator,
       revision:a.revision,issued:a.issued,accession:a.accession,method:a.method,code_system:d.codingSystem,
@@ -145,6 +145,9 @@ const Insights = (() => {
     o.previous_reading_hours=m.previousReading?.elapsedHours;
     for(const span of Metrics.spans) for(const key of ['n','excluded','min','max','median','mean','sd','slope','mad','first','last','z','robustZ','percentile'])
       o['prior_'+span+'d_'+key]=m.windows[span][key];
+    o.updated=a.updated;
+    o.source_status=a.sourceStatus;
+    o.original_source_visit=a.originalVisit || a.visitId;
     return o;
   }
   // Quote every field and neutralize spreadsheet formulas, including after leading whitespace.
@@ -155,22 +158,32 @@ const Insights = (() => {
     if(formulaLike(value)) s="'"+s;
     return '"'+s.replace(/"/g,'""')+'"';
   }
-  function csv(data,rules) {
-    const out=[], derived=metrics(data), visits=new Map(), practice=Ledger.practice(data);
+  // Keep the wide table in memory only. The same derivation runs on load,
+  // after reconciliation and when an optional local mapping changes.
+  const tables = new WeakMap();
+  function materialize(data,rules) {
+    const ready=tables.get(data);
+    if (ready && ready.rules===rules) return ready.table;
+    const derived=metrics(data), visits=new Map();
     for (const n of data.notes) if (['Visit','Episode'].includes(n.kind)) {
       const v=Ledger.encounter(data,n);
       visits.set(n.id,{kind:v.kind||n.encounterKind||n.kind,start:v.start||n.date,end:v.end||n.through,episodeId:v.episodeId});
     }
+    const table=data.rows.map(row=>flat(row,derived.get(row),visits.get(row._visit),rules));
+    tables.set(data,{rules,table});
+    return table;
+  }
+  function csv(data,rules) {
+    const out=[], practice=Ledger.practice(data);
     let fields, bytes=0;
     const encoder=new TextEncoder();
     const add=s=>{
       bytes+=encoder.encode(s).length+2;
-      if(bytes>32*1024*1024) throw Error('The complete export would exceed 32 MiB. No partial file was created.');
+      if(bytes>64*1024*1024) throw Error('The complete export would exceed 64 MiB. No partial file was created.');
       out.push(s);
     };
-    for(const row of data.rows) {
-      const obj=flat(row,derived.get(row),visits.get(row._visit),rules);
-      if(Ledger.practiceAlias(row.patient)!==practice) throw Error('Keep fictional practice and personal results separate.');
+    for(const obj of materialize(data,rules)) {
+      if(Ledger.practiceAlias(obj.patient)!==practice) throw Error('Keep fictional practice and personal results separate.');
       if(Ledger.labeled(data)) obj.fictional_practice='Fictional practice';
       if(!fields) {fields=Object.keys(obj);add(fields.map(quote).join(','));}
       add(fields.map(k=>quote(obj[k])).join(','));
@@ -189,7 +202,7 @@ const Insights = (() => {
   // A package result can look exactly like a basic row. Consult the ledger
   // even before any of the display-only properties have been attached.
   const basicRows = data => data.rows.filter(r=>!Ledger.meta(data,r).id && !r._meta?.id);
-  const noBasicRows='No basic results to export. Package results need their source IDs. Use Save encrypted file (.lhv) to keep them, or Package for a verified update.';
+  const noBasicRows='No basic results to export. Package results need their source IDs. Use Save encrypted file (.lhv) to keep them, or EHR files for a verified update.';
   function resultsCsv(data) {
     if(Ledger.labeled(data) || data.rows.some(r=>Ledger.practiceAlias(r.patient) || r.patient==='Patient/Demo'))
       throw Error('Keep fictional examples separate. Use the matching practice package or demo.');
@@ -224,7 +237,7 @@ const Insights = (() => {
       const text=resultsCsv(x.data);
       return ()=>{x.download('results-import-'+Vault.newId().slice(0,12)+'.csv',text,'text/csv;charset=utf-8');x.dismiss();};
     },x.line('This unencrypted CSV includes '+x.count(included,'current basic result')+' across all dates, including the alias, sources, codes and result comments. Keep the download in a private folder outside the project.','notice'),
-    excluded>0 && x.line('Excluded '+x.count(excluded,'package result')+' to protect source IDs. Use Package for updates.','notice'),
+    excluded>0 && x.line('Excluded '+x.count(excluded,'package result')+' to protect source IDs. Use EHR files for updates.','notice'),
     x.line('Includes manual, CSV and basic FHIR results only. Standalone notes, visit links, history, focus, mappings and calculations stay out. Use Save encrypted file (.lhv) to keep the full record.'),
     x.line('Choose Start a record or Add data → CSV and review the unedited file. Avoid spreadsheets, which can change dates and IDs. Limit of 5,000 results and 4 MiB. Formula-like text stops the export.'),
     x.check('I want an unencrypted copy of these basic results.',confirm)));
@@ -313,5 +326,5 @@ const Insights = (() => {
     controls.append(body);
     return controls;
   }
-  return Object.freeze({metrics,flat,csv,resultsCsv,checkCsvHeader,view,stories,details});
+  return Object.freeze({metrics,flat,materialize,csv,resultsCsv,checkCsvHeader,view,stories,details});
 })();

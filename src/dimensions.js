@@ -157,7 +157,8 @@ const Dimensions = (() => {
     const supplied = coding(row,m);
     const mismatch = m.unitCode && m.unitCode !== row.unit;
     const rule = !supplied.conflict && !mismatch && maps.get(rules)?.get(scope(row,m));
-    const entry = Catalog.lookup(rule ? {test:rule.label,specimen:row.specimen} : row);
+    const hint = !rule && !supplied.conflict && !mismatch && row._agent;
+    const entry = Catalog.lookup(rule || hint ? {test:(rule || hint).label,specimen:row.specimen} : row);
     const group = entry?.group || 'Other', label = entry?.aliases[0] || row.test;
     const route = group === 'Growth & pressure' && detail.get(label) === 'Blood pressure'
       ? ['Cardiology','Cardiovascular','Blood pressure','Nephrology']
@@ -165,7 +166,7 @@ const Dimensions = (() => {
     const [specialty, system, defaultSubgroup, ...secondary] = route;
     const subgroup = detail.get(label) && entry ? detail.get(label) : defaultSubgroup;
     const topics = [...new Set([subgroup, ...(entry?.terms || [])].filter(Boolean))];
-    const basis = rule ? 'Local review · ' + rule.version : entry ? 'Catalog label and specimen' : 'Original report';
+    const basis = rule ? 'Local review · ' + rule.version : hint && entry ? 'Agent suggestion · ' + hint.engine : entry ? 'Catalog label and specimen' : 'Original report';
     const review = [
       supplied.conflict && 'Check the supplied code and system.',
       mismatch && 'Unit and unit code differ.',
@@ -175,7 +176,7 @@ const Dimensions = (() => {
     const terms = [label, group, specialty, ...secondary, system, ...topics, supplied.vocabulary,
       supplied.codingSystem, supplied.identifier, m.method, m.issuer, ...Catalog.aliases(row, entry)].filter(Boolean).join(' ');
     return {...supplied, group, specialty, secondary, system, subgroup, topics, label, method:m.method || '',
-      originalLabel:row.test, unit:row.unit, basis, review, terms, version:rule?.version || '', evidence:rule?.evidence || ''};
+      originalLabel:row.test, unit:row.unit, basis, review, terms, version:rule?.version || hint?.engine || '', evidence:rule?.evidence || hint?.evidence || ''};
   }
 
   // Independently written decimal prefix arithmetic for a closed set of scales.

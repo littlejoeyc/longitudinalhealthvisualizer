@@ -1,66 +1,61 @@
 # Bring results, visits and notes into one record
 
-**v0.2.0-preview.4 · FHIR exports and local intake packages**
+**v0.2.0-preview.5 · EHR files**
 
-Choose **Start a record** for a new source, or open the latest verified encrypted record and choose **Add data** for an update.
+1. Choose **Start a record** → **EHR files**. For an update, first open the latest verified encrypted record, then choose **Add data** → **EHR files**.
+2. Select one or more [FHIR R4 JSON exports](fhir.md#coverage), prepared packages or [local agent handoffs](local-agent.md) for **one person**. Choose **Check files**. The viewer can combine [multiple providers](multi-source.md) in memory.
+3. At **Confirm source charts**, check each original chart and the open record. If they all belong to the same person, tick the box and choose **Import records**. If uncertain, close the window. If nothing changes, choose **Done**.
+4. Choose **Save encrypted file**. Verify the download, lock and reopen it. Keep the earlier verified copy and matching viewer.
 
-- For an **original FHIR R4 JSON export**, choose **FHIR** → **Full record · FHIR R4** → **Review file**. This default option runs in the offline viewer and needs no Python or intermediate file. See [which fields are supported](fhir.md#coverage).
-- For a **prepared intake package**, including a supplied practice case, choose **Package** → **Review package**.
-- Both open **Review source package**. You can compare original visit descriptions, result identifiers and earlier versions together. For simpler files, [CSV and Basic results only](imports.md) use a separate results review.
+The viewer checks source links and revisions automatically. **What is in these files?** counts entries in the exports, including repeats. Expand **Source notices and possible omissions** to see warnings. Use **Inspect changes and source evidence** for an optional search by source ID, test or date. You never need to decide which conflicting value is correct.
 
-**Original exports and prepared JSON files are unencrypted.** They can contain identifiers, test values, comments and medication history. Keep them outside the software and gallery directories in a location you control. Review backup and sync settings. Never send them or their contents to a hosted assistant, public website, repository or issue tracker. The HTML viewer and the encrypted `.lhv` record are separate files.
+**Original exports, prepared JSON and agent handoffs are unencrypted.** Keep each person’s files in a separate private folder outside the kit. Check backups and syncing. Keep private files out of hosted assistants, online converters, public sites and support tickets. The HTML viewer and the encrypted `.lhv` record are separate files.
 
 ## Try the whole update with fiction first
 
-The complete preview kit already includes both files in `practice-json/`. Skip the commands and use those copies. For a source-only build, run the following commands from the source directory with Python 3.9 or later. These commands prepare the same fictional inputs in the parent directory. Choose fresh paths.
+The complete kit includes `practice-json/gut-before.json` and `gut-after.json`. If you only have the source tree with the gallery tables, run these commands from the source directory with Python 3.9 or later. Use fresh output paths.
 
 ```sh
 python3 -B scripts/prepare.py --demo gut --before-correction --out ../gut-before.json
 python3 -B scripts/prepare.py --demo gut --out ../gut-after.json
 ```
 
-1. Open the matching offline viewer in a full browser. Choose **Start a record** → **Package**, select `gut-before.json` and choose **Review package**. Check the alias, issuer, warnings and sample entries. Apply the reviewed package.
-2. The fictional record has 2,652 results, including non-lab observations. Two readings are missing in this first file. The July 2023 hemoglobin is unresolved and the old number remains in the result comment and amended report. The numeric field stays blank until you accept the correction. Its 227 clinical entries include 130 visits. Open a visit and follow a linked result back to the source.
-3. Choose **Save encrypted file**, enter a disposable practice passphrase and verify the download. Lock the viewer and reopen that file.
-4. Choose **Add data** → **Package** and review `gut-after.json`. Compare the two versions of the one changed result. Select the incoming version and apply. Open **History** → **View prior result** for the archived comment. One missing reading remains. See the [worked example](gut-case.md). The current result count stays at 2,652.
-5. Save a separate encrypted copy. Reopen it. Offer the same package again to see unchanged entries. Offering the earlier package again should identify the superseded version and skip it.
+1. In the matching viewer, import `gut-before.json` using the steps above. Confirm the fictional chart. There are 2,652 results, including non-lab observations, and 227 clinical entries, including 130 visits. Two readings are missing. The July 2023 hemoglobin has an old number in a comment but no verified numeric field.
+2. Save with a disposable practice passphrase. Verify the download, lock and reopen it.
+3. Choose **Add data** → **EHR files** and select `gut-after.json`. Choose **Check files**, confirm the fictional chart and choose **Import records**. The viewer applies the correction automatically. Open **History** → **View prior result** to see the older comment. One missing reading remains. The total stays at 2,652. See the [worked example](gut-case.md).
+4. Save and reopen a separate encrypted copy. Offer the same update again. Repeated entries stay unchanged. The earlier package cannot undo the correction.
 
-For the mobility and cardiac examples, open the supplied `move.json` and `heart.json` packages or use `--demo move` or `--demo heart` with new output paths. Lock and start a separate record for each. These are reconstructions from existing fictional tables. A source export may lack comparable links or have uncertain values.
+Start separate practice records for `move.json` and `heart.json`. From source, use `--demo move` or `--demo heart` with a fresh output path. Never mix fiction and personal files.
 
 ## Prepare an approved export locally
 
-A hosted assistant may explain the steps using invented labels. Only the person or an approved, entirely local helper should process a private file. Confirm the person, chart, dates and permission first. Prepare one source system and one person per input package. Record which reports were unavailable. After separately verifying more than one provider for the same person, follow [Combining verified sources](multi-source.md) to start a separate combined record.
+Hosted assistants give directions using fiction. Only a fully local helper authorized for specific sources may prepare personal records. First match each file and issuer privately to the original chart. A CDA chart identifier may be a computed alias. The helper handles conversion, source metadata, duplicate checks, labels and any technical comparison. The person signs in privately and confirms the original charts.
 
 ### Open the original FHIR file
 
-In **FHIR** → **Full record · FHIR R4**, select one JSON file up to 16 MiB. The viewer looks for a common HTTPS service base in the entries’ `fullUrl` values. Check the issuing system and person before applying. If the file uses only local IDs, open **Source details if needed** → **Issuing system** and enter a verified label. **Document label** defaults to `FHIR export` when blank. If using a custom label, keep it consistent for that export. Changing a custom label can require review.
-
-**Find the FHIR issuer privately.** In a local text viewer, look for an entry’s `fullUrl`. For `https://example.invalid/site/fhir/Observation/abc`, remove `/Observation/abc`. The issuer is `https://example.invalid/site/fhir`. Keep the entire service path. Check that the other REST addresses agree. Never open those links or include credentials, a query or a fragment. If there are only local IDs or in-file UUIDs, verify the assigning system with the exporter and use one stable label for that system. Stop if the source is unclear. Reuse the issuer for updates and the same document label for repeats of that report.
+The viewer reads [supported FHIR files](fhir.md) locally without Python. The issuing system normally comes from the common HTTPS service base in Bundle entry addresses. If a file lacks a source, select it alone. Use **File types and source details** → **Issuing system for a single file** and enter the [verified system](fhir.md#identify-the-source). Reuse that label for updates. Do not use a private link or guess the source.
 
 ### Optional Python package route
 
-Use this route for supported clinical documents or to prepare a separate FHIR package, for example when combining verified sources. From the extracted kit’s source folder containing `scripts/prepare.py`, use Python 3.9 or later. Choose an existing private folder outside the kit. The paths below are fictional. Substitute the actual local paths, a new output filename and the verified issuer. Keep names, patient identifiers and clinical details out of shell arguments and filenames. Shell history can retain them.
+For [clinical documents](documents.md) or a separate labeled handoff, a trusted local assistant can use [the offline agent](local-agent.md). These examples use fictional paths from the matching source directory. Use an existing private folder outside the kit and a new output path. Shell history may retain arguments. Keep names and personal identifiers out of filenames and commands.
 
 ```sh
-python3 -B scripts/prepare.py --fhir ../../private/export.json --issuer https://example.invalid/site/fhir --document-id batch-a --out ../../private/intake-a.json
-python3 -B scripts/prepare.py --document ../../private/report.xml --issuer example-system --document-id report-b --out ../../private/intake-b.json
+python3 -B scripts/agent.py --fhir ../../private/export.json --issuer https://example.invalid/site/fhir --document-id batch-a --out ../../private/intake-a.json
+python3 -B scripts/agent.py --document ../../private/report.xml --issuer example-system --document-id report-b --out ../../private/intake-b.json
 ```
 
-- **[FHIR](fhir.md).** The reader accepts selected R4 resources and collection, document or searchset Bundles. Each input is limited to 16 MiB and 10,000 resources. It does not retrieve another page or open attachments. For a larger chart, request a smaller, self-contained export covering the visits of interest. Keep related resources together. Check for overlap and omissions when preparing additional files.
-- **[Structured documents](documents.md).** The document adapter handles supported CDA XML, XDM archives and HL7 v2 ORU messages. It extracts selected structured entries. Review the source narrative separately, including tests with no matching structured record. Count a result shown in both places only once.
-- **Identity.** Use the original identifier and assigning system. An alias can itself be identifying. Different adapters may produce different aliases for the same person. Never edit an identifier to force a match. Reconcile uncertain records separately. The [multi-source workflow](multi-source.md) requires an explicit private roster. It never guesses who owns an export.
-- **Review.** Conversion can omit unsupported material or stop for ambiguity. Review warnings, count reconciliation, a busy day, an original and a correction, dates, units, source links and any missing reports. Resolve conflicts individually. Retain the latest verified file and the old viewer until the updated file reopens correctly.
+The agent writes an `lhv-agent-1` handoff containing the unchanged `lhv-intake-1` package and separate navigation labels. `scripts/prepare.py` creates a plain intake package. Both use one source and one person per input. Neither overwrites existing output. The viewer also checks labels against its local catalog and can generate labels without a separate model. The optional model is for trusted offline use only.
 
-The converter reads a single file per invocation and refuses to overwrite an output. A successful conversion does not guarantee the package meets every viewer constraint. The viewer rechecks each entry. If it rejects a source, preserve it, compare it privately with the supported fields, and use a note for uncertain information.
+Some structured content may be unavailable. Keep attachments, narrative reports and missing pages separate. Ask the provider for a self-contained export when entries are incomplete or too large. Never edit original identifiers to force a match.
 
 ## Follow a question through a large export
 
-Suppose the question is “Which blood count results came back around two visits?” Start with the local viewer and the original export or a prepared package. Keep the raw export for checking.
+Suppose the question is “Which blood count results came back around two visits?” Import the source through **EHR files**, then explore the saved record.
 
-1. Choose **FHIR** → **Review file** for the export or **Package** → **Review package** for a prepared file. In **Review source package**, check the person, issuer, dates, counts and **Source checks** against the originals. Review the names and counts of skipped types, any missing pages and unresolved references. Inspect **Decisions** for revisions and verify new entries across all pages before **Apply reviewed package**.
-2. In **Care timeline**, open each dated visit. If available, choose **Open episode of care** and check **Visits in this episode**. The episode summary is a clinical note and adds no visit. Read **Care & follow-up** and search for the panel under **Results** → **Lab results**. Check **Other measures** and **Missing** too. Only an explicit standard lab category marks a FHIR lab. A nearby reading without a documented visit link can still appear in **Compare visits**.
-3. Open one result and expand **Source and classification**. Trace its date, unit, specimen, method, report and revision to the original. Use [clinical groups](../clinical/groups.md) to find related tests in **Trends**. Choose comparable series for the question. Check **Changes** for contributing dates and exclusions. Keep missing reports and unresolved evidence visible in **Clinical Notes**.
-4. Save the question and tests in **My focus**, then save, lock and reopen the encrypted record. Verify both visits, one linked reading and any replaced version in **History**. For updates, use **Add data** → **FHIR** with the revised export or **Add data** → **Package** with the revised package. Recheck earlier dates and the original source when a report changes.
+1. In **Care timeline**, open each dated visit. If available, choose **Open episode of care** and check **Visits in this episode**. The episode summary is a clinical note. It adds no visit.
+2. Read **Care & follow-up** and search for the panel under **Results** → **Lab results**. Check **Other measures** and **Missing** too. Only an explicit standard lab category marks a FHIR lab. A nearby reading without a documented visit link can still appear in **Compare visits**.
+3. Open one result and expand **Source and classification**. Use [clinical groups](../clinical/groups.md) to find related tests in **Trends**. Check **Changes** for contributing dates and exclusions. Keep missing reports and unanswered questions in **Clinical Notes**.
+4. Save the question and tests in **My focus**, then save, lock and reopen the encrypted record. Check both visits, one linked reading and any replaced version in **History**.
 
 ## Format for an approved local adapter
 
@@ -112,7 +107,7 @@ Use UTF-8 JSON. Every top-level key below is required. Use empty arrays for sect
 | Field | Meaning and rules |
 | --- | --- |
 | `patient` | An exact local alias up to 80 characters. Each result must carry this alias. `Patient/Demo` is reserved. |
-| `issuer` | Stable source namespace. The viewer and FHIR reader accept up to 256 characters. The structured document converter accepts up to 160. A different issuer is blocked after the first package. |
+| `issuer` | Stable source namespace. The viewer and FHIR reader accept up to 256 characters. The structured document converter accepts up to 160. Additional issuers retain separate source identities. |
 | `results[].row` | The [15 supported CSV fields](imports.md#csv), as strings. Include `patient`, `date`, `test` and `source`. A numeric reading needs `value` and `unit`. Specify `status` explicitly. Preserve qualifiers, local collection date, time precision and offset. |
 | `results[].meta.id` | Required stable source identifier, up to 256 characters. It must distinguish individual components and draws and persist across revisions. Exclude correctable values or labels from a stable ID. |
 | `results[].meta.lab` | Required JSON boolean. Only mark a lab result true when the source supports that classification. |
@@ -120,12 +115,13 @@ Use UTF-8 JSON. Every top-level key below is required. Use empty arrays for sect
 | `method`, `system`, `unitCode` | Optional metadata strings, each up to 512 characters. Preserve documented method, code system and unit code. No automatic coding is implied. |
 | `qualitative` | Optional original text, up to 512 characters. Use an empty row value, numeric status `missing` and a nonempty note describing the qualitative result. This preserves the finding without inventing a number. |
 | `issued` | Optional report date or timestamp. Keep it separate from collection time. |
+| `updated` | Optional source update instant with seconds and a known offset. Keep it distinct from the collection and issue dates. |
 | `visitId` | Optional documented reference to a visit or episode note. A nearby date alone cannot establish the relationship. |
 | `notes[]` | Each entry requires `id`, `revision`, `date`, `kind` and `text`. IDs and revisions use 1–80 ASCII letters, digits, dots, underscores, colons or hyphens. Text may contain up to 4,000 characters. Include only supported optional fields below. |
 | `encounters[]` | Each item requires a matching dated visit or episode note in this package and the same `id`. Optional fields are source `kind` (160 characters), `start`, `end` and `episodeId` (256 characters). Preserve a source label such as “Teaching visit” even if the broad type is Other. |
 | `warnings[]` | Up to 1,000 distinct messages of up to 1,000 characters. Record limitations in general terms. Keep original reports for review. |
 
-The optional note fields are `source`, `author`, `specialty`, `status`, `topic`, `visitId`, `through`, `encounterKind` and `review`. Use `Visit` or `Episode` for an encounter. Broad types are Clinic, Therapy, Urgent, Emergency, Admission, Surgery, Follow-up, Telehealth, Planned admission and Other. For a multiday visit, set `through` to the final documented date. Start and end dates must match the visit dates. Keep a date-only source date-only. Timestamps may include minute precision, seconds, a fractional second and an offset. An undocumented end time remains unknown.
+The optional note fields are `updated`, `source`, `author`, `specialty`, `status`, `topic`, `visitId`, `through`, `encounterKind` and `review`. Use `Visit` or `Episode` for an encounter. Broad types are Clinic, Therapy, Urgent, Emergency, Admission, Surgery, Follow-up, Telehealth, Planned admission and Other. For a multiday visit, set `through` to the final documented date. Start and end dates must match the visit dates. Keep a date-only source date-only. Timestamps may include minute precision, seconds, a fractional second and an offset. An undocumented end time remains unknown.
 
 The FHIR reader stores an EpisodeOfCare resource separately as a `Clinical note` with topic `Episode of care` and source `EpisodeOfCare/id`. It uses the same identifier as the `episodeId` on each explicitly linked encounter from that source. The episode dates and status remain in its text. An episode summary cannot serve as a visit link for results.
 
@@ -142,19 +138,25 @@ Recheck current medication entries after a change to the record. The viewer clea
 
 ## Reconciliation and limits
 
-The viewer evaluates each package against the open record before applying anything. Its [source ledger](../src/ledger.js) tracks the issuer, stable result IDs, earlier result metadata, imported note IDs and earlier note versions inside the encrypted record.
+The viewer builds a complete candidate before chart confirmation. The [source ledger](../src/ledger.js) stores the issuer, stable result and entry IDs, earlier versions and source details inside the encrypted record. The [import logic](../src/package.js) compares documented source dates. A filename, selection order, collection date or arbitrary version label cannot establish revision order.
 
-| Preview state | Action |
+| Outcome | What the viewer does |
 | --- | --- |
-| New | Verify the source and applicability before applying. |
-| Duplicate | Skip the unchanged version. |
-| Conflict | Compare both versions. Keep the saved entry or replace it and preserve the earlier version. This includes a correction that adds a collection time. |
-| Older version | Skip an exact previous snapshot already in history. Never infer chronology from arbitrary revision labels. |
+| New or unchanged | Adds a distinct source entry once. Keeps separate draws with different IDs even when their displayed details match. Skips recognized repeats and older versions. |
+| Supported correction | Replaces a matched reading with a clearly newer corrected version when source evidence and links permit. Retains the prior version in **History**. |
+| Conflicting result | Moves both versions into **History**. Neither counts toward trends, calculations or summaries. Replaying the result cannot clear the hold. An unambiguous source correction with a timestamp later than all earlier versions can restore a held single result. |
+| Changed panel | A change in the set of components holds the panel as a unit. Rebuild a fresh record from an authoritative export. Keep the old encrypted record for history and separately authored notes. |
+| Observation withdrawal | An explicit `cancelled` or `entered-in-error` status retires the matching FHIR Observation and its own components. Historical versions remain in **History**. Later replays stay out of current views. Separate observations referenced by the panel stay independent. Omission alone removes nothing. |
+| Clinical note update | Applies a supported newer revision. If the change is ambiguous, skips it with a warning. The earlier note may remain visible and be outdated. Ambiguous imported medication administrations are set aside. Check the source before relying on them. An explicit supported [medication withdrawal](fhir.md#read-a-medication-entry) has its own handling. |
 
-Two results with distinct source IDs can have the same patient, date, time, source, test, code, specimen and panel. The preview flags these for review. Verify they represent separate draws before applying. The viewer retains both sets of original fields, source references and visit links. A matching manual or basic CSV result has no source ID, so the viewer stops for reconciliation. Never invent distinguishing data. Identifiers scoped to one export may fail to recognize a corrected record in a second export. If earlier records are withdrawn, reconcile them separately. Omission alone never deletes a stored result.
+A matching manual, CSV or basic FHIR result can block a source import because it lacks the stable ID. Avoid overlapping imports through different routes. Use a separate record for the authoritative source. Never invent distinguishing details. After updates, check saved filters and selections. A changed series can disappear from saved focus.
 
-If you linked a result yourself and neither package supplies a visit, check the original before choosing **Replace and keep the verified visit link** or **Replace and remove the visit link**. Both choices preserve the earlier result in **History**. If the source now specifies a visit, its link supersedes a local one when you accept the revision. Check warnings about a changed or removed visit link or lab setting. Verify **Care timeline** afterwards.
+| Limit | Scope |
+| --- | --- |
+| 48 MiB | All files selected together in **EHR files**. Use another batch for remaining files. |
+| 16 MiB, 10,000 resources, 5,000 results and 1,000 clinical entries | Each original FHIR R4 JSON export. Keep references and linked resources together. |
+| 24 MiB | Each output of the optional Python preparation tools. Individual adapters have additional limits. |
+| 15,000 current results and 3,000 current clinical entries | A protected record with an EHR ledger, including combined sources. A basic record without a ledger supports 5,000 results and 1,000 notes. |
+| 10,000 historical results and 5,000 earlier imported notes | Per protected record. Metadata, warnings, saved selections and history must also fit the encrypted payload. |
 
-Apply source corrections through an updated full FHIR export or prepared package. Separately authored notes and manual observations remain available. Recheck the visit link and saved focus after a correction because changed series can drop out of the saved selection. A result from CSV or **Basic results only** does not acquire an external identity automatically.
-
-Input packages are limited to 24 MiB. Individual adapters have additional limits. The encrypted payload must also fit after source metadata and history are added. Limits per record include 5,000 current results, 10,000 historical result versions, 1,000 current notes and 5,000 earlier imported notes. The existing `lhv-1` encryption envelope remains unchanged. New records can contain an optional version 1 ledger. Older viewers may reject these records. Always retain a verified backup and the matching viewer.
+The `lhv-1` encryption envelope remains unchanged. New fields in the record can prevent older viewers from opening it. Retain a verified backup and the matching viewer.

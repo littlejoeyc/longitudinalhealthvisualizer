@@ -7,7 +7,7 @@ const path = require('node:path');
 const web = require('node:crypto').webcrypto;
 const read = p => fs.readFileSync(p,'utf8');
 const prompt = read('PROMPT.txt').trim();
-const version = '0.2.0-preview.4';
+const version = '0.2.0-preview.5';
 for(const doc of ['START-HERE.md','README.md','docs/quick-start.md']){
  const s=read(doc);
  assert(s.includes('v'+version),doc);
@@ -37,7 +37,7 @@ function walk(folder){
  }
 }
 walk('.');
-const pre = ['import','vault','catalog','care','ledger','dimensions','metrics','insights'].map(s=>read('src/'+s+'.js')).join('\n;\n');
+const pre = ['import','vault','catalog','care','ledger','withdraw','dimensions','metrics','insights'].map(s=>read('src/'+s+'.js')).join('\n;\n');
 // Run real session transitions with the screen and download controls detached.
 const stub = {addEventListener(){},replaceChildren(){},hidden:true,open:false};
 const attach = '  for (const node of document.querySelectorAll(\'[data-action]\'))';

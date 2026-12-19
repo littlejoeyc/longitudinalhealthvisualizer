@@ -1,18 +1,18 @@
 # Prepare a clinical document on your device
 
-Use this route in **v0.2.0-preview.4** if the practice supplied a structured document. A text-only visit summary or scanned file needs manual review. The converter reads selected structured entries. Compare its output with the original before accepting it, especially if a result appears only in a narrative.
+For **v0.2.0-preview.5**, a fully local helper can prepare supported structured documents. A text-only summary or scan may need a new structured export. The reader can miss results found only in narrative text.
 
 ## Try the local converter
 
-Use the [intake instructions](intake.md) and start with an invented example. The following command illustrates a single approved file. Run it from the matching source directory in a fully local environment. Keep the input and output in a separate, private directory. Use neutral paths and labels since a command can remain in shell history.
+Use the [local agent guide](local-agent.md) and [intake instructions](intake.md). First match the exact file and issuer privately to the original chart. The CDA chart identifier may be a computed alias. This example uses invented paths. Run the command from the matching source directory only in an approved local environment. Keep input and output outside the software. Use neutral labels since commands can remain in shell history.
 
 ```sh
-python3 -B scripts/prepare.py --document ../private-copy/export.xml --issuer local-a --document-id report-a --out ../private-copy/review.json
+python3 -B scripts/agent.py --document ../../private-copy/export.xml --issuer local-a --document-id report-a --out ../../private-copy/review.json
 ```
 
-The output is **unencrypted**. Keep it out of online services, the source tree and public demos. Use a stable issuer label for a single issuing system. Keep a private index linking each report label to its original document. Do not reuse labels to force a match.
+The agent produces a labeled handoff. `scripts/prepare.py` can produce an ordinary package with the same arguments. Both outputs are **unencrypted**. Keep them away from online services and public examples. The helper should use a stable issuer for each system and a private index of document labels.
 
-In the matching offline viewer choose **Start a record** → **Package** → **Review package**. For an update, first open the latest verified encrypted record and choose **Add data**. Check the chart, source, dates, units, status, encounter links and warnings against the original. Resolve differences before **Apply reviewed package**. Save, lock and reopen a new encrypted copy. Check where the original and the intermediate file remain.
+Choose **Start a record** → **EHR files** or open the latest verified encrypted record and choose **Add data** → **EHR files**. Select the prepared JSON and choose **Check files**. At **Confirm source charts**, check each original chart and the open record. If they belong together, tick the box and choose **Import records**. The viewer handles source revisions and [unresolved results](intake.md#reconciliation-and-limits). Save, lock and reopen a new encrypted copy.
 
 ## What this reader recognizes
 
@@ -30,9 +30,9 @@ A date without a time stays a date. A local time with seconds or a zoned minute 
 
 ## Identity, updates and limits
 
-- Use one issuer, source type and patient identifier with its assigning authority per record. The reader derives a stable private alias from these fields. Treat the alias as sensitive. Check record ownership even if aliases match. A change to the issuing system or source type may require independent reconciliation.
-- CDA result identities use the supplied identifier where available. Without one, an observation receives a document-local position and a warning. Check reordered documents and overlapping exports manually. ORU uses OBX-21 or a combination of the order identifier, test system, code and sub-ID. Ambiguous repeated order results stop conversion.
-- The viewer still enforces its own identity, value, size and date checks. An unsupported result, a conflicting revision or two observations that the viewer cannot distinguish can stop a package. Distinct stable identifiers can preserve two draws with identical visible details. Check both against their original documents. Keep both originals and resolve the discrepancy privately. Never invent a collection time or alter a source identifier to bypass a conflict.
+- Use one issuer, source type and patient identifier with its assigning authority per document. The reader derives a stable private alias from these fields. Treat the alias as sensitive. Check record ownership even if aliases match. A change to the issuing system or source type may require independent reconciliation.
+- CDA result identities use the supplied identifier where available. Without one, an observation receives a document-local position and a warning. A trusted local helper should check reordered documents and overlapping exports. ORU uses OBX-21 or a combination of the order identifier, test system, code and sub-ID. Ambiguous repeated order results stop conversion.
+- The viewer still enforces its own identity, value, size and date checks. Unsupported content and repeated IDs within one package can stop that package. Distinct stable identifiers can preserve two draws with identical visible details. Keep the originals. Request a definitive export if the source is unclear. Never invent a collection time or alter a source identifier to bypass a conflict.
 - Use one input of at most 24 MiB. Individual XML or ORU documents are limited to 12 MiB. The ZIP reader limits the archive to 512 members and 48 MiB expanded. It reads XML into memory without extracting files. DTDs, entity declarations, encrypted archives, unsafe paths and unsupported compression are refused. The reader does not open external links or execute embedded instructions.
 
 These are scoped readers for review. They do not establish standards conformance or completeness. Ask the practice for another export or enter verified items manually when the file falls outside these limits.

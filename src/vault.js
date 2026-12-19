@@ -3,14 +3,14 @@ const Vault = (() => {
   // The version fixes the encoding, KDF, algorithm, tag length and schema.
   // Untrusted files cannot choose the work factor or trigger a weaker mode.
   const format = 'lhv-1';
-  const maxFile = 32 * 1024 * 1024;
-  const maxData = 24 * 1024 * 1024 - 1024;
+  const maxFile = 64 * 1024 * 1024;
+  const maxData = 48 * 1024 * 1024 - 1024;
   const rowFields = [
     'patient', 'date', 'time', 'test', 'value', 'unit', 'low', 'high',
     'source', 'flag', 'status', 'note', 'code', 'specimen', 'panel'
   ];
   const noteLimits = {
-    id: 80, revision: 80, source: 200, author: 160, specialty: 120,
+    id: 80, revision: 80, updated: 48, sourceVersion: 64, source: 200, author: 160, specialty: 120,
     status: 80, visitId: 80, topic: 160, through: 10, encounterKind: 40
   };
   const reviewLimits = {
@@ -94,6 +94,7 @@ const Vault = (() => {
       if (['id', 'revision', 'visitId'].includes(key)) identifier(value);
       validated[key] = value;
     }
+    if (validated.updated) Withdraw.updated(validated.updated);
     check(!validated.revision || validated.id);
     check(!validated.visitId || validated.visitId !== validated.id);
     if (validated.through || validated.encounterKind) {
@@ -112,8 +113,8 @@ const Vault = (() => {
 
   // A print selection may consist solely of notes. It never needs an alias.
   function selection(results, entries, ledger = false, print = false) {
-    check(Array.isArray(results) && results.length <= 5000
-      && Array.isArray(entries) && entries.length <= 1000);
+    check(Array.isArray(results) && results.length <= (ledger ? 15000 : 5000)
+      && Array.isArray(entries) && entries.length <= (ledger ? 3000 : 1000));
     const rows = Array.from(results, row);
     const notes = Array.from(entries, note);
     const ids = new Set();
@@ -271,7 +272,7 @@ const Vault = (() => {
   function record(input) {
     const named = input && own(input, 'patient');
     fields(input, named ? ['rows', 'notes', 'history', 'patient'] : ['rows', 'notes', 'history'],
-      named ? ['focus','links','ledger','repairs','choices'] : []);
+      named ? ['focus','links','ledger','repairs','choices','agentLabels'] : []);
     check(Array.isArray(input.history) && input.history.length <= 10000);
     const {rows, notes} = selection(input.rows, input.notes, own(input,'ledger'));
     const history = Array.from(input.history, row);
@@ -306,6 +307,10 @@ const Vault = (() => {
       validated.ledger = Ledger.validate(input.ledger, {...validated,links:input.links});
       current.clear();
       for (const r of rows) current.add(Ledger.key(validated,r));
+    }
+    if (own(input,'agentLabels')) {
+      check(!!validated.ledger);
+      validated.agentLabels = Agent.validate(validated,input.agentLabels);
     }
     if (own(input, 'focus')) validated.focus = focus(input.focus, validated);
     if (own(input,'links')) {
@@ -469,6 +474,7 @@ const Vault = (() => {
     // Copy only the selected qualitative finding. Never substitute a comment,
     // and keep the original data and numeric eligibility unchanged.
     if (typeof Ledger !== 'undefined') rows.forEach((r,i) => {
+      r.source = Ledger.displaySource(selectedRows[i]);
       const value = Ledger.qualitative(selectedRows[i]);
       if (value) {
         r.value = value;
