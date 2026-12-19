@@ -93,21 +93,24 @@ const Plot = (() => {
     return { ticks, y };
   }
 
-  function references(layer, points, y, individualLimits) {
-    const first = points[0], last = points[points.length - 1];
-    if (!points.some(p => !p.blank && (p.low !== null || p.high !== null))) return '';
-    // Extend a band only between actual draws with the same complete interval.
-    if (!individualLimits && first.x !== last.x && first.low !== null && first.high !== null &&
-      first.low < first.high && points.every(p => !p.blank && !p.sign && !Dimensions.conflict(p.row) &&
-        p.low === first.low && p.high === first.high)) {
-      const top = y(first.high), bottom = y(first.low);
-      layer.append(svg('rect', { class: 'plot-band', x: pct(first.x), y: top, width: pct(last.x - first.x),
-        height: bottom - top }), ...[top, bottom].map(h =>
-        line('plot-edge', pct(first.x), pct(last.x), h, h)));
-      return 'band';
+  function references(layer, {runs, guides, caps}, y, keys) {
+    for (const {first, last} of runs) {
+      const heights = [first.high, first.low].filter(v => v !== null).map(y);
+      if (heights.length === 2) {
+        keys.add('band');
+        layer.append(svg('rect', { class: 'plot-band', x: pct(first.x), y: heights[0],
+          width: pct(last.x - first.x), height: heights[1] - heights[0] }));
+      }
+      for (const h of heights) layer.append(line('plot-edge', pct(first.x), pct(last.x), h, h));
     }
-    for (const p of points) {
-      if (p.blank || (p.low === null && p.high === null)) continue;
+    if (guides.length) keys.add('guide');
+    for (const {first, last} of guides) {
+      for (const v of [first.high, first.low]) {
+        if (v !== null) layer.append(line('plot-guide', pct(first.x), pct(last.x), y(v), y(v)));
+      }
+    }
+    if (caps.size) keys.add('caps');
+    for (const p of caps) {
       const x = pct(p.x);
       const a = p.high === null ? y(p.low) - 7 : y(p.high);
       const b = p.low === null ? y(p.high) + 7 : y(p.low);
@@ -117,7 +120,6 @@ const Plot = (() => {
           width: 14, height: 2, transform: 'translate(-7 -1)' }));
       }
     }
-    return 'caps';
   }
 
   function mark(p, n, text, tab) {
@@ -506,8 +508,11 @@ const Plot = (() => {
     for (const { points: rows, n, gaps } of series) {
       const refs = svg('g', { class: color(n), 'aria-hidden': 'true' });
       if (gaps.size) keys.add('gaps');
-      const style = !extent && references(refs, rows, y, series.length > 1 || gaps.size > 0);
-      if (style) { graph.append(refs); keys.add(style); }
+      if (!options.positions) {
+        const plan = Chart.references(rows, gaps, x.data?.notes ?? options.events, series.length > 1);
+        references(refs, plan, y, keys);
+        if (refs.firstChild) graph.append(refs);
+      }
       for (const p of rows) p.y = p.text ? textLine : p.missing ? base : y(p.value);
     }
     for (const { points: rows, n, gaps } of series) {
@@ -580,7 +585,7 @@ const Plot = (() => {
     for (const lane of lanes)
       root.append(chart(x, lane, range, axis, options, cursors, keys, lanes.length > 1));
     const text = {
-      band: 'Reported interval', caps: 'Reported limits', bound: 'Bound only',
+      band: 'Reported interval', caps: 'Reported limits', guide: 'Guide across missing limits', bound: 'Bound only',
       flag: 'Report flag', corrected: 'Corrected', missing: options.positions?'No usable position':'Missing', text: 'T · Text result', event: 'Dated note'
     };
     const legend = x.div('plot-key');
@@ -593,6 +598,7 @@ const Plot = (() => {
     if (canNavigate) root.append(navigator(x, series, range, options));
     const help = [
       all.length && 'Select a point for details. Use ← and → to move between results.',
+      keys.has('guide') && 'Thin guides join matching limits across readings without numeric limits. No limits are inferred.',
       keys.has('gaps') && 'No intermediate value is assumed. Lines stop at missing or qualified results, across procedures or episodes with linked treatment on the first day, and after gaps over ' + Chart.maxLineDays + ' days. Timing alone cannot show cause.',
       keys.has('event') && 'Select a dashed note line or use Events below.',
       keys.has('text') && 'Choose a T to read the text result. These entries have no numeric value.',

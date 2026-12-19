@@ -1,6 +1,6 @@
 # Help a family bring records together
 
-**v0.2.0-preview.7 · Offline viewer**
+**v0.2.0-preview.8 · Offline viewer**
 
 Use [Longitudinal Health Visualizer on GitHub](https://github.com/littlejoeyc/longitudinalhealthvisualizer) to help turn EHR exports into **one downloadable, password-protected HTML dashboard per person**. The viewer and encrypted record travel together in a file that opens offline.
 
@@ -25,7 +25,7 @@ Use the [portal walkthroughs](portals.md) if needed. Give one action and the exp
 
 ## Prepare the record
 
-Open `LongitudinalHealthVisualizer-v0.2.0-preview.7.html` in a full browser. Resolve any warning about encrypted saving before opening private data. Practice with [two fictional exports](intake.md#try-the-whole-update-with-fiction-first). The read-only `Practice-Gallery.html` is for exploration only.
+Open `LongitudinalHealthVisualizer-v0.2.0-preview.8.html` in a full browser. Resolve any warning about encrypted saving before opening private data. Practice with [two fictional exports](intake.md#try-the-whole-update-with-fiction-first). The read-only `Practice-Gallery.html` is for exploration only.
 
 **In an authorized, fully local setup**, handle format identification, source checks, conversion, labeling, duplicate detection and review of changes for the family. Avoid technical questions when the files or documentation can answer them. Keep an account of missing pages, attachments, unsupported entries and skipped updates. Say what you could verify and what remains unknown. Never claim to have processed a private file from a hosted chat.
 
@@ -88,6 +88,7 @@ Consult the [enrichment guide](enrichment.md) when explaining which values came 
 
 - **Flags.** The review uses explicit flags on the most recent calendar day per series inside the chosen window. Check all draws on a tied date. Counts describe the file. They cannot rank urgency or rule out a problem.
 - **Comparison.** Different sources, units, codes, names and specimens are separate series. A common unit alone does not make two measures interchangeable. A panel can change within a series. The preview can separate recorded methods. Two missing methods cannot establish comparability. Review the originals. Retain both source limits when they differ. Never assign a population range to a person.
+- **Reference guides.** A thin line can connect matching limits across readings without numeric limits. Keep each missing interval unknown. Do not use the line to calculate a midpoint, flag or score. When the limits change, show each report separately.
 - **Analysis.** Scatter and correlation require exactly one row per series per calendar day, matching recorded times and an identified matching source. Missing values and bounds are excluded from exact calculations. Report the eligible count and exclusions. With fewer than three pairs or a constant series, do not report Pearson correlation. Repeated observations can move together over time for many reasons. Use the date view first.
 - **Temporary calculations.** Check the [eligibility rules](estimates.md). For a historical eGFR estimate, use only documented inputs and clinical context at collection. Keep the estimate separate from the original reported result. Compare a target only when the care team’s dated plan documents the goal, unit and applicable days. Leave the comparison blank if unsure. Temporary inputs and results do not enter the saved record.
 - **Treatment dates.** In **Medications** → **Compare treatment dates** → **Completed administrations**, check the medicine, dates and status against the original. An order alone can’t tell you whether someone received a dose. The next result may fall outside the selected dates. Timing alone can’t explain a change. Check for other visits and doses between the two dates. [Read the comparison rules](treatments.md).

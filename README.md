@@ -13,7 +13,7 @@ Use Longitudinal Health Visualizer, the open-source project at
 https://github.com/littlejoeyc/longitudinalhealthvisualizer
 to turn my EHR exports into one downloadable, password-protected
 HTML dashboard per person that opens offline. Follow START-HERE.md
-and AGENTS.md for v0.2.0-preview.7. If unavailable, ask only for the
+and AGENTS.md for v0.2.0-preview.8. If unavailable, ask only for the
 public guide.
 
 Explain what your service sees. If online or unsure, give directions
@@ -39,9 +39,9 @@ how to reopen the HTML, add records and preview a visit brief.
 
 ## Make your own dashboard
 
-**Only have this GitHub page?** Open the [blank viewer](offline/LongitudinalHealthVisualizer-v0.2.0-preview.7.html) and choose **Download raw file**. Or choose **Code** → **Download ZIP**, extract the ZIP and open the `offline` folder. It contains the same ready-to-use viewer and [guide](offline/START-HERE.html). No build or AI account is required.
+**Only have this GitHub page?** Open the [blank viewer](offline/LongitudinalHealthVisualizer-v0.2.0-preview.8.html) and choose **Download raw file**. Or choose **Code** → **Download ZIP**, extract the ZIP and open the `offline` folder. It contains the same ready-to-use viewer and [guide](offline/START-HERE.html). No build or AI account is required.
 
-In the **v0.2.0-preview.7** kit, both files are also at the top level. Open `LongitudinalHealthVisualizer-v0.2.0-preview.7.html` in a full desktop browser. Keep your exports and dashboards separate from the software.
+In the **v0.2.0-preview.8** kit, both files are also at the top level. Open `LongitudinalHealthVisualizer-v0.2.0-preview.8.html` in a full desktop browser. Keep your exports and dashboards separate from the software.
 
 1. **Get your exports.** Stop screen sharing and remote control. Sign in privately to your provider’s usual portal. Check whose chart is open and download a copy for yourself. Your AI can walk you through the [portal menus](docs/portals.md) using just their labels. Keep each person’s files in a separate private folder outside GitHub, the kit and synced folders.
 2. **Import files.** In the offline viewer, choose **Use your files**, then **Import medical records** → **EHR files**. Select one or more [FHIR JSON exports](docs/fhir.md) or [prepared files](docs/intake.md) for one person. The viewer checks them automatically. If a source is missing, use the [verified issuing system](docs/fhir.md#identify-the-source) for the file shown and choose **Check files**. For [other formats](docs/imports.md), a trusted, fully local [AI assistant](docs/local-agent.md) can identify and prepare supported files. Keep original reports.
@@ -64,6 +64,7 @@ With the full kit, to [practice an update](docs/intake.md#try-the-whole-update-w
 | Question | Where to start |
 | --- | --- |
 | How has a result changed? | Select a test in **Trends**. Use **My focus** to keep a question and up to eight series. Check the [inputs to past comparisons](docs/metrics.md) in **Changes**. |
+| Why does the shading stop? | A thin line connects matching limits across readings that lack numeric limits. The reading in the gap still has an unknown interval. Select it to check the source. |
 | What happened around a visit? | Start in **Care timeline**. [Compare visits](docs/episodes.md) distinguishes linked readings from nearby dates. [Treatment dates](docs/treatments.md) show timing alone. |
 | What’s missing? | Check the source notices and add a **Missing report** or **Question** in **Clinical Notes**. |
 | What should I take to an appointment? | In **Prepare for Visit**, choose **Review one-page brief**. Check the full preview before **Download one-page brief**. For a longer selection use **Print brief** → **Download summary**. |

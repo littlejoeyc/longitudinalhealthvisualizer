@@ -5,7 +5,7 @@ const fs = require('node:fs'), vm = require('node:vm');
 const crypto = require('node:crypto');
 const check = require('node:assert/strict');
 const read = name => fs.readFileSync(name, 'utf8');
-const load = ['import','vault','chart','catalog'].map(n => read('src/'+n+'.js')).join('\n;\n');
+const load = ['import','vault','dimensions','chart','catalog'].map(n => read('src/'+n+'.js')).join('\n;\n');
 const {Intake,Vault,Catalog,Chart} = vm.runInNewContext(
   load + '\n;({Intake,Vault,Catalog,Chart})',
   {crypto: crypto.webcrypto, TextDecoder,TextEncoder,atob,btoa}
