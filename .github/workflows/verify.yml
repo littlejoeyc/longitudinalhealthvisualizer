@@ -1,6 +1,12 @@
 name: Verify public offline build
 
 'on':
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: Type v0.1.0 to publish the six reviewed public files
+        required: true
+        type: string
   push:
     branches: ['**']
   pull_request:
@@ -9,6 +15,23 @@ name: Verify public offline build
 # Public reads use anonymous Git. No action, token scope or shared cache is needed.
 permissions: {}
 cache-mode: none
+
+concurrency:
+  group: ${{ github.event_name == 'workflow_dispatch' && 'release-v010' || github.run_id }}
+  cancel-in-progress: false
+env:
+  SOURCE: 65c3a8e7327e3cc84cb8206daa842915bf4cf58e5cf772aac8206e79f23f6194
+  EXPECTED: |-
+    4e05b4f079075181a23192e60f5a7ab3ee6b0bc9b67e00e1533efa7abc654b6d  Family_Health_Demos_V4.html
+    9c4b64138e0fdce8477271cff3ecccdf4779d5c9955939884691fcb774732df4  LongitudinalHealthVisualizer-v0.1.0.html
+    ae7aad0e6cc249312850862ecadc01dd754dc758aae29b8975916e9bcc043c20  START-HERE.html
+    7f303b33c9d525851207e9e6f1b64c05d128e0cf6857db3792ad01373777eddc  Family_Health_Demos_V4_Source.zip
+    e17a33f805e29c12d71f619dfb5809abd07c39f2cbddefb45df7b3932d3c181c  LongitudinalHealthVisualizer-v0.1.0-source.zip
+    c9446ec8504182b20ff0093da77349b015189ecf6aeccf2a35c4518115bc3bf4  SHA256SUMS.txt
+  GIT_TERMINAL_PROMPT: '0'
+defaults:
+  run:
+    shell: bash
 
 jobs:
   verify:
@@ -54,3 +77,104 @@ jobs:
           git diff --exit-code --quiet HEAD --
           extra=$(git ls-files --others)
           test -z "$extra"
+
+  build:
+    needs: verify
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.actor == github.repository_owner &&
+      github.repository == 'littlejoeyc/longitudinalhealthvisualizer' &&
+      github.event.repository.private == false &&
+      github.ref == 'refs/heads/main' && inputs.confirm == 'v0.1.0'
+    # The gallery ZIP uses the Apple system Python and its DEFLATE implementation.
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - name: Read the reviewed revision from public main without credentials
+        run: |
+          set -euo pipefail
+          git init -q --object-format=sha256 --initial-branch=main source
+          cd source
+          git -c credential.helper= fetch --quiet --no-tags "https://github.com/$GITHUB_REPOSITORY.git" refs/heads/main
+          test "$(git rev-parse FETCH_HEAD)" = "$GITHUB_SHA"
+          git merge-base --is-ancestor "$SOURCE" FETCH_HEAD
+          test "$(git rev-parse "$SOURCE^{tree}")" = d71d86fd22bd81ec78984f3f22f4f0d4b3a64bfee8808c05cd01eb7db5440713
+          git checkout --quiet --detach "$SOURCE"
+          test "$(git rev-parse HEAD)" = "$SOURCE"
+      - name: Reproduce all six files and verify exact bytes before upload
+        working-directory: source
+        run: |
+          set -euo pipefail
+          out="$GITHUB_WORKSPACE/release"
+          /usr/bin/python3 -B scripts/build.py "$out"
+          /usr/bin/python3 -B scripts/verify.py --require-gallery --package "$out/LongitudinalHealthVisualizer-v0.1.0-source.zip"
+          (cd gallery && /usr/bin/python3 -B pack.py --package "$out/Family_Health_Demos_V4_Source.zip")
+          cp gallery/dist/Family_Health_Demos_V4.html "$out/"
+          git diff --quiet --exit-code HEAD --
+          extra=$(git ls-files --others)
+          test -z "$extra"
+          cd "$out"
+          printf '%s\n' "$EXPECTED" | sed '$d' > SHA256SUMS.txt
+          test "$(find . -mindepth 1 | wc -l)" -eq 6
+          printf '%s\n' "$EXPECTED" | shasum -a 256 -c -
+      - name: Transfer only the verified public files to the fresh publishing runner
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # GitHub v7.0.2
+        with:
+          name: verified-v0.1.0
+          path: release/
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+
+  publish:
+    if: github.event_name == 'workflow_dispatch' && github.triggering_actor == github.repository_owner
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # GitHub v8.0.2
+        with:
+          name: verified-v0.1.0
+          path: release
+      - name: Verify the transfer independently without executing its contents
+        working-directory: release
+        run: |
+          set -euo pipefail
+          test "$(find . -mindepth 1 | wc -l)" -eq 6
+          test "$(find . -type f | wc -l)" -eq 6
+          printf '%s\n' "$EXPECTED" | sha256sum --strict --check -
+      - name: Create one new tag and publish only a verified draft
+        working-directory: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          repo="repos/$GITHUB_REPOSITORY"
+          tag=v0.1.0
+          test "$(gh api "$repo/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+          git init -q --object-format=sha256 "$RUNNER_TEMP/tag-check"
+          tags=$(git -C "$RUNNER_TEMP/tag-check" -c credential.helper= ls-remote --tags "https://github.com/$GITHUB_REPOSITORY.git" "refs/tags/$tag")
+          test -z "$tags"
+          existing=$(gh api --paginate "$repo/releases" --jq '.[] | select(.tag_name == "v0.1.0") | .id')
+          test -z "$existing"
+          # Create only, with no force or update path. A concurrent tag creation fails closed.
+          gh api -X POST "$repo/git/refs" -f ref="refs/tags/$tag" -f sha="$SOURCE" --silent
+          test "$(gh api "$repo/git/ref/tags/$tag" --jq .object.sha)" = "$SOURCE"
+          gh release create "$tag" --draft --target "$SOURCE" \
+            --title "Longitudinal Health Visualizer v0.1.0" \
+            --notes '**Start with START-HERE.html** for a portable guide, assistant prompt and ten record download walkthroughs. Download the files below and open them in a desktop browser.
+
+          - **Family_Health_Demos_V4.html** opens three fictional examples. Choose a story and select Care timeline to compare visits and results. The examples illustrate unusually long care histories. They do not predict outcomes or recommend treatment.
+          - **LongitudinalHealthVisualizer-v0.1.0.html** is the offline viewer. Try Explore demo before using your own records. Keep personal data off GitHub and use hosted assistants for directions only.
+          - **LongitudinalHealthVisualizer-v0.1.0-source.zip** includes the full source and tests. **Family_Health_Demos_V4_Source.zip** is the standalone gallery source. Check the five files with **SHA256SUMS.txt**.' \
+            *.html *.zip SHA256SUMS.txt
+          id=$(gh api --paginate "$repo/releases" --jq '.[] | select(.tag_name == "v0.1.0" and .draft) | .id')
+          [[ "$id" =~ ^[0-9]+$ ]]
+          gh api "$repo/releases/$id" --jq '.assets[] | [.digest, .name] | @tsv' \
+            | sed -E 's/^sha256:([0-9a-f]{64})[[:space:]]+/\1  /' | LC_ALL=C sort > "$RUNNER_TEMP/received"
+          printf '%s\n' "$EXPECTED" | LC_ALL=C sort | cmp - "$RUNNER_TEMP/received"
+          test "$(gh api "$repo/git/ref/tags/$tag" --jq .object.sha)" = "$SOURCE"
+          gh api -X PATCH "$repo/releases/$id" -F draft=false -f make_latest=true --jq .html_url
