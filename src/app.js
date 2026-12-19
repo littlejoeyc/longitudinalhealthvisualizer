@@ -1833,7 +1833,7 @@ const Client = (() => {
       return;
     }
     modal('About this tool', div('stack',
-      line('Longitudinal Health Visualizer · v0.2.0-preview.7', 'eyebrow'),
+      line('Longitudinal Health Visualizer · v0.2.0-preview.8', 'eyebrow'),
       title('One offline dashboard per person', 'h3'),
       line('No account or portal connection is needed. Only open records on a trusted device. Download a new password-protected dashboard after changes. Lock closes the record and clears this page.'),
       title('Reading the charts', 'h3'),

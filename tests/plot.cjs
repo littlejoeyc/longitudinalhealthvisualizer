@@ -146,6 +146,77 @@ assert.equal(find('band').length, 0);
 assert.equal(find('cap').length, 6);
 assert.equal(find('point')[1].firstChild.attrs.y, find('point')[3].firstChild.attrs.y);
 
+// Variable reported intervals remain local. Guides never fill, supply a cap,
+// assign a range position, or change the measured values and report flags.
+{
+  const e = '2024-03-04', f = '2024-03-05', g = '2024-03-06', h = '2024-03-07';
+  const start = row(a,'2',limits), middle = row(c,'10'), end = row(e,'3',{low:'0',high:'5.1'});
+  const changed = {low:'1',high:'6'};
+  const records = group([row(h,'3',changed), row(g,'2',changed), row(f,'3',limits),
+    end, row(d,'1'), middle, row(b,'4',limits), start]);
+  const snapshot = JSON.stringify(records);
+  find = plot([records],[a,h]);
+  assert.deepEqual(find('band').map(r=>[r.attrs.x,r.attrs.width]),
+    [['0%','12.5%'],['62.5%','12.5%'],['87.5%','12.5%']]);
+  assert.deepEqual(find('guide').map(r=>[r.attrs.x1,r.attrs.x2,r.attrs.y1,r.attrs.y2]),
+    find('edge').slice(0,2).map(r=>['12.5%','62.5%',r.attrs.y1,r.attrs.y1]));
+  assert.match(root.textContent,/Guide across missing limits/);
+  assert.equal(find('point').length,8);
+  assert.equal(find('flag').length,0);
+  assert.equal(find('cap').length,0);
+  assert.equal(find('link').length,7);
+  assert.doesNotMatch(find('point')[2].attrs['aria-label'],/Reference|flag/i);
+  find('point')[2].fire('click');
+  assert.equal(opened,middle);
+  assert.equal(JSON.stringify(records),snapshot);
+
+  const triplet = group([start,middle,end]);
+  find = plot([triplet],[a,e]);
+  assert.equal(find('guide').length,2);
+  assert.equal(find('band').length,0);
+  assert.deepEqual(find('cap').map(r=>r.attrs.x), ['0%','0%','100%','100%']);
+  for (const range of [[a,c],[c,e]]) {
+    find = plot([triplet],range);
+    assert.equal(find('guide').length,0);
+    assert.equal(find('key-guide').length,0);
+  }
+  for (const partial of [row(c,'1',{high:'5.1'}), row(c,'1',{low:'0'}), row(c,'1',changed),
+    row(c,'<1'), row(c,'',{status:'missing'}), {...middle,_uncertainGap:true}]) {
+    find = plot([group([start,partial,end])],[a,e]);
+    assert.equal(find('guide').length,0);
+    assert.equal(find('band').length,0);
+  }
+  // A repeated single upper limit keeps the direction ticks. An
+  // intervening result with both limits absent gets only a visual guide.
+  const upper = date => row(date,'1',{high:'5.10'});
+  find = plot([group([upper(a),upper(b),middle,upper(e)])],[a,e]);
+  assert.equal(find('band').length,0);
+  assert.equal(find('edge').length,1);
+  assert.equal(find('guide').length,1);
+  assert.equal(find('cap').length,3);
+  assert.equal(find('edge')[0].attrs.y1,find('guide')[0].attrs.y1);
+  find = plot([group([upper(a),middle,row(e,'1',{low:'5.10'})])],[a,e]);
+  assert.equal(find('guide').length,0);
+  assert.equal(find('cap').length,2);
+  find = plot([group([start,middle,end].map(r=>({...r,_meta:{unitCode:'other'}})))],[a,e]);
+  assert.equal(find('guide').length,0);
+  assert.equal(find('cap').length,4);
+  context.data = {notes:[{date:b,kind:'Procedure'}]};
+  find = plot([triplet],[a,e],{events:[]});
+  assert.equal(find('guide').length,0);
+  delete context.data;
+  find = plot([triplet,group([row(d,'2',{test:'Other'})])],[a,e],{overlay:true});
+  assert.equal(find('guide').length,0);
+  assert.equal(find('cap').length,4);
+  find = plot([triplet],[a,e],{positions:new Map([[start,{reference:{position:0}}],
+    [end,{reference:{position:0.5}}]])});
+  assert.equal(find('guide').length,0);
+  assert.equal(find('band').length,0);
+  assert.equal(find('limit').length,2);
+  assert.equal(find('midpoint').length,1);
+  assert.match(find('point')[1].attrs['aria-label'],/Position unavailable/);
+}
+
 const visit = {date:b, kind:'Visit', text:'A <b>detail</b>'};
 const report = {date:b, kind:'Report', text:'A second note'};
 const question = {date:d, kind:'Question', source:'Family', text:'Follow up'};
@@ -343,7 +414,8 @@ for(const [start,disruption,end,lo,hi,topic,duration] of [
     find=plot([long,normal],[older,d],{overlay});
     assert.equal(find('point').length,5);
     assert.equal(find('link').length,2);
-    assert.equal(find('band').length,0);
+    assert.equal(find('band').length,overlay ? 0 : 1);
+    if (!overlay) assert.equal(find('band')[0].attrs.x,find('point')[1].firstChild.attrs.x);
     assert.equal(find('gap').length,1);
     assert.match(find('gap')[0].textContent,/4383 days between exact readings/);
   }

@@ -1,12 +1,12 @@
-# Local release checks for v0.2.0-preview.7
+# Local release checks for v0.2.0-preview.8
 
 Use only invented records for these checks. Keep dated results privately with the version, commit, hashes, tested platform, reviewer and unresolved limitations. A build passing these checks does not authorize publication.
 
 ## Reproduce the local preview
 
-1. Start from the v0.2.0-preview.7 kit’s matching source directory. To reproduce it after publication, use the matching source tag. Work in a clean folder isolated from all personal records and prior version history. Review the complete file list, including hidden files, against the allowlist in [verify.py](../scripts/verify.py). Verify license scope and source provenance before running any code.
+1. Start from the v0.2.0-preview.8 kit’s matching source directory. To reproduce it after publication, use the matching source tag. Work in a clean folder isolated from all personal records and prior version history. Review the complete file list, including hidden files, against the allowlist in [verify.py](../scripts/verify.py). Verify license scope and source provenance before running any code.
 2. Check that the two `offline/` starters contain only the blank viewer and guide. Run `python3 -B scripts/verify.py --require-gallery` from the source root. It checks the inventory, content, prompt, internal links, portal routes, tests, policies and deterministic output. No installed package tree is needed. Review each warning or failure before continuing.
-3. Run `python3 -B scripts/build.py ../viewer-output` with a fresh destination. Compare the viewer, guide and practice gallery with the SHA-256 manifest. For the source archive, run `python3 -B scripts/verify.py --require-gallery --package ../LongitudinalHealthVisualizer-v0.2.0-preview.7-source.zip`. Repeat from the extracted archive and compare the exact bytes.
+3. Run `python3 -B scripts/build.py ../viewer-output` with a fresh destination. Compare the viewer, guide and practice gallery with the SHA-256 manifest. For the source archive, run `python3 -B scripts/verify.py --require-gallery --package ../LongitudinalHealthVisualizer-v0.2.0-preview.8-source.zip`. Repeat from the extracted archive and compare the exact bytes.
 4. Run `python3 -B scripts/pages.py ../site` from the source root, then `python3 -B scripts/pages.py --check ../site`. Follow the [gallery checks](../CONTRIBUTING.md#check-the-public-gallery). Verify that the only files are `_headers` and `index.html`, and that the latter matches the reviewed `Practice-Gallery.html` byte for byte. Confirm that no private record, editable viewer, upload workflow, source archive or development material is served.
 5. Read the built guide and viewer on a trusted desktop and a narrow screen. Check the actual target device’s file picker as well as layouts. Use a browser with scripting and Web Crypto. A file preview might show controls without making them work.
 
@@ -49,8 +49,8 @@ Inspect generated files offline. Verify filenames, hashes and the complete kit c
 
 | Asset | Expected first use |
 | --- | --- |
-| `LongitudinalHealthVisualizer-v0.2.0-preview.7.zip` | Extract into an empty folder. Compare the three HTML files with the verified local build. Verify all four fictional packages in `practice-json/`, three exports in `two-providers/` and `Fictional-Specialist-Brief.html` against reviewed copies. |
-| `LongitudinalHealthVisualizer-v0.2.0-preview.7.html` | Open locally, verify a **Practice a protected save** download by file picker and by dragging one file. Open all three examples, choose **Back to gallery** and then **Import medical records** with fictional exports. Check the password prompt by opening the new HTML directly. Check the optional data-only format too. |
+| `LongitudinalHealthVisualizer-v0.2.0-preview.8.zip` | Extract into an empty folder. Compare the three HTML files with the verified local build. Verify all four fictional packages in `practice-json/`, three exports in `two-providers/` and `Fictional-Specialist-Brief.html` against reviewed copies. |
+| `LongitudinalHealthVisualizer-v0.2.0-preview.8.html` | Open locally, verify a **Practice a protected save** download by file picker and by dragging one file. Open all three examples, choose **Back to gallery** and then **Import medical records** with fictional exports. Check the password prompt by opening the new HTML directly. Check the optional data-only format too. |
 | `START-HERE.html` | Navigate the guide offline, copy the entire prompt, expand each portal and check the displayed web addresses. |
 | `Practice-Gallery.html` | Open each of the three fictional dashboards offline. Confirm **Back to gallery** returns to the starting cards. Verify that no private record can be opened, started or imported. |
 

@@ -1,10 +1,10 @@
 # How to keep your record private
 
-Use the trusted offline viewer from the **v0.2.0-preview.7** kit or the repository’s `offline` folder on a private device. Keep each person’s original exports, saved dashboards and backups in a separate private folder outside GitHub, the kit and synced folders. Check where downloads and backups go before you begin.
+Use the trusted offline viewer from the **v0.2.0-preview.8** kit or the repository’s `offline` folder on a private device. Keep each person’s original exports, saved dashboards and backups in a separate private folder outside GitHub, the kit and synced folders. Check where downloads and backups go before you begin.
 
 The online gallery has fictional cases only. A private viewer or dashboard served from a remote website disables private file and password controls. Open your trusted local download instead.
 
-**A saved dashboard is one HTML file with a viewer and an encrypted record.** Only open the HTML directly if you made it yourself and trust the copy. HTML can run code. If you are unsure, open your trusted copy of `LongitudinalHealthVisualizer-v0.2.0-preview.7.html` instead. Choose **Open encrypted file** and select the saved `.html` or `.lhv`. The viewer reads the encrypted record as data without running code from the selected file.
+**A saved dashboard is one HTML file with a viewer and an encrypted record.** Only open the HTML directly if you made it yourself and trust the copy. HTML can run code. If you are unsure, open your trusted copy of `LongitudinalHealthVisualizer-v0.2.0-preview.8.html` instead. Choose **Open encrypted file** and select the saved `.html` or `.lhv`. The viewer reads the encrypted record as data without running code from the selected file.
 
 **If you use a hosted assistant, ask for directions only.** Keep records, identifying details, screenshots and sign-in information out of chat. An assistant that can use files on your computer may still send data to an online service. When unsure, use only the [public guide](../START-HERE.md) and invented examples.
 

@@ -2,7 +2,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
-const { plot } = vm.runInNewContext("'use strict';\n" + ['import','chart'].map(n => fs.readFileSync('src/'+n+'.js','utf8')).join('\n') + '\nChart', {});
+const { plot } = vm.runInNewContext("'use strict';\n" + ['import','dimensions','chart'].map(n => fs.readFileSync('src/'+n+'.js','utf8')).join('\n') + '\nChart', {});
 const row = (date, value, extra = {}) => Object.freeze({
   patient: 'Example-A', date, time: '', test: 'Example test', value, unit: 'u',
   low: '', high: '', source: 'Example clinic', flag: '', status: 'final',
@@ -57,6 +57,47 @@ assert.equal(countCaps(varied), 4);
 assert.equal(countCaps(plot([a, { ...b, high: '' }])), 3);
 assert.equal(countCaps(plot([{ ...a, low: '' }])), 1);
 assert.equal(countCaps(plot([{ ...a, low: '', high: '' }])), 0);
+
+// Runs retain their true endpoints. No interval belongs to a reading in a guide.
+{
+  const draw = (day, extra = {}) => row('2025-04-' + day, '3', {low:'1.0', high:'5.0', ...extra});
+  const empty = {low:'', high:''};
+  const readings = Object.freeze([draw('01'), draw('02'), draw('03',empty), draw('04',empty),
+    draw('05',{low:'1',high:'5'}), draw('06'), draw('07',{high:'6'})]);
+  const original = JSON.stringify(readings);
+  const svg = plot(readings);
+  const extents = Array.from(svg.matchAll(/class="chart-band" x="([\d.]+)%" width="([\d.]+)%"/g), m=>[+m[1],+m[2]]);
+  assert.deepEqual(extents, [[0,16.666667],[66.666667,16.666666]]);
+  assert.equal((svg.match(/class="chart-guide"/g)||[]).length,2);
+  assert.match(svg,/Guide across missing limits/);
+  assert.match(svg,/Reported range/);
+  assert.match(svg,/Reported limits/);
+  assert.equal(countCaps(svg),2);
+  assert.equal(dots(svg).length,7);
+  assert.doesNotMatch(svg.match(/data-point="2"[^>]+/)[0],/limit|flag/i);
+  assert.equal(JSON.stringify(readings),original);
+
+  const start = draw('01'), middle = draw('03',empty), end = draw('05');
+  for (const change of [{high:'6'}, {low:''}, {source:'Elsewhere'}, {test:'Another'},
+    {patient:'Example-B'}, {unit:'U'}, {specimen:'Sample B'}, {code:'Different'},
+    {_meta:{method:'Other'}}, {_meta:{issuer:'Other'}}, {_meta:{unitCode:'U'}}]) {
+    const split = plot([start,middle,{...end,...change}]);
+    assert.doesNotMatch(split,/chart-band|chart-guide/);
+  }
+  for (const value of ['<1','<=1','>9','>=9','']) {
+    const absent = row(middle.date,value,value ? {} : {status:'missing'});
+    assert.doesNotMatch(plot([start,absent,end]),/chart-band|chart-guide/);
+  }
+  // A procedure can fall on the exact reading with no limits and so leave
+  // both adjacent result segments intact. It still splits the guides.
+  assert.doesNotMatch(plot([start,middle,end],[{kind:'Procedure',date:middle.date}]),/chart-guide/);
+  assert.doesNotMatch(plot([start,middle,{...middle,time:'10:30'},end]),/chart-guide/);
+  assert.doesNotMatch(plot([start,{...middle,date:'2026-04-01'},{...end,date:'2027-04-02'}]),/chart-guide/);
+  const singles = plot([start,middle,end].map(r=>({...r,low:''})));
+  assert.equal((singles.match(/class="chart-guide"/g)||[]).length,1);
+  assert.doesNotMatch(singles,/chart-band/);
+  assert.equal(countCaps(singles),2);
+}
 
 // No invented response at a procedure. A linked treatment on the first
 // day of an episode establishes a line break even without a procedure code.

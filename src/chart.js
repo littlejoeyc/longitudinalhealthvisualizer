@@ -52,6 +52,48 @@ const Chart = (() => {
     return gaps;
   }
 
+  // A display plan shared by both charts. Never copy limits onto another row.
+  // Recheck breaks between the actual reference draws: a series of shorter
+  // measurement gaps can span a long break or conceal a procedure on a draw day.
+  function references(points, gaps, notes, individual = false) {
+    const caps = new Set(points.filter(p => p.value !== null && (p.low !== null || p.high !== null)));
+    const runs = [], guides = [], plan = {runs, guides, caps};
+    if (individual || caps.size < 2 || !Dimensions.compatible(points.map(p => p.row))) return plan;
+    const stops = caps.size === points.length ? gaps : breaks([...caps], notes);
+    let previous;
+    for (const [i, p] of points.entries()) {
+      const r = p.row;
+      // The importers accept only plain decimals for limits. Never treat
+      // a qualified measurement, invalid bound or ambiguous draw as a blank.
+      if (p.value === null || p.sign || r._meta?.qualitative || r._uncertainGap || Dimensions.conflict(r) ||
+          (r.low && !Number.isFinite(p.low)) || (r.high && !Number.isFinite(p.high)) ||
+          (p.low !== null && p.high !== null && p.low >= p.high) ||
+          points[i-1]?.x === p.x || points[i+1]?.x === p.x) {
+        previous = null;
+        continue;
+      }
+      if (!caps.has(p)) continue;
+      // A one-sided report is a distinct shape. It cannot complete a
+      // two-sided interval or bridge a change to the opposite limit.
+      if (previous && !stops.has(p) && previous.low === p.low && previous.high === p.high) {
+        if (points[i-1] !== previous) {
+          guides.push({first:previous, last:p});
+        } else {
+          const run = runs.at(-1);
+          if (run?.last === previous) run.last = p;
+          else runs.push({first:previous, last:p});
+          // One-sided caps retain the direction of the reported limit.
+          if (p.low !== null && p.high !== null) {
+            caps.delete(previous);
+            caps.delete(p);
+          }
+        }
+      }
+      previous = p;
+    }
+    return plan;
+  }
+
   function scale(points) {
     let min = Infinity, max = -Infinity;
     for (const p of points) {
@@ -107,12 +149,16 @@ const Chart = (() => {
       ${p.high === null ? '' : cap(a)}${p.low === null ? '' : cap(b)}`;
   }
 
-  function band(p, y) {
-    const a = y(p.high), b = y(p.low);
-    return `<rect y="${a}" width="100%" height="${round(b - a)}" fill="var(--teal)" opacity=".09"/>
-      <g stroke="var(--muted)" stroke-dasharray="4 4">
-        <line x2="100%" y1="${a}" y2="${a}"/><line x2="100%" y1="${b}" y2="${b}"/>
-      </g>`;
+  const complete = ({first}) => first.low !== null && first.high !== null;
+  function segment(pair, y, guide = false) {
+    const {first, last} = pair;
+    const heights = [first.high, first.low].filter(v => v !== null).map(y);
+    const fill = !guide && complete(pair) ?
+      `<rect class="chart-band" x="${first.x}%" width="${round(last.x - first.x)}%" y="${heights[0]}"
+        height="${round(heights[1] - heights[0])}" fill="var(--teal)" opacity=".09"/>` : '';
+    const stroke = guide ? 'class="chart-guide" stroke-width=".85" opacity=".65"' : 'stroke-dasharray="4 4"';
+    return fill + heights.map(h =>
+      `<line ${stroke} x1="${first.x}%" x2="${last.x}%" y1="${h}" y2="${h}" stroke="var(--muted)"/>`).join('');
   }
 
   function marker(p, y, gap) {
@@ -129,16 +175,24 @@ const Chart = (() => {
     </g>`;
   }
 
-  function key(left, hasLimits, shared, omitted) {
-    return `<g transform="translate(${10 - left} ${bottom + 54})" fill="var(--ink)">
+  function key(left, refs, omitted) {
+    const items = [];
+    if (refs.runs.some(complete)) items.push(['Reported range',
+      '<rect x="-8" y="-6" width="16" height="12" fill="var(--teal)" opacity=".09"/><path d="M-8 -6H8M-8 6H8" stroke="var(--muted)" stroke-dasharray="3 2"/>']);
+    if (refs.caps.size) items.push(['Reported limits',
+      '<path d="M-6 -6H6M0 -6V6M-6 6H6" stroke="var(--muted)" stroke-width="2"/>']);
+    if (refs.guides.length) items.push(['Guide across missing limits',
+      '<path d="M-9 0H9" stroke="var(--muted)" stroke-width=".85" opacity=".65"/>']);
+    // Stack extra entries so the key fits even on narrow screens.
+    const extra = Math.max(0, items.length - 1) * 20;
+    const text = `<g transform="translate(${10 - left} ${bottom + 54})" fill="var(--ink)">
       <path d="M-9 0H9" stroke="var(--teal)" stroke-width="2"/><circle r="4" fill="var(--teal)"/>
       <text x="16" y="4">Result</text>
-      ${!hasLimits ? '' : `<g transform="translate(88 0)">
-        ${shared ? '<rect x="-8" y="-6" width="16" height="12" fill="var(--teal)" opacity=".09"/><path d="M-8 -6H8M-8 6H8" stroke="var(--muted)" stroke-dasharray="3 2"/>'
-          : '<path d="M-6 -6H6M0 -6V6M-6 6H6" stroke="var(--muted)" stroke-width="2"/>'}
-        <text x="16" y="4">Reported ${shared ? 'range' : 'limits'}</text></g>`}
-      ${omitted ? `<text x="-9" y="29" fill="var(--muted)">${escape(omitted)}</text>` : ''}
+      ${items.map(([name, icon], i) =>
+        `<g transform="translate(${i ? 0 : 88} ${20*i})">${icon}<text x="16" y="4">${name}</text></g>`).join('')}
+      ${omitted ? `<text x="-9" y="${29+extra}" fill="var(--muted)">${escape(omitted)}</text>` : ''}
     </g>`;
+    return {text, height: extra + (omitted ? 96 : 71)};
   }
 
   // Keep the fixed-size SVG manageable on long records. Each break also
@@ -184,10 +238,7 @@ const Chart = (() => {
     const left = Math.max(56, ...ticks.map(t => 12 + 8 * t.label.length));
     const first = all[0].day, last = all[all.length - 1].day;
     const p0 = exact[0];
-    const bounded = exact.filter(p => p.low !== null || p.high !== null);
     const gaps = breaks(all, notes);
-    const shared = first !== last && !gaps.size && !omitted && p0.low !== null && p0.high !== null &&
-      p0.low < p0.high && exact.every(p => p.low === p0.low && p.high === p0.high);
     let path = '', previous = null;
     for (let i = 0; i < all.length; i++) {
       const p = all[i];
@@ -201,23 +252,28 @@ const Chart = (() => {
       if (previous && !gaps.has(p)) path += `M${previous.x} ${y(previous.value)}L${p.x} ${y(p.value)}`;
       previous = p;
     }
+    const refs = references(all, gaps, notes);
     const title = p0.row.test + ' (' + p0.row.unit + ') by date';
     const desc = 'Select a point to view the result. Lines stop at missing, qualified and multiple results on one day. ' +
-      'Lines also stop across procedures, episode starts with linked treatment and gaps over ' + maxLineDays + ' days. ' + omitted;
+      'Lines also stop across procedures, episode starts with linked treatment and gaps over ' + maxLineDays + ' days. ' +
+      (refs.guides.length ? 'Thin guides join matching limits across readings without numeric limits. No limits are inferred. ' : '') + omitted;
     const grid = ticks.map(t => `<line x2="100%" y1="${t.y}" y2="${t.y}" stroke="var(--line)"/>
       <text x="-14" y="${t.y + 4}" text-anchor="end">${t.label}</text>`).join('');
     // Only the line geometry stretches. The stroke keeps its original width.
     const line = path ? `<svg width="100%" height="${bottom}" overflow="visible"
       viewBox="0 0 100 ${bottom}" preserveAspectRatio="none">
       <path d="${path}" fill="none" stroke="var(--teal)" stroke-width="2.5" vector-effect="non-scaling-stroke"/></svg>` : '';
-    const height = bottom + (omitted ? 96 : 71);
+    const legend = key(left, refs, omitted);
+    const height = bottom + legend.height;
     const disclosure = gapKey(gaps, left, height + 6);
     return frame(title, desc, height + disclosure.height, left,
       grid + dates(first, last) +
-      (shared ? band(p0, y) : bounded.map(p => limits(p, y)).join('')) +
+      refs.runs.map(pair => segment(pair, y)).join('') +
+      refs.guides.map(pair => segment(pair, y, true)).join('') +
+      Array.from(refs.caps, p => limits(p, y)).join('') +
       line + exact.map(p => marker(p, y, gaps.get(p))).join('') +
-      key(left, bounded.length, shared, omitted) + disclosure.text);
+      legend.text + disclosure.text);
   }
 
-  return { plot, breaks, maxLineDays };
+  return { plot, breaks, maxLineDays, references };
 })();

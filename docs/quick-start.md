@@ -13,7 +13,7 @@ Use Longitudinal Health Visualizer, the open-source project at
 https://github.com/littlejoeyc/longitudinalhealthvisualizer
 to turn my EHR exports into one downloadable, password-protected
 HTML dashboard per person that opens offline. Follow START-HERE.md
-and AGENTS.md for v0.2.0-preview.7. If unavailable, ask only for the
+and AGENTS.md for v0.2.0-preview.8. If unavailable, ask only for the
 public guide.
 
 Explain what your service sees. If online or unsure, give directions
@@ -37,7 +37,7 @@ how to reopen the HTML, add records and preview a visit brief.
 
 ## Get ready
 
-From GitHub choose **Code** → **Download ZIP**, extract it and open the **offline** folder. For the **v0.2.0-preview.7** kit, use the top folder. Open `LongitudinalHealthVisualizer-v0.2.0-preview.7.html` in a full browser. You can explore all three cases offline. Choose **Back to gallery** to leave a case. To test the download, choose **Practice a protected save** and use a disposable password. Resolve any warning about encrypted saving before opening personal files.
+From GitHub choose **Code** → **Download ZIP**, extract it and open the **offline** folder. For the **v0.2.0-preview.8** kit, use the top folder. Open `LongitudinalHealthVisualizer-v0.2.0-preview.8.html` in a full browser. You can explore all three cases offline. Choose **Back to gallery** to leave a case. To test the download, choose **Practice a protected save** and use a disposable password. Resolve any warning about encrypted saving before opening personal files.
 
 **No files yet?** [Find your portal](portals.md). Your AI can guide you one screen at a time using menu labels alone. Stop screen sharing and remote control. Sign in privately, check whose chart is open and download a copy for yourself. If asked for a recipient or payment, stop and check with the practice. Keep each person’s records in a separate private folder outside the kit and synced folders.
 
