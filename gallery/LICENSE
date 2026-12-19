@@ -1,0 +1,19 @@
+Longitudinal Health Visualizer
+
+This project uses two licenses, according to the material in each file.
+
+* SPDX-License-Identifier: 0BSD
+  Original software, HTML, CSS, chart and icon code, build scripts, workflow
+  code and tests. This includes original software in the offline HTML.
+  See LICENSES/0BSD.txt.
+
+* SPDX-License-Identifier: CC0-1.0
+  Original documentation, agent instructions, independently authored clinical
+  groupings, original illustrations in src/*.svg, descriptions and invented
+  examples, including the corresponding content embedded in the application.
+  See LICENSES/CC0-1.0.txt.
+
+These terms cover only material the contributors have the right to license.
+Third-party works and license texts retain their own terms. See
+THIRD_PARTY_NOTICES.md. Neither license grants rights to anyone's records,
+personal information, trademarks or endorsement.

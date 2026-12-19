@@ -1,0 +1,93 @@
+'use strict';
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const { plot } = vm.runInNewContext("'use strict';\n" + fs.readFileSync('src/chart.js', 'utf8') + '\nChart', {});
+const row = (date, value, extra = {}) => Object.freeze({
+  patient: 'Example-A', date, time: '', test: 'Example test', value, unit: 'u',
+  low: '', high: '', source: 'Example clinic', flag: '', status: 'final',
+  note: '', code: '', specimen: '', panel: '', ...extra
+});
+const dots = svg => Array.from(svg.matchAll(/<g data-point="(\d+)" tabindex="0" role="button" aria-label="[^"]+" transform="translate\(0 ([\d.]+)\)">[\s\S]*?<circle cx="([\d.]+)%"/g),
+  m => ({ index: +m[1], x: +m[3], y: +m[2] }));
+const trend = /vector-effect="non-scaling-stroke"/;
+const countCaps = svg => (svg.match(/width="14" height="2"/g) || []).length;
+
+// Leap day, irregular spacing, unmodified input, and offsets crossing midnight.
+const irregular = plot(Object.freeze([
+  row('2024-03-03', '4'),
+  row('2024-02-28', '0'),
+  row('2024-02-29', '1', { time: '23:45:00-05:00', status: 'corrected' })
+]));
+assert.match(irregular, /^<svg xmlns="http:\/\/www.w3.org\/2000\/svg"/);
+assert.match(irregular, /2024-02-29, 23:45:00-05:00, 1 u, corrected/);
+assert.match(irregular, trend);
+const points = dots(irregular);
+assert.deepEqual(points.map(p => [p.index, p.x]), [[1, 0], [2, 25], [0, 100]]);
+assert.ok(points[0].y > points[1].y && points[1].y > points[2].y);
+assert.equal(points[0].y - points[1].y, (points[0].y - points[2].y) / 4);
+
+// Never fabricate an order within a day or bridge skipped results.
+const same = plot([row('2025-01-02', '-.6', { time: '10:30' }), row('2025-01-02', '+.2', { time: '11:40' })]);
+assert.deepEqual(dots(same).map(p => p.x), [50, 50]);
+assert.doesNotMatch(same, trend);
+const skipped = [
+  row('2025-01-03', '<.6'), row('2025-01-04', '<=9'),
+  row('2025-01-05', '>1'), row('2025-01-06', '>=2'),
+  row('2025-01-07', '', { status: 'missing' })
+];
+const gaps = plot([row('2025-01-02', '-1'), ...skipped, row('2025-01-08', '2')]);
+assert.deepEqual(dots(gaps).map(p => p.index), [0, 6]);
+assert.match(gaps, /1 missing · 4 with &lt; or &gt;/);
+assert.doesNotMatch(gaps, trend);
+assert.match(plot(skipped), /No exact numeric results/);
+assert.deepEqual(dots(plot(skipped)), []);
+assert.match(plot([]), /No results in this period/);
+
+// Shared ranges require matching complete bounds. Preserve original precision.
+const a = row('2025-02-01', '.10', { low: '0.00', high: '.20' });
+const b = row('2025-02-02', '.25', { low: '0', high: '.2' });
+const shared = plot([a, b]);
+assert.match(shared, /Reported range/);
+assert.match(shared, /\.10 u, Lower limit 0\.00, Upper limit \.20/);
+assert.equal(countCaps(shared), 0);
+const varied = plot([a, { ...b, high: '.30' }]);
+assert.match(varied, /Reported limits/);
+assert.equal(countCaps(varied), 4);
+assert.equal(countCaps(plot([a, { ...b, high: '' }])), 3);
+assert.equal(countCaps(plot([{ ...a, low: '' }])), 1);
+assert.equal(countCaps(plot([{ ...a, low: '', high: '' }])), 0);
+
+// A result can fall outside a one-sided limit. The limit still sets the domain.
+for (const item of [
+  row('2025-02-06', '8', { high: '2.5' }),
+  row('2025-02-07', '-5', { low: '2.5' })
+]) {
+  const svg = plot([item]);
+  const result = dots(svg)[0].y;
+  const cap = +svg.match(/<rect x="50%" y="([^"]+)" width="14"/)[1];
+  const stem = svg.match(/<line x1="50%" x2="50%" y1="([^"]+)" y2="([^"]+)"/);
+  assert.ok(cap >= 17 && cap <= 191 && result >= 17 && result <= 191);
+  assert.ok(item.high ? cap > result : cap < result);
+  // Short stems may extend 7px beyond the grid, inside the SVG's padding.
+  assert.ok(+stem[1] >= 10 && +stem[2] <= 198);
+}
+
+// Extreme inputs within import bounds, constant series and narrow differences.
+for (const values of [['0'], ['0.000000000001'], ['-1000000000000', '1000000000000'],
+    ['999999999999.999', '1000000000000'], ['-.05', '-.05'], ['.0229', '.0246']]) {
+  const svg = plot(values.map((value, n) => row('2025-02-0' + (n + 1), value)));
+  assert.doesNotMatch(svg, /NaN|Infinity|undefined/);
+  assert.equal(dots(svg).length, values.length);
+  const labels = Array.from(svg.matchAll(/text x="-14"[^>]*>([^<]+)</g), m => +m[1]);
+  assert.ok(labels.length >= 2 && labels.every(Number.isFinite));
+  assert.ok(labels.every((v, i) => !i || v > labels[i-1]));
+  assert.ok(labels[0] <= Math.min(...values) && labels.at(-1) >= Math.max(...values));
+}
+
+const unsafe = plot([{ ...a, test: 'A</title><image x="1">&', unit: "'u'", flag: '"><script>\u0000\ud800' }]);
+assert.doesNotMatch(unsafe, /<image|<script|\x00|\ud800/);
+assert.match(unsafe, /A&lt;\/title&gt;&lt;image x=&quot;1&quot;&gt;&amp;/);
+assert.match(unsafe, /&apos;u&apos;/);
+assert.doesNotMatch(unsafe, /&(?!amp;|lt;|gt;|quot;|apos;)/);
+console.log('Chart checks passed.');

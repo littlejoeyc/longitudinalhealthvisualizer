@@ -1,0 +1,68 @@
+/* SPDX-License-Identifier: 0BSD */
+.nb-layout {
+  display: grid;
+  grid-template-columns: minmax(16rem, 26%) minmax(0, 1fr);
+  align-items: start;
+  gap: 1.25rem;
+}
+.nb-sidebar { padding: 1.1rem; gap: .82rem; }
+.nb-sidebar summary, .nb-note summary { font-size: .91rem; }
+.nb-dates, .nb-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr));
+  gap: .72rem;
+}
+.nb-tree {
+  margin-block-start: .5rem;
+  max-height: 23rem;
+  overflow: auto;
+  scrollbar-width: thin;
+  padding: .3rem;
+}
+.nb-tree .stack {
+  gap: .16rem;
+  margin-inline-start: .35rem;
+  padding-inline-start: .5rem;
+  border-inline-start: 2px solid var(--line);
+}
+.nb-tree .btn { justify-content: flex-start; text-align: start; }
+.nb-status { font-weight: 660; }
+.nb-output { gap: .72rem; }
+.nb-note { gap: .54rem; padding-block: 1.2rem; }
+.nb-note:first-child { padding-top: .36rem; }
+.nb-note:last-child { padding-bottom: 0; }
+.nb-note time { color: var(--muted); font-variant-numeric: tabular-nums; font-size: .9rem; }
+.nb-note .pre { line-height: 1.6; }
+.nb-note .row { gap: .5rem; }
+.nb-context {
+  padding: 1rem;
+  background: var(--faint);
+  border-radius: .8rem;
+  font-size: .91rem;
+}
+.nb-note .nb-context { gap: .8rem; }
+.nb-context .notice { padding: 0; }
+.nb-list { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: .45rem; }
+.nb-link {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: .23rem;
+  padding: .68rem .85rem;
+  text-align: start;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: .6rem;
+}
+.nb-link strong { color: var(--teal); }
+.nb-link:hover { border-color: var(--teal); }
+@media (max-width: 56rem) {
+  .nb-layout { grid-template-columns: minmax(0, 1fr); gap: .9rem; }
+  .nb-sidebar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .nb-sidebar > :not(.field) { grid-column: 1 / -1; }
+}
+@media (max-width: 32rem) {
+  .nb-sidebar { grid-template-columns: minmax(0, 1fr); gap: .56rem; }
+  .nb-note > .row:last-child { align-items: flex-start; flex-direction: column; }
+  .nb-context { padding: .72rem; }
+  .nb-layout .tabs { display: flex; gap: .2rem .74rem; }
+}

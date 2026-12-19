@@ -1,0 +1,550 @@
+// SPDX-License-Identifier: 0BSD
+// Plot current, validated rows only. No dates, intervals or flags are imputed.
+const Plot = (() => {
+  const day = date => Date.parse(date + 'T00:00:00Z') / 86400000;
+  const iso = n => new Date(n * 86400000).toISOString().slice(0, 10);
+  const clamp = (v, min, max) => Math.max(min, Math.min(v, max));
+  const pct = n => +n.toFixed(8) + '%';
+  const position = (a, b) => v => a === b ? 50 : 100 * (v - a) / (b - a);
+  const color = n => 'plot-color-' + n;
+  const shapes = [
+    'M-5 0a5 5 0 1 0 10 0a5 5 0 1 0 -10 0',
+    'M0 -7L7 0 0 7 -7 0Z', 'M-5 -5H5V5H-5Z', 'M0 -7L6 5H-6Z'
+  ];
+  function attrs(el, attributes) {
+    for (const [key, value] of Object.entries(attributes)) el.setAttribute(key, value);
+    return el;
+  }
+  function svg(tag, attributes, ...children) {
+    const node = attrs(document.createElementNS('http://www.w3.org/2000/svg', tag), attributes);
+    node.append(...children);
+    return node;
+  }
+  const line = (cls, x1, x2, y1, y2) => svg('line', { class: cls, x1, x2, y1, y2 });
+  const label = (text, x, y, anchor, cls = '') =>
+    svg('text', { x, y, class: cls, 'text-anchor': anchor }, text);
+
+  // Day spacing always follows the date on the report, even across UTC offsets.
+  // A single-day close-up can use the clock if all readings use the same zone.
+  function clock(text) {
+    const match = /^(\d\d):(\d\d)(?::(\d\d)(?:\.(\d+))?(Z|[+-]\d\d:\d\d))?$/.exec(text);
+    if (!match) return null;
+    const [, h, m, s = '0', f = '', zone = ''] = match;
+    const nanos = (3600 * +h + 60 * +m + +s) * 1e9 + Number(f.padEnd(9, '0'));
+    return { nanos, zone: zone === '+00:00' ? 'Z' : zone, text: text.slice(0, text.length - zone.length) };
+  }
+  function sample(row) {
+    const missing = row.status === 'missing';
+    const sign = /^[<>]=?/.exec(row.value)?.[0] || '';
+    return {
+      row, missing, sign, flagged: Trends.flag(row) === 'flagged', day: day(row.date), time: clock(row.time),
+      value: missing ? null : +row.value.slice(sign.length),
+      low: row.low ? +row.low : null, high: row.high ? +row.high : null
+    };
+  }
+  function timeline(points, [a, b]) {
+    const times = points.map(p => p.time);
+    if (a === b && times.length > 1 && times.every(t => t && t.zone === times[0].zone)) {
+      times.sort((p, q) => p.nanos - q.nanos);
+      const first = times[0], last = times[times.length - 1];
+      if (first.nanos !== last.nanos) {
+        const percent = position(first.nanos, last.nanos);
+        return {
+          x: p => percent(p.time.nanos), ticks: [[0, first.text], [100, last.text]],
+          clock: iso(a) + ' · ' + (first.zone ? 'Clock time ' + first.zone : 'Clock time as recorded')
+        };
+      }
+    }
+    const percent = position(a, b);
+    const ticks = a === b ? [[50, iso(a)]] : [[0, iso(a)], [100, iso(b)]];
+    const steps = b - a >= 8 ? 4 : b - a >= 2 ? 2 : 1;
+    for (let k = 1; k < steps; k++) {
+      const d = a + Math.round((b - a) * k / steps);
+      ticks.push([percent(d), iso(d), 2 * k === steps ? 'plot-mid' : 'plot-quarter']);
+    }
+    return { x: p => percent(p.day), ticks };
+  }
+
+  function scale(points, bottom) {
+    const top = 22;
+    let lo = Infinity, hi = -Infinity;
+    for (const p of points) {
+      if (p.missing) continue;
+      lo = Math.min(lo, p.value, p.low ?? p.value, p.high ?? p.value);
+      hi = Math.max(hi, p.value, p.low ?? p.value, p.high ?? p.value);
+    }
+    if (lo === Infinity) return { ticks: [] };
+    const span = Math.max(hi - lo || Math.abs(hi) / 5 || 2, Math.max(Math.abs(lo), Math.abs(hi)) / 1000);
+    const goal = span / (bottom < 170 ? 3 : 5);
+    const base = 10 ** Math.floor(Math.log10(goal));
+    const step = [1, 2, 2.5, 5, 10].find(n => n * base >= goal) * base;
+    const mid = (lo + hi) / 2;
+    const start = Math.floor((mid - span / 2) / step + 1e-9);
+    const end = Math.ceil((mid + span / 2) / step - 1e-9);
+    const y = v => +(top + (bottom - top) * (end - v / step) / (end - start)).toFixed(4);
+    const ticks = [];
+    for (let k = start; k <= end; k++) {
+      const n = +(k * step).toPrecision(9);
+      const short = n.toExponential().replace('e+', 'e');
+      ticks.push([y(n), String(n).length > 7 && short.length < String(n).length ? short : String(n)]);
+    }
+    return { ticks, y };
+  }
+
+  function references(layer, points, y, overlay) {
+    const first = points[0], last = points[points.length - 1];
+    if (!points.some(p => !p.missing && (p.low !== null || p.high !== null))) return '';
+    // Extend a band only between actual draws with the same complete interval.
+    if (!overlay && first.x !== last.x && first.low !== null && first.high !== null &&
+      first.low < first.high && points.every(p => !p.missing && !p.sign &&
+        p.low === first.low && p.high === first.high)) {
+      const top = y(first.high), bottom = y(first.low);
+      layer.append(svg('rect', { class: 'plot-band', x: pct(first.x), y: top, width: pct(last.x - first.x),
+        height: bottom - top }), ...[top, bottom].map(h =>
+        line('plot-edge', pct(first.x), pct(last.x), h, h)));
+      return 'band';
+    }
+    for (const p of points) {
+      if (p.missing || (p.low === null && p.high === null)) continue;
+      const x = pct(p.x);
+      const a = p.high === null ? y(p.low) - 7 : y(p.high);
+      const b = p.low === null ? y(p.high) + 7 : y(p.low);
+      layer.append(line('plot-stem', x, x, a, b));
+      for (const v of [p.low, p.high]) {
+        if (v !== null) layer.append(svg('rect', { class: 'plot-cap', x, y: y(v),
+          width: 14, height: 2, transform: 'translate(-7 -1)' }));
+      }
+    }
+    return 'caps';
+  }
+
+  function mark(p, n, text, tab) {
+    const marker = svg('svg', { x: pct(p.x), y: p.y, width: 1, height: 1, overflow: 'visible' },
+      svg('circle', { class: 'plot-hit', r: 12 }));
+    if (p.flagged) marker.append(svg('circle', { class: 'plot-flag', r: 9 }));
+    if (p.missing) {
+      marker.append(svg('path', { class: 'plot-bound', d: 'M-4 -4L4 4M-4 4L4 -4' }));
+    } else if (p.sign) {
+      const direction = p.sign[0] === '>' ? -1 : 1;
+      marker.append(svg('path', { class: 'plot-bound', d: 'M-5 0H5M0 0V10M-4 6L0 10 4 6',
+        transform: 'scale(1 ' + direction + ')' }));
+    } else {
+      marker.append(svg('path', { class: 'plot-glyph', d: shapes[n % 4] }));
+    }
+    if (p.row.status === 'corrected')
+      marker.append(svg('circle', { class: 'plot-corrected', cx: 8, cy: -8, r: 3.5 }));
+    return svg('g', { role: 'button', tabindex: tab ? 0 : -1, class: 'plot-point',
+      'aria-label': text + '. Open result.' }, marker);
+  }
+
+  function description(x, r) {
+    return x.join([x.when(r), r.test, x.valueOf(r), r.status !== 'missing' && r.status,
+      r.flag && 'Report flag ' + r.flag, (r.low || r.high) && 'Reference ' + x.interval(r),
+      r.source, r.specimen, r.code, r.panel]);
+  }
+  function openNearby(x, p, points, width) {
+    const nearby = points.filter(q => Math.abs(q.y - p.y) < 12 && Math.abs(q.x - p.x) * width < 1200);
+    if (nearby.length <= 1) return x.detail(p.row);
+    const list = x.div('stack');
+    function draw(offset) {
+      const page = nearby.slice(offset, offset + 20);
+      const controls = x.div('row between',
+        offset > 0 && x.button('Previous', () => draw(offset - 20), 'small'),
+        x.line((offset + 1) + '–' + (offset + page.length) + ' of ' + nearby.length),
+        offset + 20 < nearby.length && x.button('Next', () => draw(offset + 20), 'small'));
+      list.replaceChildren(...page.map(q => x.button(description(x, q.row), () => x.detail(q.row),
+        'small plot-choice')), controls);
+      list.querySelector('button')?.focus();
+    }
+    draw(0);
+    x.modal('Overlapping results', list);
+  }
+
+  function bindPoints(x, graph, points, all, n, tooltip, cursors) {
+    let current = 0;
+    const nodes = points.map((p, i) => {
+      const text = description(x, p.row);
+      const node = mark(p, n, text, i === 0);
+      const show = () => {
+        tooltip.textContent = text;
+        tooltip.className = 'plot-tip ' + (p.y < +graph.getAttribute('height') / 2 ? 'plot-tip-bottom' : 'plot-tip-top');
+        tooltip.hidden = false;
+        for (const cursor of cursors) attrs(cursor, { visibility: 'visible', x1: pct(p.x), x2: pct(p.x) });
+      };
+      const hide = () => {
+        tooltip.hidden = true;
+        for (const cursor of cursors) cursor.setAttribute('visibility', 'hidden');
+      };
+      node.addEventListener('pointerenter', show);
+      node.addEventListener('pointerleave', hide);
+      node.addEventListener('focus', () => {
+        nodes[current].setAttribute('tabindex', '-1');
+        current = i;
+        node.setAttribute('tabindex', '0');
+        show();
+      });
+      node.addEventListener('blur', hide);
+      node.addEventListener('click', () => {
+        hide();
+        openNearby(x, p, all, graph.getBoundingClientRect().width);
+      });
+      node.addEventListener('keydown', event => {
+        const key = event.key;
+        if (key === 'Enter' || key === ' ') {
+          event.preventDefault();
+          hide();
+          x.detail(p.row);
+          return;
+        }
+        if (key === 'Escape') return hide();
+        const index = { ArrowLeft: i - 1, ArrowRight: i + 1, Home: 0, End: points.length - 1 }[key];
+        if (!Number.isInteger(index)) return;
+        event.preventDefault();
+        nodes[clamp(index, 0, points.length - 1)].focus();
+      });
+      return node;
+    });
+    return nodes;
+  }
+
+  // Keep the active control in place when the selected dates redraw the view.
+  // During replacement a mobile browser can briefly clamp the scroll to zero.
+  function setWindow(anchor, onRange, next, focusKey) {
+    const before = anchor.getBoundingClientRect().top;
+    const name = anchor.getAttribute('data-plot-anchor');
+    onRange(next.map(iso));
+    if (focusKey)
+      document.querySelector('[data-plot-control="' + focusKey + '"]')?.focus({ preventScroll: true });
+    const replacement = document.querySelector('[data-plot-anchor="' + name + '"]');
+    if (!replacement) return;
+    const offset = replacement.getBoundingClientRect().top - before;
+    if (Math.abs(offset) > 1) window.scrollBy(0, offset);
+  }
+
+  // The overview is a rug of recorded dates. Its vertical rows are series,
+  // never a conversion of different units onto a shared measurement scale.
+  function navigator(x, series, range, options) {
+    const [a, b] = options.domain.map(day), [lo, hi] = range, span = hi - lo;
+    const percent = position(a, b);
+    const track = svg('svg', { class: 'plot-track', width: '100%', height: 40,
+      'data-plot-anchor': 'track-' + series[0].n,
+      role: 'group', 'aria-label': 'Dates with records. Drag an edge or the selection, or use arrow keys.' });
+    const strip = x.div('plot-strip', track);
+    const feedback = x.el('strong');
+    const length = 32 / series.length;
+    series.forEach(({ group, n }, i) => {
+      const row = svg('g', { class: 'plot-rug ' + color(n), 'aria-hidden': 'true' });
+      for (const d of new Set(group.rows.map(r => day(r.date)))) {
+        if (a <= d && d <= b) {
+          const pos = pct(percent(d));
+          row.append(line('', pos, pos, 4 + i * length, 3 + (i + 1) * length));
+        }
+      }
+      track.append(row);
+    });
+    const prefix = series[0].n + '-';
+    const names = ['Start date', 'End date', 'Move date window'];
+    const sliders = names.map((name, part) => {
+      const props = { role: 'slider', tabindex: 0, 'aria-label': name + ' · ' + series.map(s => s.group.test).join(', '),
+        'data-plot-control': prefix + part };
+      if (part === 2) return svg('rect', { ...props, class: 'plot-window', height: 40 });
+      return svg('g', { ...props, class: 'plot-handle', transform: 'translate(' + (part ? 0 : -24) + ' 0)' },
+        svg('rect', { width: 24, height: 40, rx: 6 }),
+        ...[10, 14].map(dx => svg('line', { y1: 13, y2: 27, transform: 'translate(' + dx + ' 0)' })));
+    });
+    track.append(sliders[2], sliders[0], sliders[1]);
+    function preview([start, end]) {
+      const left = pct(percent(start)), right = pct(percent(end));
+      [left, right].forEach((x, part) => {
+        const [rect, ...grips] = sliders[part].children;
+        attrs(rect, { x });
+        for (const grip of grips) attrs(grip, { x1: x, x2: x });
+      });
+      attrs(sliders[2], { x: left, width: pct(percent(end) - percent(start)) });
+      feedback.textContent = start === end ? iso(start) : iso(start) + ' – ' + iso(end);
+      sliders.forEach((slider, part) => attrs(slider, {
+        'aria-valuemin': part === 1 ? start - a : 0,
+        'aria-valuemax': (part === 0 ? end : part === 1 ? b : b - (end - start)) - a,
+        'aria-valuenow': (part === 1 ? end : start) - a,
+        'aria-valuetext': part === 2 ? feedback.textContent : iso(part ? end : start)
+      }));
+    }
+    function changed(part, shift) {
+      if (part === 0) return [clamp(lo + shift, a, hi), hi];
+      if (part === 1) return [lo, clamp(hi + shift, lo, b)];
+      const start = clamp(lo + shift, a, b - span);
+      return [start, start + span];
+    }
+    function commit(next, part) {
+      if (next[0] === lo && next[1] === hi) return;
+      setWindow(track, options.onRange, next, part === undefined ? '' : prefix + part);
+    }
+    sliders.forEach((node, part) => {
+      node.addEventListener('keydown', event => {
+        const shift = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: 1, ArrowDown: -1,
+          PageUp: 7, PageDown: -7, Home: a - b, End: b - a }[event.key];
+        if (!Number.isInteger(shift)) return;
+        event.preventDefault();
+        commit(changed(part, shift), part);
+      });
+    });
+    let drag;
+    // Some engines paint an SVG grip beyond the viewport but direct its
+    // pointer events to the surrounding strip. Accept both hit-test results.
+    strip.addEventListener('pointerdown', event => {
+      if (event.button !== 0 || drag) return;
+      const { left, width } = track.getBoundingClientRect();
+      if (!width) return;
+      const part = sliders.findIndex((node, i) => {
+        if (node.contains(event.target)) return true;
+        if (i === 2) return false;
+        const box = node.getBoundingClientRect();
+        return box.left <= event.clientX && event.clientX <= box.right;
+      });
+      const jump = part < 0 ? Math.round((event.clientX - left) * (b - a) / width + a - (lo + hi) / 2) : 0;
+      drag = { id: event.pointerId, part, x: event.clientX, width, jump, next: changed(part, jump) };
+      strip.setPointerCapture(event.pointerId);
+      preview(drag.next);
+    });
+    strip.addEventListener('pointermove', event => {
+      if (!drag || drag.id !== event.pointerId) return;
+      const shift = Math.round((event.clientX - drag.x) * (b - a) / drag.width);
+      drag.next = changed(drag.part, drag.jump + shift);
+      preview(drag.next);
+    });
+    function end(event) {
+      if (!drag || drag.id !== event.pointerId) return;
+      const next = drag.next;
+      drag = null;
+      if (event.type === 'pointerup') commit(next);
+      else preview(range);
+    }
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) strip.addEventListener(type, end);
+    preview(range);
+    return x.div('plot-navigator', strip,
+      x.div('plot-ends', x.el('span', {}, iso(a)), feedback, x.el('span', {}, iso(b))));
+  }
+
+  // Day-only notes have no defensible position on an intraday clock.
+  // Place the lines above the grid and reference marks but below result hits.
+  function eventLines(x, graph, events, range, axis, base, tooltip) {
+    const byDate = new Map();
+    for (const note of events) {
+      if (note.review || !Trends.day(note.date)) continue;
+      const d = day(note.date);
+      if (d < range[0] || d > range[1]) continue;
+      if (!byDate.has(note.date)) byDate.set(note.date, []);
+      byDate.get(note.date).push(note);
+    }
+    let active = 0;
+    const dates = [...byDate.keys()].sort();
+    const positions = dates.map(date => axis.x({ day: day(date) }));
+    const choices = date => byDate.get(date).map(note =>
+      x.button([x.el('strong', {}, x.join([note.kind, note.source])),
+        x.el('small', {}, note.text.slice(0, 120))], () => x.noteDetail(note), 'tr-pick'));
+    const nodes = dates.map((date, i) => {
+      const notes = byDate.get(date), first = notes[0];
+      const text = x.join([date, notes.length > 1 ? notes.length + ' notes' : first.kind,
+        notes.length === 1 && first.source]);
+      const at = pct(positions[i]);
+      const marker = svg('g', { class: 'plot-event', role: 'button', tabindex: i ? -1 : 0,
+        'aria-label': text + '. Open notes.' },
+        svg('title', {}, text),
+        line('plot-event-hit', at, at, 6, base + 3),
+        line('plot-event-line', at, at, 6, base + 3));
+      const hide = () => { tooltip.hidden = true; };
+      const open = () => {
+        hide();
+        if (notes.length === 1) return x.noteDetail(first);
+        x.modal('Notes · ' + date, x.div('stack', choices(date)));
+      };
+      marker.addEventListener('click', () => {
+        // Neighboring days can occupy the same tap target. Keep both dates
+        // selectable without assigning either note to a different day.
+        const width = graph.getBoundingClientRect().width;
+        const near = dates.filter((d, j) => Math.abs(positions[i] - positions[j]) * width < 1400);
+        if (near.length === 1) return open();
+        hide();
+        x.modal('Nearby note dates', x.div('stack', near.map(d =>
+          x.div('stack', x.el('strong', {}, d), choices(d)))));
+      });
+      marker.addEventListener('focus', () => {
+        nodes[active].setAttribute('tabindex', '-1');
+        active = i;
+        marker.setAttribute('tabindex', '0');
+        tooltip.textContent = text;
+        tooltip.className = 'plot-tip plot-tip-top';
+        tooltip.hidden = false;
+      });
+      marker.addEventListener('blur', hide);
+      marker.addEventListener('keydown', event => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          return open();
+        }
+        const k = { ArrowLeft: i - 1, ArrowRight: i + 1, Home: 0, End: nodes.length - 1 }[event.key];
+        if (!Number.isInteger(k)) return;
+        event.preventDefault();
+        nodes[clamp(k, 0, nodes.length - 1)].focus();
+      });
+      return marker;
+    });
+    graph.append(...nodes);
+    return nodes.length;
+  }
+
+  // A horizontal swipe in the plotting area selects whole calendar days.
+  function brush(graph, [a, b], onRange) {
+    const shade = svg('rect', { class: 'plot-shade', y: 6, height: +graph.getAttribute('height') - 22,
+      visibility: 'hidden' });
+    graph.append(shade);
+    let drag;
+    graph.addEventListener('pointerdown', event => {
+      if (event.button !== 0 || drag || event.target.closest('.plot-point')) return;
+      const { left, width } = graph.getBoundingClientRect();
+      if (!width) return;
+      const asDay = px => a + Math.round((b - a) * clamp((px - left) / width, 0, 1));
+      drag = { id: event.pointerId, x: event.clientX, asDay, start: asDay(event.clientX) };
+      // Preserve taps on note lines. A drag still bubbles to the graph and
+      // replaces this chart before the browser can click the old marker.
+      const capture = event.target.closest('.plot-event') || graph;
+      capture.setPointerCapture(event.pointerId);
+    });
+    graph.addEventListener('pointermove', event => {
+      if (!drag || drag.id !== event.pointerId) return;
+      const end = drag.asDay(event.clientX), percent = position(a, b);
+      attrs(shade, { x: pct(percent(Math.min(end, drag.start))),
+        width: pct(percent(Math.max(end, drag.start)) - percent(Math.min(end, drag.start))), visibility: 'visible' });
+    });
+    function end(event) {
+      if (!drag || drag.id !== event.pointerId) return;
+      const { start, asDay, x } = drag;
+      drag = null;
+      shade.setAttribute('visibility', 'hidden');
+      if (event.type !== 'pointerup' || Math.abs(event.clientX - x) < 6) return;
+      const stop = asDay(event.clientX);
+      setWindow(graph, onRange, [Math.min(start, stop), Math.max(start, stop)]);
+    }
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) graph.addEventListener(type, end);
+  }
+
+  function chart(x, series, range, axis, options, cursors, keys, compact) {
+    const points = series.flatMap(s => s.points);
+    const missing = points.some(p => p.missing);
+    const numeric = points.some(p => !p.missing);
+    const bottom = !numeric ? 50 : options.expanded ? (compact ? 206 : 309) : (compact ? 140 : 209);
+    const base = bottom + (missing ? 33 : 0);
+    const { ticks, y } = scale(points, bottom);
+    const names = series.map(s => s.group.test).join(', ');
+    const canZoom = options.advanced && options.onRange && range[0] < range[1];
+    const graph = svg('svg', { class: 'plot-graph' + (canZoom ? ' plot-zoom' : ''),
+      width: '100%', height: base + 39, role: 'group', 'data-plot-anchor': 'graph-' + series[0].n,
+      'aria-label': names + '. Use left and right arrows to move through results. Press Enter for details.' });
+    const tooltip = x.div('plot-tip');
+    tooltip.hidden = true;
+    for (const [height, text] of ticks) {
+      graph.append(line('plot-rule', 0, '100%', height, height), label(text, -14, height + 4, 'end'));
+    }
+    if (!numeric) {
+      graph.append(label(missing ? 'Missing results only' : 'No results in these dates', '50%', 37, 'middle'));
+    }
+    for (const [pos, date, cls = ''] of axis.ticks) {
+      const at = pct(pos);
+      const end = pos === 100;
+      graph.append(line('plot-date-rule ' + cls, at, at, 17, base),
+        label(date, at, base + 25, !pos ? 'start' : end ? 'end' : 'middle', end ? 'plot-date-end' : cls));
+    }
+    if (missing) {
+      graph.append(line('plot-missing-line', '0%', '100%', base, base), label('Missing', -14, base + 4, 'end'));
+      keys.add('missing');
+    }
+    for (const { points: rows, n } of series) {
+      const refs = svg('g', { class: color(n), 'aria-hidden': 'true' });
+      const style = references(refs, rows, y, series.length > 1);
+      if (style) { graph.append(refs); keys.add(style); }
+      for (const p of rows) p.y = p.missing ? base : y(p.value);
+    }
+    for (const { points: rows, n } of series) {
+      let previous;
+      const layer = svg('g', { class: color(n), 'aria-hidden': 'true' });
+      rows.forEach((p, i) => {
+        const repeated = rows[i-1]?.x === p.x || rows[i+1]?.x === p.x;
+        if (p.sign) keys.add('bound');
+        if (p.flagged) keys.add('flag');
+        if (p.row.status === 'corrected') keys.add('corrected');
+        if (repeated) keys.add('repeated');
+        if (repeated || p.missing || p.sign) { previous = null; return; }
+        if (previous) layer.append(line('plot-link', pct(previous.x), pct(p.x), previous.y, p.y));
+        previous = p;
+      });
+      graph.append(layer);
+    }
+    if (options.advanced && !axis.clock && eventLines(x, graph, options.events || [], range, axis, base, tooltip))
+      keys.add('event');
+    const cursor = line('plot-cursor', 0, 0, 6, base + 3);
+    cursor.setAttribute('visibility', 'hidden');
+    graph.append(cursor);
+    cursors.push(cursor);
+    const legend = x.div('plot-series');
+    for (const { group, points: rows, n } of series) {
+      const first = group.rows[0];
+      const symbol = svg('svg', { width: 16, height: 16, viewBox: '-8 -8 16 16', 'aria-hidden': 'true' },
+        svg('path', { class: 'plot-glyph', d: shapes[n % 4] }));
+      legend.append(x.div('plot-name ' + color(n), symbol, x.el('strong', {}, group.test),
+        x.el('small', { class: 'muted' }, x.join([first?.unit, first?.source, first?.specimen, first?.code,
+          !rows.length && 'No results in these dates']))));
+      graph.append(svg('g', { class: color(n), role: 'group', 'aria-label': group.test },
+        ...bindPoints(x, graph, rows, points, n, tooltip, cursors)));
+    }
+    if (canZoom) brush(graph, range, options.onRange);
+    return x.div(axis.clock ? 'plot-lane plot-clock' : 'plot-lane', legend, x.div('plot-frame', graph, tooltip));
+  }
+
+  function view(x, groups, dates, options = {}) {
+    if (!groups.length) return x.line('Choose a test to plot its results.');
+    const range = dates.map(day);
+    const series = groups.map((group, i) => ({
+      group, n: (options.colors?.[i] ?? i) % 8,
+      points: group.rows.filter(r => r.date >= dates[0] && r.date <= dates[1]).map(sample)
+    }));
+    const all = series.flatMap(s => s.points);
+    const axis = timeline(all, range);
+    for (const s of series) {
+      for (const p of s.points) p.x = axis.x(p);
+      s.points.sort((p, q) => p.x - q.x);
+    }
+    const unit = groups[0]?.rows[0]?.unit;
+    const overlay = groups.length > 1 && options.overlay && unit &&
+      groups.every(g => g.rows.every(r => r.unit === unit));
+    const root = x.div('plot-view');
+    if (axis.clock) root.append(x.line(axis.clock, 'plot-help'));
+    const cursors = [], keys = new Set();
+    const lanes = overlay ? [series] : series.map(s => [s]);
+    for (const lane of lanes)
+      root.append(chart(x, lane, range, axis, options, cursors, keys, lanes.length > 1));
+    const text = {
+      band: 'Reported interval', caps: 'Reported limits', bound: 'Bound only',
+      flag: 'Report flag', corrected: 'Corrected', missing: 'Missing', event: 'Dated note'
+    };
+    const legend = x.div('plot-key');
+    for (const [key, name] of Object.entries(text)) {
+      if (keys.has(key)) legend.append(x.el('span', { class: 'plot-key-' + key }, name));
+    }
+    if (legend.firstChild) root.append(legend);
+    const canNavigate = options.advanced && options.navigator !== false && options.onRange &&
+      options.domain?.[0] < options.domain?.[1] && series.length;
+    if (canNavigate) root.append(navigator(x, series, range, options));
+    const help = [
+      all.length && 'Select a point for details. Use ← and → to move between results.',
+      keys.has('event') && 'Select a dashed note line or use Events below.',
+      keys.has('bound') && 'Arrows show reported bounds. Lines stop at these results.',
+      keys.has('repeated') && (axis.clock || range[0] === range[1]
+        ? 'Draws without a distinct comparable time stay separate.'
+        : 'Select a single date to compare available collection times.'),
+      canNavigate && 'Marks below the chart show dates with records. Drag an edge to zoom or the middle to move.'
+    ].filter(Boolean).join(' ');
+    if (help) root.append(x.line(help, 'plot-help'));
+    return root;
+  }
+  return { view };
+})();

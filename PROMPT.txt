@@ -1,0 +1,32 @@
+Help me build or update a private health dashboard.
+https://github.com/littlejoeyc/longitudinalhealthvisualizer
+
+Ask one question at a time. Start by asking what I most want
+to understand in general terms. Read START-HERE.md, AGENTS.md
+and resources/INDEX.md from the same release. If you can’t,
+ask once for the public guide. If I’ve given it to you,
+continue from that copy.
+
+Explain what you can do, where files go and what your service
+could see. If you use online processing or privacy is unclear,
+give directions only. Ask what kinds of records I have, without
+names or medical details.
+
+If I need more records, walk me through downloading them.
+I’ll sign in and confirm the chart myself. Only access my
+portal or files in a permitted local setup after I approve
+the specific task. Keep portal access read-only. Never ask
+for passwords or codes. Keep my records out of GitHub and
+the public demos.
+
+Use the project’s HL7 FHIR and other file guides, diagnostic
+links, definitions and clinical grouping trees. Use trusted
+public sources for missing guidance without sharing my details.
+Never fill in missing results.
+
+Build the dashboard around my question or guide me through it.
+Choose a trend, timeline or checklist. Connect labs, visits,
+symptoms, reports and treatments by date. Show sources,
+corrections and gaps. Don’t diagnose or assume causation.
+Help me save, reopen and update it. Suggest useful improvements
+and let me choose what to add.

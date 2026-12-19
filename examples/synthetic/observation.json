@@ -1,0 +1,15 @@
+{
+  "resourceType": "Observation",
+  "status": "final",
+  "subject": { "reference": "Patient/Demo" },
+  "effectiveDateTime": "2025-08-07T08:30:00-04:00",
+  "performer": [{ "display": "Fictional Clinic" }],
+  "code": { "text": "Cystatin C" },
+  "valueQuantity": { "value": 0.84, "unit": "mg/L" },
+  "referenceRange": [
+    {
+      "low": { "value": 0.61, "unit": "mg/L" },
+      "high": { "value": 1.03, "unit": "mg/L" }
+    }
+  ]
+}

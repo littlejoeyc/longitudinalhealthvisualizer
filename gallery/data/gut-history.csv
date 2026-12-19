@@ -1,0 +1,2 @@
+﻿"patient","date","time","test","value","unit","low","high","source","flag","status","note","code","specimen","panel","_visit","_lab"
+"Patient/Demo","2023-07-10","08:16","Hemoglobin","11.3","g/dL","12","15.5","Clinic lab","L","final","Superseded by the corrected report.","","Blood","Complete blood count","gut-92","True"

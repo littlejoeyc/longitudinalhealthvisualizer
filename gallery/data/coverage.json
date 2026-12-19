@@ -1,0 +1,86 @@
+{
+  "gut": {
+    "labs": 2567,
+    "dates": 70,
+    "timedCollections": 98,
+    "other": 84,
+    "missing": 1,
+    "prior": 1,
+    "current": 2652,
+    "visits": 129,
+    "acute": 2,
+    "otherNotes": 85,
+    "reviews": 12,
+    "notes": 226,
+    "first": "2016-02-26",
+    "last": "2026-04-08",
+    "peakDay": [
+      [
+        "2023-05-15",
+        45
+      ]
+    ],
+    "peakVisit": [
+      [
+        "gut-169",
+        55
+      ]
+    ]
+  },
+  "move": {
+    "labs": 2195,
+    "dates": 79,
+    "timedCollections": 244,
+    "other": 163,
+    "missing": 2,
+    "prior": 0,
+    "current": 2360,
+    "visits": 146,
+    "acute": 2,
+    "otherNotes": 87,
+    "reviews": 13,
+    "notes": 246,
+    "first": "2011-09-08",
+    "last": "2025-09-09",
+    "peakDay": [
+      [
+        "2011-10-02",
+        111
+      ]
+    ],
+    "peakVisit": [
+      [
+        "move-1",
+        1958
+      ]
+    ]
+  },
+  "heart": {
+    "labs": 2130,
+    "dates": 48,
+    "timedCollections": 160,
+    "other": 216,
+    "missing": 0,
+    "prior": 0,
+    "current": 2346,
+    "visits": 123,
+    "acute": 6,
+    "otherNotes": 95,
+    "reviews": 9,
+    "notes": 227,
+    "first": "2009-11-04",
+    "last": "2026-11-09",
+    "peakDay": [
+      [
+        "2010-03-16",
+        144
+      ]
+    ],
+    "peakVisit": [
+      [
+        "heart-1",
+        802
+      ]
+    ]
+  }
+}

@@ -1,0 +1,9 @@
+/* SPDX-License-Identifier: 0BSD */
+.show-prompt { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; font-size: .92rem; background: var(--faint); padding:1rem; border:1px solid var(--line); border-radius:.8rem; }
+#dashboard > .tabs { gap: .12rem .9rem; }
+#dashboard .record-head .actions { align-items:center; }
+#main:has(#dashboard:not([hidden])) { width: min(88rem, 100% - var(--gutter) * 2); }
+@media (max-width:65rem) {
+ #dashboard > .tabs { display:flex; flex-wrap:nowrap; overflow-x:auto; gap:.82rem; }
+ #dashboard > .tabs button { flex:none; }
+}

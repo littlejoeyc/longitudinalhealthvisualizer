@@ -1,0 +1,173 @@
+{
+  "schema": 1,
+  "release": "v0.1.0",
+  "reviewed": "2026-12-18",
+  "license": "CC0-1.0 for original descriptions and organization only",
+  "policy": {
+    "automaticNetworkAccess": false,
+    "patientDerivedQueries": false,
+    "assignCodes": false,
+    "bundleTerminology": false,
+    "unresolved": "Keep the source unchanged. Record the discrepancy or question privately. Stop import if identity or meaning is uncertain."
+  },
+  "precedence": [
+    "Original report and its explicit correction history for the selected person",
+    "Source organization documentation for local labels, units, timing and status",
+    "Matching exchange version and profile for structure",
+    "Authorized, version-matched terminology for supplied identifiers",
+    "Local navigation groups and background reading"
+  ],
+  "local": {
+    "intake": "../docs/imports.md",
+    "reader": "../src/import.js",
+    "catalog": "../src/catalog.js",
+    "groupGuide": "../clinical/groups.md",
+    "example": "../examples/synthetic/observation.json",
+    "notices": "../THIRD_PARTY_NOTICES.md"
+  },
+  "resources": [
+    {
+      "id": "fhir-observation",
+      "name": "HL7 FHIR Observation",
+      "version": "R4 4.0.1",
+      "url": "https://hl7.org/fhir/R4/observation.html",
+      "definition": "A recorded observation. The reader handles one numeric result or an explicit absence.",
+      "hierarchy": ["Exchange", "FHIR R4", "Observation"],
+      "support": "subset",
+      "use": "Check the relative subject, final or corrected status, effective time, label and one valueQuantity. A final dataAbsentReason can represent missing data. See the local intake guide for the exact field limits.",
+      "rights": "HL7 publishes the R4 specification under CC0. Separate terms can apply to terminology and trademarks. Only original reader code and fiction ship.",
+      "rightsUrl": "https://hl7.org/fhir/R4/license.html",
+      "fallback": "For components, coded or narrative results, unresolved references or unsupported fields, keep the source and review the full report before manual entry."
+    },
+    {
+      "id": "fhir-bundle",
+      "name": "HL7 FHIR Bundle",
+      "version": "R4 4.0.1",
+      "url": "https://hl7.org/fhir/R4/bundle.html",
+      "definition": "An envelope for a set of resources. Its type determines what the entries mean.",
+      "hierarchy": ["Exchange", "FHIR R4", "Bundle", "collection", "entry", "Observation"],
+      "support": "subset",
+      "use": "Accept only collection entries containing supported observations for one subject with unique HTTPS fullUrl values under one REST base. Keep addresses inert.",
+      "rights": "HL7 publishes the R4 specification under CC0. Preserve separate third-party terms. No official package, validator or value set ships.",
+      "rightsUrl": "https://hl7.org/fhir/R4/license.html",
+      "fallback": "Set aside mixed resources, search responses, histories, documents and unverified subject matches. Request an individual report or review a supported file."
+    },
+    {
+      "id": "ccda",
+      "name": "HL7 US Consolidated Clinical Document Architecture (C-CDA)",
+      "version": "5.0.0 guide for CDA R2",
+      "url": "https://hl7.org/cda/us/ccda/",
+      "definition": "A set of US templates for clinical documents. A results section can contain narrative and structured entries about the same event.",
+      "hierarchy": ["Exchange", "C-CDA", "Clinical document", "Results section", "Result organizer", "Result observation"],
+      "support": "manual",
+      "use": "Read the trusted local rendering. Check the subject, document version, source, dates, result status and repeated content. Count a measurement once across narrative and structured representations.",
+      "rights": "The guide credits HL7. Link only. Check applicable HL7 terms and each embedded terminology before any reuse. No templates, schemas, stylesheets or code sets ship.",
+      "rightsUrl": "https://hl7.org/cda/us/ccda/",
+      "fallback": "No XML import. Ask for a readable report or transcribe individually verified results. Retain disagreements in private notes."
+    },
+    {
+      "id": "hl7-v2",
+      "name": "HL7 Version 2 observation reporting",
+      "version": "2.5.1 chapter 7",
+      "url": "https://www.hl7.eu/HL7v2x/v251/std251/ch07.html",
+      "definition": "A message format for results. In an ORU message an order or panel context can have several individual observations.",
+      "hierarchy": ["Exchange", "HL7 v2", "ORU", "Patient context", "OBR order context", "OBX result"],
+      "support": "manual",
+      "use": "Confirm the sending system, exact version, profile, subject, sample and correction chain. An order alone does not supply a measured value.",
+      "rights": "HL7 specification hosted by HL7 Europe. Reference only. No redistribution rights assumed for chapters, tables or profiles. Verify applicable HL7 and local terms before reuse.",
+      "rightsUrl": "https://www.hl7.eu/HL7v2x/v251/std251/ch07.html",
+      "fallback": "No message parser or feed. Ask the sender for an individual report. Keep repeated or revised messages unresolved until their identity is clear."
+    },
+    {
+      "id": "smart",
+      "name": "HL7 SMART App Launch",
+      "version": "2.2.0",
+      "url": "https://hl7.org/fhir/smart-app-launch/STU2.2/",
+      "definition": "A guide to authorizing an application to interact with a FHIR service.",
+      "hierarchy": ["Access", "SMART App Launch", "User authorization", "Scoped FHIR access"],
+      "support": "future",
+      "use": "Design reference only. This viewer has no server connection, launch flow, identity service, token handling or account access.",
+      "rights": "HL7 guide with its own IP statements and references to third parties. Link only. No SDK, discovery document, endpoint list, logos or example credentials ship.",
+      "rightsUrl": "https://hl7.org/fhir/smart-app-launch/STU2.2/",
+      "fallback": "The family signs in separately through its provider and chooses a local export. Never request a credential or token."
+    },
+    {
+      "id": "loinc",
+      "name": "LOINC",
+      "version": "2.83 reference only",
+      "url": "https://loinc.org/",
+      "definition": "An identifier system for observations, tests and other clinical content.",
+      "hierarchy": ["Terminology", "Observations", "LOINC", "Source-supplied identifier"],
+      "support": "preserve",
+      "use": "Keep the supplied system and code alongside the original label. Where available, check the local dictionary, specimen, method and timing. Do not generate codes from names.",
+      "rights": "Regenstrief Institute license. Record use and table redistribution have different conditions. Check notice, version, required fields and modification rules before reuse. No tables, mappings or names extracted from LOINC ship.",
+      "rightsUrl": "https://loinc.org/kb/license",
+      "fallback": "Preserve local identifiers as supplied. Leave a missing code blank. If meaning is unclear, ask the source."
+    },
+    {
+      "id": "ucum",
+      "name": "Unified Code for Units of Measure (UCUM)",
+      "version": "2.3 reference only",
+      "url": "https://ucum.org/ucum",
+      "definition": "A notation for representing units in machine-readable quantities.",
+      "hierarchy": ["Terminology", "Units", "UCUM", "Source-supplied unit"],
+      "support": "literal-check",
+      "use": "Preserve unit spelling and case. If coding is present on a supported FHIR quantity, require the UCUM system and exact equality between code and display unit. This checks strings only.",
+      "rights": "Regenstrief Institute license. Review restrictions on modification and the copyright, license and disclaimer provisions for redistribution. No grammar, tables or conversion code ship.",
+      "rightsUrl": "https://ucum.org/license",
+      "fallback": "Keep incompatible units separate. Check mismatches against the source. Never relabel or convert a number to make it pass."
+    },
+    {
+      "id": "icd-10-cm",
+      "name": "US ICD-10-CM",
+      "version": "10th revision, US clinical modification. Match the effective edition to the record.",
+      "url": "https://www.cdc.gov/nchs/icd/icd-10-cm/index.html",
+      "definition": "The US clinical modification of ICD-10 used to classify diagnoses.",
+      "hierarchy": ["Terminology", "Diagnoses", "United States", "ICD-10-CM"],
+      "support": "reference",
+      "use": "Distinguish the source edition, service date and recorded context. Retain uncertainty and attribution in a private note.",
+      "rights": "CDC and NCHS reference only. Check the edition, underlying rights and third-party restrictions. No listings, descriptions or crosswalks ship.",
+      "rightsUrl": "https://www.cdc.gov/other/agencymaterials.html",
+      "fallback": "Keep the original notation and ask the source to clarify. Never infer a diagnosis from a code, result or group."
+    },
+    {
+      "id": "icd-11",
+      "name": "WHO ICD-11",
+      "version": "11th revision. Confirm the source release and jurisdiction.",
+      "url": "https://www.who.int/standards/classifications/classification-of-diseases",
+      "definition": "An international classification for reporting diseases and related health information.",
+      "hierarchy": ["Terminology", "Diagnoses", "WHO", "ICD-11"],
+      "support": "reference",
+      "use": "Keep source-supplied wording, classification and edition together. Do not translate between ICD editions.",
+      "rights": "WHO cites CC BY-ND 3.0 IGO with additional terms, including separate permission for mapping. Link only. No adaptations, mappings or extracts ship.",
+      "rightsUrl": "https://icd.who.int/icdapi/docs2/license/",
+      "fallback": "If edition or meaning is uncertain, retain the original statement and ask its author."
+    },
+    {
+      "id": "snomed-ct",
+      "name": "SNOMED CT",
+      "version": "Edition and effective date depend on the source. None installed.",
+      "url": "https://www.snomed.org/what-is-snomed-ct",
+      "definition": "A clinical terminology used to record concepts including findings and disorders.",
+      "hierarchy": ["Terminology", "Clinical concepts", "SNOMED CT"],
+      "support": "reference",
+      "use": "Keep the original system, code, display and clinical context private. Preserve negation, family history and uncertainty in the source.",
+      "rights": "SNOMED International licensing depends on territory, edition and deployment. No concepts, descriptions, mappings or relationships from a distribution ship.",
+      "rightsUrl": "https://www.snomed.org/get-snomed",
+      "fallback": "With no authorized local reference, leave meaning unresolved. Ask the source to explain its wording."
+    },
+    {
+      "id": "medlineplus",
+      "name": "MedlinePlus medical tests",
+      "version": "Living web resource. See review date for this index.",
+      "url": "https://medlineplus.gov/lab-tests/",
+      "definition": "Public explanations of common tests for patients and families.",
+      "hierarchy": ["Education", "National Library of Medicine", "Medical tests"],
+      "support": "reference",
+      "use": "Read general background separately from any personal record. Use the source report for the actual name, range, unit and flag.",
+      "rights": "National Library of Medicine. Medical test pages and licensed content elsewhere on the site have different terms. Links only. No text or illustrations are copied.",
+      "rightsUrl": "https://medlineplus.gov/about/using/usingcontent/",
+      "fallback": "Keep the original label and prepare a question for the care team."
+    }
+  ]
+}

@@ -1,0 +1,239 @@
+// SPDX-License-Identifier: 0BSD
+'use strict';
+const assert = require('node:assert/strict');
+const fs = require('node:fs'), vm = require('node:vm');
+
+// Exercise DOM creation and event handlers without a network or browser.
+let focused, opened, modal, root, next, top = 0, shift = 0;
+function el(name, attrs = {}, ...children) {
+  const listeners = {};
+  return {
+    name, attrs, children: children.flat(Infinity).filter(c => c != null && c !== false),
+    setAttribute(k, v) { this.attrs[k] = String(v); },
+    getAttribute(k) { return this.attrs[k]; },
+    get firstChild() { return this.children[0]; },
+    get textContent() { return this.children.map(c => c.textContent ?? c).join(' '); },
+    set textContent(v) { this.children = [v]; },
+    replaceChildren(...nodes) { this.children = nodes; },
+    append(...nodes) { this.children.push(...nodes); },
+    all() { return [this].concat(this.children.flatMap(c => c.all?.() || [])); },
+    find(cls) { return this.all().filter(c => c.attrs.class?.split(' ').includes(cls)); },
+    contains(target) { return this.all().includes(target); },
+    closest(cls) { return this.find(cls.slice(1)).includes(this) ? this : null; },
+    focus() { focused = this; this.fire('focus'); },
+    setPointerCapture() {},
+    getBoundingClientRect() { return { left: 0, width: 400, top }; },
+    addEventListener(name, handler) { listeners[name] = handler; },
+    fire(type, props = {}) {
+      listeners[type]?.({ type, target: this, button: 0, pointerId: 1, preventDefault() {}, ...props });
+    },
+    querySelector(tag) { return this.all().find(n => n.name === tag); }
+  };
+}
+const document = {
+  createElementNS(ns, name) { assert.equal(ns, 'http://www.w3.org/2000/svg'); return el(name); },
+  querySelector(query) {
+    const [key, value] = query.slice(1,-1).split('=');
+    return root.all().find(n => n.attrs[key] === value.slice(1,-1));
+  }
+};
+const context = {
+  el, div: (cls, ...nodes) => el('div', {class:cls}, nodes),
+  line: (text, cls) => el('p', {class:cls}, text),
+  button: (text, click) => el('button', { click }, text),
+  valueOf: r => r.status === 'missing' ? 'Missing' : r.value + ' ' + r.unit,
+  when: r => [r.date, r.time].filter(Boolean).join(' '),
+  interval: r => [r.low, r.high].filter(Boolean).join(' – '),
+  join: arr => arr.filter(Boolean).join(' · '),
+  detail: r => { opened = r; }, noteDetail: note => { opened = note; }, modal: (name, body) => { modal = body; }
+};
+const js = ['import', 'trends', 'plot'].map(n => fs.readFileSync('src/' + n + '.js', 'utf8')).join('\n');
+const { Intake, Plot } = vm.runInNewContext(js + '\n;({ Intake, Plot })',
+  {document, window:{scrollBy(x,y) { shift = y; top -= y; }}});
+const row = (date, value, more = {}) => Object.freeze(Intake.row({
+  date, test: 'Example test', patient: 'Synthetic', value, unit: 'u', source: 'Clinic', ...more
+}));
+const group = rows => ({test: rows[0].test, rows: Object.freeze(rows)});
+const a = '2024-02-28', b = '2024-02-29', c = '2024-03-01', d = '2024-03-03';
+const plot = (groups, dates = [a,d], options) => {
+  root = Plot.view(context, groups, dates, options);
+  for (const node of root.all()) {
+    assert.ok(!['image','script','foreignObject'].includes(node.name));
+    for (const [key,v] of Object.entries(node.attrs)) {
+      assert.doesNotMatch(key, /^(on|style|href)/);
+      assert.doesNotMatch(String(v), /NaN|Infinity|undefined/);
+    }
+  }
+  return cls => root.find('plot-' + cls);
+};
+
+const limits = {low: '0.00', high: '5.10'};
+const rows = group([row(d,'4',limits), row(a,'0',limits),
+  row(b,'1',{...limits, time:'23:45:00-05:00', status:'corrected', flag:'H'})]);
+let find = plot([rows]);
+const points = find('point');
+assert.deepEqual(points.map(p => p.firstChild.attrs.x), ['0%','25%','100%']);
+assert.deepEqual(points.map(p => p.attrs.tabindex), ['0','-1','-1']);
+assert.equal(find('link').length, 2);
+assert.equal(find('band').length, 1);
+assert.equal(find('corrected').length, 1);
+assert.equal(find('flag').length, 1);
+assert.match(points[1].attrs['aria-label'], /23:45:00-05:00.*corrected.*flag H.*0.00 – 5.10/);
+points[0].focus();
+points[0].fire('keydown', {key:'ArrowRight'});
+assert.equal(focused, points[1]);
+assert.equal(points[0].attrs.tabindex, '-1');
+assert.equal(find('cursor')[0].attrs.x1, '25%');
+assert.match(find('tip')[0].textContent, /23:45:00-05:00/);
+focused.fire('keydown', {key:'Enter'});
+assert.equal(opened, rows.rows[2]);
+points[2].fire('click');
+assert.equal(opened, rows.rows[0]);
+points[2].fire('pointerenter');
+assert.equal(find('tip')[0].hidden, false);
+points[2].fire('pointerleave');
+assert.ok(find('tip')[0].hidden);
+
+const gaps = group([row(a,'0',{low:'0',flag:'N'}), row(b,'<=8',{high:'10',flag:'?'}),
+  row(c,'',{status:'missing',low:'-100'}), row(d,'2')]);
+find = plot([gaps]);
+assert.equal(find('band').length, 0);
+assert.equal(find('cap').length, 2);
+assert.equal(find('flag').length, 0);
+assert.equal(find('link').length, 0);
+assert.equal(find('missing-line').length, 1);
+assert.equal(find('point').length, 4);
+assert.match(find('point')[1].attrs['aria-label'], /<=8 u.*flag \?/);
+find('point')[2].fire('keydown', {key:' '});
+assert.equal(opened, gaps.rows[2]);
+for (const value of ['<8','>8','<=8','>=8']) {
+  find = plot([group([row(a,'0'), row(b,value), row(c,'4')])]);
+  assert.equal(find('link').length, 0);
+  assert.equal(find('bound').length, 1);
+  assert.ok(find('point')[1].attrs['aria-label'].includes(value + ' u'));
+  assert.equal(find('bound')[0].attrs.transform, value.startsWith('>') ? 'scale(1 -1)' : 'scale(1 1)');
+}
+plot([gaps], [c,c]);
+assert.match(root.textContent, /Missing results only/);
+plot([gaps], ['2024-05-01','2024-05-02']);
+assert.match(root.textContent, /No results/);
+
+const clock = group([row(b,'1',{time:'08:20'}), row(b,'2',{time:'09:20'}), row(b,'3',{time:'12:20'})]);
+find = plot([clock], [b,b]);
+assert.deepEqual(find('point').map(p => p.firstChild.attrs.x), ['0%','25%','100%']);
+assert.match(root.textContent, /Clock time as recorded/);
+find = plot([clock], [a,d]);
+assert.deepEqual(find('point').map(p => p.firstChild.attrs.x), ['25%','25%','25%']);
+assert.equal(find('link').length, 0);
+const overlap = group([row(b,'1',{time:'08:20'}), row(b,'1',{time:'11:30:00+01:00'})]);
+find = plot([overlap], [b,b]);
+assert.deepEqual(find('point').map(p => p.firstChild.attrs.x), ['50%','50%']);
+find('point')[0].fire('click');
+assert.equal(modal.all().filter(n => n.name === 'button').length, 2);
+modal.querySelector('button').attrs.click();
+assert.equal(opened, overlap.rows[0]);
+find = plot([group([row(b,'1',{time:'00:00:01.000000001Z'}),row(b,'2',{time:'00:00:01.000000002+00:00'})])],[b,b]);
+assert.deepEqual(find('point').map(p => p.firstChild.attrs.x), ['0%','100%']);
+
+const other = group([row(b,'1',{unit:'U', test:'Other'})]);
+find = plot([rows,other],[a,d],{overlay:true});
+assert.equal(find('graph').length, 2);
+find('point')[1].fire('pointerenter');
+assert.deepEqual(find('cursor').map(c => c.attrs.x1), ['25%','25%']);
+find = plot([rows,group([row(b,'1',{test:'Other'})])],[a,d],{overlay:true});
+assert.equal(find('graph').length, 1);
+assert.equal(find('band').length, 0);
+assert.equal(find('cap').length, 6);
+assert.equal(find('point')[1].firstChild.attrs.y, find('point')[3].firstChild.attrs.y);
+
+const visit = {date:b, kind:'Visit', text:'A <b>detail</b>'};
+const report = {date:b, kind:'Report', text:'A second note'};
+const question = {date:d, kind:'Question', source:'Family', text:'Follow up'};
+const options = {advanced:true, events:[question, visit, report, {date:'around March'}, {date:'2024-02-30'},
+    {date:c,review:{}}, {date:b,review:{}}],
+  onRange: dates => { next = Array.from(dates); }, domain:[a,d]};
+find = plot([rows],[b,c],options);
+assert.equal(find('point').length, 1);
+assert.equal(find('event').length, 1);
+const grouped = find('event')[0];
+assert.match(grouped.querySelector('title').textContent, /2 notes/);
+grouped.fire('click');
+assert.equal(modal.all().filter(n=>n.name==='button').length,2);
+assert.ok(modal.textContent.includes('A <b>detail</b>'));
+modal.querySelector('button').attrs.click();
+assert.equal(opened,visit);
+grouped.fire('keydown',{key:' '});
+modal.all().filter(n=>n.name==='button')[1].attrs.click();
+assert.equal(opened,report);
+find('handle')[0].fire('keydown', {key:'ArrowLeft'});
+assert.deepEqual(next, [a,c]);
+assert.equal(focused, find('handle')[0]);
+find('window')[0].fire('keydown', {key:'End'});
+assert.deepEqual(next, ['2024-03-02',d]);
+const track = find('strip')[0], handle = find('handle')[1];
+track.fire('pointerdown', {target:handle.firstChild,clientX:200});
+track.fire('pointermove', {clientX:300});
+assert.equal(handle.attrs['aria-valuetext'], '2024-03-02');
+track.fire('pointercancel');
+assert.equal(handle.attrs['aria-valuetext'], c);
+// The painted grip can receive hit tests through the parent strip in WebKit.
+handle.getBoundingClientRect = () => ({left:200,right:224});
+track.fire('pointerdown', {target:track,clientX:200});
+track.fire('pointermove', {clientX:300});
+track.fire('pointerup', {clientX:300});
+assert.deepEqual(next, [b,'2024-03-02']);
+find = plot([rows],[a,d],options);
+const graph = find('graph')[0];
+const markers = find('event');
+assert.equal(markers.length,2);
+assert.deepEqual(find('event-line').map(n => n.attrs.x1),['25%','100%']);
+markers[0].focus();
+markers[0].fire('keydown',{key:'ArrowRight'});
+assert.equal(focused,markers[1]);
+assert.match(find('tip')[0].textContent,/Question.*Family/);
+markers[1].fire('keydown',{key:'Enter'});
+assert.equal(opened,question);
+markers[1].fire('click');
+assert.equal(opened,question);
+graph.fire('pointerdown', {target:markers[0],clientX:100});
+graph.fire('pointermove', {clientX:400});
+graph.fire('pointerup', {clientX:400});
+assert.deepEqual(next,[b,d]);
+graph.fire('pointerdown', {target:find('point')[0],clientX:0});
+graph.fire('pointerup', {clientX:400});
+assert.deepEqual(next,[b,d]);
+graph.fire('pointerdown', {clientX:200});
+graph.fire('pointermove', {clientX:100});
+graph.fire('pointerup', {clientX:100});
+assert.deepEqual(next, [b,c]);
+// Simulate WebKit briefly resetting scroll while the entire chart is replaced.
+top = 210;
+find = plot([rows],[a,d],{...options,onRange: range => {
+  top = 808;
+  plot([rows],range,options);
+}});
+find('handle')[0].fire('keydown', {key:'ArrowRight'});
+assert.equal(shift,598);
+assert.equal(top,210);
+assert.equal(focused,find('handle')[0]);
+find = plot([rows],[a,'2025-03-01'],options);
+find('event')[1].fire('click');
+assert.ok(modal.textContent.includes(b) && modal.textContent.includes(d));
+assert.equal(modal.all().filter(n => n.name === 'button').length,3);
+find = plot([clock],[b,b],options);
+assert.equal(find('event').length,0);
+find = plot([rows],[a,d],{...options,advanced:false});
+assert.equal(find('track').length, 0);
+assert.equal(find('event').length, 0);
+
+for (const [lo,hi] of [['0','0'],['.000000000001','.000000000001'],['-1000000000000','1000000000000'],
+  ['999999999999.999','1000000000000'],['-.001','-.0001']]) {
+  find = plot([group([row(a,lo),row(d,hi)])]);
+  const y = find('point').map(p => +p.firstChild.attrs.y);
+  assert.ok(y[0] >= y[1] && y[1] >= 22 && y[0] <= 209);
+}
+const unsafe = '<image x="0"><script>sample</script>';
+find = plot([group([row(b,'-1',{ test:unsafe, source:unsafe, flag:unsafe })])]);
+assert.ok(find('point')[0].attrs['aria-label'].includes(unsafe));
+assert.ok(root.textContent.includes(unsafe));
+console.log('Plot checks passed.');
