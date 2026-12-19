@@ -247,7 +247,7 @@ if (fs.existsSync('gallery')) {
 
   const api = vm.runInNewContext(modules+'\n;'+app+
     'render=()=>{};return {start,context,Analysis,Practice,Trends,Episodes};})();Client',
-    {fixtureProfiles:profiles, Gallery:{view(){},privacy:gallery.privacy}, document:{...document,createElement:name=>el(name),getElementById:id=>id==='main'?main:stub}, window:stub, Plot, clearTimeout(){}, setTimeout(){},
+    {fixtureProfiles:profiles, SamplePage:{hosted:true,prompt:'test'}, Gallery:{view(){},privacy:gallery.privacy}, document:{...document,createElement:name=>el(name),getElementById:id=>id==='main'?main:stub}, window:stub, Plot, clearTimeout(){}, setTimeout(){},
       TextEncoder, TextDecoder, atob, btoa, crypto:require('node:crypto').webcrypto});
   check.match(main.text,/Cloudflare processes connection details/);
   check.equal(walk(main).filter(n=>n.name==='a' && n.attrs.rel==='noreferrer').length,2);

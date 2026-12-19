@@ -130,11 +130,14 @@ const {Vault, Ledger} = vm.runInNewContext(source + '\n;({Vault, Ledger});',
         pkg = read(archive(('PROFILE/METADATA.XML', b'<Inventory/>'),
                            ('PROFILE/A.XML', cda()), ('PROFILE/B.XML', cda())))
         self.assertEqual(len(pkg['results']), 3)
-        for alternate in (cda().replace(b'fiction', b'new'),
+        for alternate in (cda().replace(b'20240303', b'20240305'),
+                          cda().replace(b'<recordTarget>', b'<versionNumber value="2"/><recordTarget>'),
+                          cda().replace(b'fiction', b'new'),
                           cda().replace(b'6.25', b'3.50'),
                           cda().replace(b'root="source"', b'root="another"')):
-            with self.assertRaises(ValueError):
-                read(archive(('A.xml', cda()), ('B.xml', alternate)))
+            for first, second in ((cda(), alternate), (alternate, cda())):
+                with self.assertRaises(ValueError):
+                    read(archive(('A.xml', first), ('B.xml', second)))
 
     def test_unsupported_inputs(self):
         for invalid in (b'<!DOCTYPE ClinicalDocument>' + cda(), cda().decode().encode('utf-16'),
@@ -144,6 +147,14 @@ const {Vault, Ledger} = vm.runInNewContext(source + '\n;({Vault, Ledger});',
                         archive(('x.xml', cda()), ('X.XML', cda())), archive(('empty.txt', b'empty'))):
             with self.assertRaises(ValueError):
                 read(invalid)
+
+    def test_oru_identifier_types(self):
+        original = read(message())
+        typed = message().replace(b'^^^issuer', b'^^^issuer^MR')
+        self.assertEqual(read(typed)['patient'], original['patient'])
+        for other in (b'SS', b'PI', b'mr', b'MR&Other'):
+            with self.assertRaises(ValueError):
+                read(typed.replace(b'^MR', b'^' + other))
 
     def test_oru(self):
         pkg = read(message())

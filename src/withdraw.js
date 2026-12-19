@@ -54,7 +54,7 @@ const Withdraw = (() => {
           ['kind','date','text','id','revision','source','status','updated'].includes(field)));
       return key(note.id,note.source);
     }
-    return {notice,resource};
+    return {notice,resource,position:meta=>key(meta.id,meta.locator)};
   }
 
   function notices(ledger,notes,notice) {
@@ -125,11 +125,23 @@ const Withdraw = (() => {
   }
 
   function preview(data,entries,roster) {
-    const {notice,resource} = namespace(roster);
+    const {notice,resource,position} = namespace(roster);
     const saved = notices(data.ledger,data.notes,notice);
-    const incoming = new Map();
+    const incoming = new Map(), positions = new Set();
     for (const entry of entries) {
-      if (entry.type !== 'note') continue;
+      if (entry.type === 'result') {
+        // Distinct components may reorder between revisions. Within one
+        // export a given source slot can supply at most one reading.
+        const path = resource(entry.meta);
+        check(!entry.priorMeta || resource(entry.priorMeta) === path,
+          'A result cannot change its source observation.');
+        if (path) {
+          const slot = position(entry.meta);
+          check(!positions.has(slot), 'Repeated FHIR reading. Check the source observation and component positions.');
+          positions.add(slot);
+        }
+        continue;
+      }
       const path = notice(entry.row);
       if (entry.prior && (path || entry.prior.kind === 'Withdrawal'))
         check(path === notice(entry.prior));

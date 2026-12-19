@@ -39,10 +39,24 @@ async function files() {
   assert.equal(medication.next.ledger.priorNotes.length,2);
   const reverse=await run(blank(),await dose(2,'not-done'),await dose(1,'completed'));
   assert.equal(reverse.next.notes[0].status,'unresolved');
+  const given = await dose(1,'completed');
+  const correctedDose = await fhir({resourceType:'MedicationAdministration',id:'dose',subject:{reference:patient},
+    status:'not-done',meta:{versionId:'two',lastUpdated:dated(2)},effectiveDateTime:dated(1),
+    medicationCodeableConcept:{text:'Fictional medication'}});
+  const changedDose = (await run(blank(),given,correctedDose)).next;
+  const earlierDose = JSON.parse(JSON.stringify(given));
+  delete earlierDose.notes[0].updated;
+  delete earlierDose.notes[0].sourceVersion;
+  assert.equal(changedDose.notes[0].status,'not-done');
+  assert.equal((await run(changedDose,earlierDose)).next,changedDose);
+  earlierDose.notes[0].text += ' Different annotation.';
+  assert.equal((await run(changedDose,earlierDose)).next.notes[0].status,'unresolved');
   const disputedVersion = (n,extra={})=>fhir(observation({
     valueQuantity:{value:n,unit:'u'},status:n===3||n===5?'corrected':'final',
     meta:{versionId:String(n),lastUpdated:dated(n)},...extra}));
   const pending=await run(blank(),await disputedVersion(1),await disputedVersion(2),await disputedVersion(4));
+  assert.equal(pending.stats.held,1);
+  assert.equal(pending.stats.heldIds.length,1);
   const key=crypto.randomUUID();
   const held=await Vault.open(await Vault.seal(pending.next,key),key);
   const stale=await run(held,await disputedVersion(3),await disputedVersion(4));
@@ -65,7 +79,23 @@ async function files() {
   const resolve=await run(blank(),a,pack({value:'7'},{issued:'2025-01-03',revision:'r3'}),correction(4,'4'));
   assert.equal(resolve.next.rows[0].value,'4');
   assert.equal(resolve.next.ledger.held,undefined);
+  assert.equal(resolve.stats.held,0);
+  assert.equal(resolve.stats.heldIds.length,0);
+  assert.equal(resolve.warnings.length,0);
+  assert.equal(resolve.next.ledger.warnings.length,0);
   assert.equal(resolve.next.history.length,2);
+  const source = (await run(blank(),a)).next;
+  const focus = {keys:[Ledger.series(source,source.rows[0])],question:'Fictional review',start:'',end:''};
+  const focused = Vault.record({...source,focus});
+  const contested = pack({value:'7'},{issued:'2025-01-03',revision:'r3'});
+  const transient = await run(focused,contested,correction(4,'4'));
+  assert.equal(transient.next.focus.keys[0],focus.keys[0]);
+  assert.equal(transient.next.focus.question,focus.question);
+  assert.equal((await run(focused,contested)).next.focus.keys.length,0);
+  assert.equal((await run(focused,correction(4,'4'),contested)).next.focus.keys[0],focus.keys[0]);
+  const changedSeries = correction(4,'4');
+  changedSeries.results[0].row.unit='other unit';
+  assert.equal((await run(focused,contested,changedSeries)).next.focus.keys.length,0);
   const prior = JSON.stringify([a,b]);
   const plan = await run(blank(),a,b,b);
   assert.equal(plan.stats.files,3);
@@ -123,7 +153,12 @@ async function ambiguous() {
   assert.equal(result.next.ledger.held[0],'measurement');
   const pass = crypto.randomUUID();
   const opened = await Vault.open(await Vault.seal(result.next,pass),pass);
-  assert.equal((await run(opened,earlier,changed)).next.rows.length,1);
+  const repeated = await run(opened,earlier,changed);
+  assert.equal(repeated.next,opened);
+  assert.equal(repeated.stats.held,1);
+  const extra = pack({test:'Third reading'},{id:'third'});
+  assert.equal((await run(opened,earlier,extra)).stats.held,1);
+  assert.equal((await run(opened,extra)).stats.held,0);
   for (const incoming of [corrected({issued:'2025-01-02'}),corrected({revision:'z'}),
       corrected({issued:'2025-01-06T20:14:00'}),pack({value:'8'},{revision:'new',issued:'2025-01-06'}),
       corrected({lab:false})]) {
@@ -145,6 +180,101 @@ async function ambiguous() {
   assert(notes.next.ledger.warnings.some(w=>w.includes('earlier entry')));
 }
 
+async function reusedVersions() {
+  const orders = ([a,b,c])=>[[a,b,c],[a,c,b],[b,a,c],[b,c,a],[c,a,b],[c,b,a]];
+  const day = n=>'2025-01-0'+n+'T12:00:00Z';
+  const dose = (n,status,versionId)=>fhir({resourceType:'MedicationAdministration',id:'dose',
+    subject:{reference:patient},status,meta:{versionId,lastUpdated:day(n)},effectiveDateTime:day(1),
+    medicationCodeableConcept:{text:'Fictional medication'}});
+  const first = await dose(1,'not-done','one'), second = await dose(2,'not-done','two');
+  const reused = await dose(3,'completed','one');
+  const docs = [first,second,reused], before = JSON.stringify(docs);
+  for (const sequence of orders(docs)) {
+    const {next,stats} = await run(blank(),...sequence);
+    assert.equal(stats.heldNotes,1);
+    assert.equal(next.notes[0].status,'unresolved');
+    assert.equal(next.ledger.priorNotes.length,3);
+    assert.equal(next.ledger.priorNotes.filter(a=>a.note.status==='completed').length,1);
+    assert.equal((await run(next,...sequence)).next,next);
+  }
+  assert.equal(JSON.stringify(docs),before);
+  const old = (await run(blank(),second,first)).next;
+  const pass = crypto.randomUUID();
+  const reopened = await Vault.open(await Vault.seal(old,pass),pass);
+  assert.equal(reopened.notes[0].sourceVersion,'two');
+  assert.equal(reopened.ledger.priorNotes[0].note.sourceVersion,'one');
+  assert.equal((await run(reopened,first)).next,reopened);
+  assert.equal((await run(reopened,reused)).next.notes[0].status,'unresolved');
+  assert.equal((await run(reopened,await dose(3,'completed','three'))).next.notes[0].status,'completed');
+  const withdrawn = await dose(4,'entered-in-error','one');
+  const retirement = await run(reopened,reused,withdrawn,reused);
+  assert.equal(retirement.next.notes[0].status,'entered-in-error');
+  assert.equal(retirement.stats.heldNotes,0);
+  const other = {...reused,issuer:'Other test center'};
+  const separate = (await run(reopened,other,reused)).next;
+  const statuses = new Map(separate.notes.map(n=>[Ledger.origin(separate,n.id).issuer,n.status]));
+  assert.equal(statuses.get(issuer),'unresolved');
+  assert.equal(statuses.get(other.issuer),'completed');
+
+  // A distinct revision of the same measurement can establish a conflict
+  // later, even when its dates tied or one timestamp was unavailable.
+  const reading = (revision,value,n,issued=n)=>pack({value,status:'corrected'},
+    {revision,updated:n ? day(n) : '',issued:issued ? day(issued) : ''});
+  for (const series of [
+      [reading('one','4',1),reading('two','4',1),reading('two','7',3)],
+      [reading('one','4',1),reading('two','7',2),reading('one','7',3)],
+      [reading('one','4',0,6),reading('two','4',2,0),reading('three','7',3,4)],
+      [reading('one','4',3,1),reading('two','7',0,2),reading('three','7',2,3)],
+      [await fhir(observation({meta:{versionId:'one',lastUpdated:day(1)}})),
+       await fhir(observation({meta:{versionId:'two',lastUpdated:day(1)}})),
+       await fhir(observation({status:'corrected',meta:{versionId:'two',lastUpdated:day(3)}}))]
+    ]) {
+    for (const sequence of orders(series)) {
+      const {next} = await run(blank(),...sequence);
+      assert.equal(next.rows.length,0);
+      assert.equal(next.ledger.held.length,1);
+      assert.equal(next.history.length,3);
+      assert.equal((await run(next,...sequence)).next,next);
+    }
+  }
+}
+
+async function earlierEvidence() {
+  const snapshot = (revision,value,day,issued)=>pack({value,status:'corrected'},
+    {revision,updated:day?'2025-01-0'+day+'T09:00:00Z':'',issued:'2025-01-0'+issued});
+  const latest = snapshot('latest','5',6,2);
+  const partial = snapshot('repeat','5',null,3);
+  const earlier = snapshot('earlier','7',5,4);
+  const before = JSON.stringify([latest,partial,earlier]);
+  const saved = (await run(blank(),latest,partial)).next;
+  const pass = crypto.randomUUID();
+  const reopened = await Vault.open(await Vault.seal(saved,pass),pass);
+  // An otherwise unchanged export omitted the update instant. Its issue
+  // date cannot erase a later source update kept in encrypted History.
+  for (const plan of [await run(reopened,earlier),await run(blank(),earlier,partial,latest)]) {
+    assert.equal(plan.next.rows.length,0);
+    assert.equal(plan.next.history.length,3);
+    assert.equal(plan.next.ledger.held.length,1);
+    const corrected = await run(plan.next,snapshot('resolved','9',7,5));
+    assert.equal(corrected.next.rows[0].value,'9');
+    assert.equal(corrected.next.ledger.held,undefined);
+  }
+  const mismatch = await run(reopened,snapshot('latest','8',7,5));
+  assert.equal(mismatch.next.rows.length,0);
+  const newer = snapshot('newer','9',7,5);
+  assert.equal((await run(reopened,newer)).next.rows[0].value,'9');
+  // The other provider uses the same local result ID. Its timestamps are
+  // independent, even when the two charts use the same patient alias.
+  const other = {...snapshot('start','2',1,1),issuer:'Other synthetic source'};
+  const update = {...earlier,issuer:other.issuer};
+  const combined = (await run(reopened,other,update)).next;
+  assert.equal(combined.rows.length,2);
+  const values = new Map(combined.rows.map(r=>[Ledger.meta(combined,r).issuer,r.value]));
+  assert.equal(values.get(other.issuer),'7');
+  assert.equal(values.get(issuer),'5');
+  assert.equal(JSON.stringify([latest,partial,earlier]),before);
+}
+
 async function chronology() {
   const first = '2025-01-02T11:00:00.000000001Z';
   const same = '2025-01-02T12:00:00.000000001+01:00';
@@ -164,6 +294,26 @@ async function chronology() {
   assert.equal(corrected.stats.updated,1);
   assert.equal(corrected.next.rows[0].value,'9');
   assert.equal(corrected.next.history[0].value,'7');
+  // This earlier version has already been archived. A renamed document
+  // or a legacy export missing optional metadata must not hold it again.
+  const renamed = JSON.parse(JSON.stringify(legacy));
+  renamed.results[0].meta.document = 'Another export';
+  for (const replay of [legacy,renamed]) {
+    const result = await run(corrected.next,replay);
+    assert.equal(result.next,corrected.next);
+    assert.equal(result.stats.older,1);
+  }
+  const altered = JSON.parse(JSON.stringify(renamed));
+  altered.results[0].row.value='3';
+  assert.equal((await run(corrected.next,altered)).stats.held,1);
+  const second = {...initial,issuer:'Another test chart'};
+  const paired = (await run(blank(),initial,second,await update(last))).next;
+  const repeated = await run(paired,renamed);
+  assert.equal(repeated.next,paired);
+  assert.equal(repeated.next.history.length,1);
+  const readings = new Map(paired.rows.map(r=>[Ledger.meta(paired,r).issuer,r.value]));
+  assert.equal(readings.get(issuer),'9');
+  assert.equal(readings.get(second.issuer),'7');
   const removed = await fhir({resourceType:'Observation',id:'record',subject:{reference:patient},status:'entered-in-error'});
   const retired = await run(corrected.next,removed);
   assert.equal(retired.stats.withdrawn,1);
@@ -196,6 +346,8 @@ async function chronology() {
 (async()=>{
   await files();
   await ambiguous();
+  await reusedVersions();
+  await earlierEvidence();
   await chronology();
   console.log('PASS automatic batch intake, source chronology, held and withdrawn evidence, replay and encrypted recovery');
 })().catch(err=>{console.error(err);process.exitCode=1;});

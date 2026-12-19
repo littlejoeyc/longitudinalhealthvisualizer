@@ -13,9 +13,9 @@ python3 -B scripts/prepare.py --demo gut --before-correction --out ../gut-before
 python3 -B scripts/prepare.py --demo gut --out ../gut-after.json
 ```
 
-1. Choose **Start a record** → **EHR files**. Select `gut-before.json`, choose **Check files**, confirm the fictional chart and choose **Import records**. The July 10, 2023 hemoglobin at 08:16 has an old feed value of 11.3 g/dL in the comment. **Missing** means there is no verified numeric result to use in calculations.
-2. Save an encrypted practice copy, lock and reopen. Choose **Add data** → **EHR files** and select `gut-after.json`. Repeat the file check and chart confirmation. The viewer applies the newer documented correction for that draw. One entry changes and 2,878 remain unchanged.
-3. Look for a current result of 10.3 g/dL and one archived comment in **History**. The 11.3 g/dL result from January 10, 2024 is a different draw and stays in the record. No calculation or narrative note supplies the replacement value.
+1. Choose **Import medical records** → **EHR files**. Select `gut-before.json`, wait for the automatic check, confirm the fictional chart and choose **Import records**. The July 10, 2023 hemoglobin at 08:16 has an old feed value of 11.3 g/dL in the comment. **Missing** means there is no verified numeric result to use in calculations.
+2. Follow the [practice save steps](intake.md#try-the-whole-update-with-fiction-first) through **Verify and lock**. At **File verified**, choose **Open encrypted file** and unlock that practice copy. Choose **Add data** → **EHR files** and select `gut-after.json`. Repeat the file check and chart confirmation. The viewer applies the newer documented correction for that draw. One entry changes and 2,878 remain unchanged.
+3. At **Protect your record**, save a new practice copy and choose **Verify and keep working**. Look for a current result of 10.3 g/dL and one archived comment in **History**. The 11.3 g/dL result from January 10, 2024 is a different draw and stays in the record. No calculation or narrative note supplies the replacement value.
 
 Both files contain 2,652 observations and 227 clinical entries, including 130 encounters. The number of numeric lab components rises from 2,566 to 2,567. A real unresolved discrepancy needs confirmation from the issuing lab or care team.
 

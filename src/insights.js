@@ -202,7 +202,7 @@ const Insights = (() => {
   // A package result can look exactly like a basic row. Consult the ledger
   // even before any of the display-only properties have been attached.
   const basicRows = data => data.rows.filter(r=>!Ledger.meta(data,r).id && !r._meta?.id);
-  const noBasicRows='No basic results to export. Package results need their source IDs. Use Save encrypted file (.lhv) to keep them, or EHR files for a verified update.';
+  const noBasicRows='No basic results to export. Package results need their source IDs. Use Save encrypted file to keep them, or EHR files for a verified update.';
   function resultsCsv(data) {
     if(Ledger.labeled(data) || data.rows.some(r=>Ledger.practiceAlias(r.patient) || r.patient==='Patient/Demo'))
       throw Error('Keep fictional examples separate. Use the matching practice package or demo.');
@@ -238,8 +238,8 @@ const Insights = (() => {
       return ()=>{x.download('results-import-'+Vault.newId().slice(0,12)+'.csv',text,'text/csv;charset=utf-8');x.dismiss();};
     },x.line('This unencrypted CSV includes '+x.count(included,'current basic result')+' across all dates, including the alias, sources, codes and result comments. Keep the download in a private folder outside the project.','notice'),
     excluded>0 && x.line('Excluded '+x.count(excluded,'package result')+' to protect source IDs. Use EHR files for updates.','notice'),
-    x.line('Includes manual, CSV and basic FHIR results only. Standalone notes, visit links, history, focus, mappings and calculations stay out. Use Save encrypted file (.lhv) to keep the full record.'),
-    x.line('Choose Start a record or Add data → CSV and review the unedited file. Avoid spreadsheets, which can change dates and IDs. Limit of 5,000 results and 4 MiB. Formula-like text stops the export.'),
+    x.line('Includes manual, CSV and basic FHIR results only. Standalone notes, visit links, history, focus, mappings and calculations stay out. Use Save encrypted file to keep the full record.'),
+    x.line('Choose Import medical records or Add data. Select the unedited CSV on its own. Avoid spreadsheets, which can change dates and IDs. Limit of 5,000 results and 4 MiB. Formula-like text stops the export.'),
     x.check('I want an unencrypted copy of these basic results.',confirm)));
   }
   function exportData(x) {
@@ -248,7 +248,7 @@ const Insights = (() => {
       const result=csv(x.data,x.state.rules);
       return ()=>{x.download((Ledger.labeled(x.data)?'fictional-practice-measurements-':'measurements-')+Vault.newId().slice(0,12)+'.csv',result,'text/csv;charset=utf-8');x.dismiss();};
     },x.line('This unencrypted file includes every current result, alias, original chart and source identifiers, result comments, mapping evidence, links and calculated columns across all dates. It leaves out note text, review entries and prior versions.','notice'),
-    x.line('This analysis CSV cannot be imported. Use Save encrypted file (.lhv) to save and reopen your work.'),
+    x.line('This analysis CSV cannot be imported. Use Save encrypted file to save and reopen your work.'),
     !Ledger.labeled(x.data) && x.line('For basic results you can load through CSV, choose Export for re-import instead.'),
     x.line('Keep it outside the project in a private folder. Import as text in a spreadsheet.'),
     x.check('I want an unencrypted copy of all current results.',confirm)));

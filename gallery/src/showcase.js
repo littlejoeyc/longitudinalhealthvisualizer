@@ -38,14 +38,7 @@
       div('actions',button('Done',dismiss,'primary'))));
   }
   function learn() {
-    modal('Use this with your own assistant',div('stack',
-      line('This gallery contains only invented examples. Keep real records out of this page and the public repository.'),
-      line('Copy the starter message to an assistant of your choice. Use hosted assistants for directions only. Keep names, medical details, records and screenshots out of the chat.'),
-      el('pre',{class:'show-prompt'},prompt),
-      div('actions',button('Close',dismiss),button('Copy message',async()=>{
-        try {await navigator.clipboard.writeText(prompt);notify('Message copied.');}
-        catch {const r=document.createRange();r.selectNodeContents(dialog.querySelector('pre'));const s=window.getSelection();s.removeAllRanges();s.addRange(r);notify('Message selected. Use Copy on this device.');}
-      },'primary'))),true);
+    Gallery.showPrompt(context(), prompt);
   }
   function info(){
     const s=profile.stats;
@@ -142,7 +135,7 @@
     byId('theme').setAttribute('aria-pressed',String(dark));
   });
   document.querySelector('[data-action="about"]').addEventListener('click',learn);
-  welcome.before(Gallery.privacy(context()));
-  welcome.replaceChildren(Gallery.view(context(),profiles,open));
+  dashboard.after(Gallery.privacy(context()));
+  welcome.replaceChildren(Gallery.view(context(),profiles,open,{prompt}));
   window.addEventListener('pagehide',home);
 })();

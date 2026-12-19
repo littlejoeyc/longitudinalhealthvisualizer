@@ -58,8 +58,14 @@ blockquote, .prompt {
   margin:1rem 0; background:var(--tint); padding:clamp(.9rem,2.5vw,1.6rem); border-radius:1rem;
 }
 blockquote { font-family:var(--display); font-size:1.2rem }
-pre { margin:.75rem 0 0; font:inherit; white-space:pre-wrap; overflow-wrap:anywhere }
-pre, blockquote { -webkit-user-select:all; user-select:all }
+blockquote { -webkit-user-select:all; user-select:all }
+.prompt label { display:block; color:var(--accent); font-weight:700 }
+.prompt p { font-size:.93rem; margin:.25rem 0 .75rem }
+.prompt textarea {
+  display:block; width:100%; height:14rem; min-height:6rem; resize:vertical;
+  font:inherit; color:var(--ink); background:var(--surface); padding:.7rem .85rem;
+  border:1px solid var(--sub); border-radius:.5rem; overflow-wrap:anywhere;
+}
 code { font-size:.91em; white-space:normal; overflow-wrap:anywhere }
 details { background:var(--surface); border:1px solid var(--line); border-radius:.7rem; margin:.5rem 0 }
 summary { padding:.83rem 1rem; color:var(--accent); cursor:pointer; font-weight:635; line-height:1.35 }
@@ -88,6 +94,9 @@ footer { padding:1.5rem 0 2rem; font-size:.93rem }
   .layout { display:block }
   header, section { padding:1em 0 }
   .prompt, blockquote { padding:0; background:white }
+  .prompt { break-inside:avoid }
+  .prompt p { display:none }
+  .prompt textarea { height:auto; border:0; padding:0; color:black; background:white; resize:none }
   h1, h2, summary { break-after:avoid }
   details { break-inside:avoid }
   details::details-content { content-visibility:visible }
@@ -128,8 +137,14 @@ def inline(text):
 
 def block(text, prompt):
     if text == '```text\n' + prompt + '```':
-        return ('<div class="prompt"><div class="label">Select and copy the prompt</div>'
-                '<pre tabindex="0">' + escape(prompt) + '</pre></div>')
+        # Native read-only selection works offline with no script or clipboard permission.
+        rows = len(prompt.splitlines()) + 2
+        return ('<div class="prompt"><label for="ai-prompt">Message for your AI</label>'
+                '<p id="copy-help">Click inside the box. Press Ctrl+A, then Ctrl+C. '
+                'On a Mac, use ⌘A, then ⌘C. On a touch screen, press and hold, '
+                'then choose Select All and Copy.</p>'
+                f'<textarea id="ai-prompt" aria-describedby="copy-help" readonly rows="{rows}" '
+                'spellcheck="false" translate="no">' + escape(prompt) + '</textarea></div>')
     match = PORTAL.fullmatch(text)
     if match:
         number, name, body = match.groups()
@@ -173,8 +188,8 @@ def render():
     if len(links) != len(parts):
         raise ValueError('Duplicate heading')
     nav = ''.join(f'<a href="#{anchor}">{escape(name)}</a>' for name, anchor in links.items())
-    shortcuts = [('How to use this with an assistant', 'Assistant prompt'), ('Find your portal', 'Portal guide'),
-                 ('Get the viewer', 'Get the viewer'), ('Save, reopen and update', 'Save and update')]
+    shortcuts = [('Explore three fictional dashboards', 'Try a dashboard'), ('Copy the AI prompt', 'AI prompt'),
+                 ('Find your portal', 'Portal guide'), ('Save, reopen and update', 'Protect your record')]
     jump = ''.join(f'<a href="#{links[key]}">{label}</a>' for key, label in shortcuts)
     digest = base64.b64encode(hashlib.sha256(STYLE.encode('utf-8')).digest()).decode('ascii')
     policy = ("default-src 'none'; script-src 'none'; object-src 'none'; connect-src 'none'; "

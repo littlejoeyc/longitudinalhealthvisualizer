@@ -2,7 +2,7 @@
 
 A helpful change starts with a task someone can try using fictional data. For example, can a reader find both draws from one day, identify the corrected value and keep the earlier copy out of a visit brief?
 
-Use the matching source folder in the local **v0.2.0-preview.5** kit. Edit source files and generate HTML with the build script. Keep the family workflow local and keep unpublished download links out of the guides.
+Use the matching source folder in the local **v0.2.0-preview.7** kit. Edit source files and generate HTML with the build script. Keep the family workflow local and keep unpublished download links out of the guides.
 
 ## Keep private work separate
 
@@ -17,6 +17,10 @@ Describe the expected behavior, what happened, the viewer version, browser and s
 3. Preserve reported labels, units, qualifiers, status, corrections and separate draws. Keep unsupported formats explicit. For a grouping or definition, follow the [reference guide](resources/INDEX.md). For portal changes, update [the route index](resources/portals.json). Run `python3 -B scripts/portals.py --write` and review the [portal walkthroughs](docs/portals.md) and [portable guide](START-HERE.md). Verify both with `python3 -B scripts/portals.py --check`.
 4. Update the matching family and assistant instructions. If the [prompt](PROMPT.txt) changes, use the exact same words and line breaks in the [README](README.md), [portable guide](START-HERE.md) and [quick start](docs/quick-start.md). Match the bytes in the [gallery prompt](gallery/shared/PROMPT.txt) too and refresh the gallery inventories below. When adding a file, review its contents and purpose before adding its path to the explicit inventory in `scripts/verify.py`.
 5. Check rights before introducing code, terminology, mappings, documents or assets, including embedded and indirect components. Record origin, version, use, applicable terms, required notices, restrictions and verification evidence in [third-party notices](THIRD_PARTY_NOTICES.md). Confirm how the terms apply to the source, viewer and exports. Exclude material without a clear right to distribute it.
+
+## Keep the GitHub starter files reproducible
+
+The only files allowed in `offline/` are the empty, matching viewer and guide. On changes to either, run `python3 -B scripts/build.py ../starter-check` with a fresh destination. Check the generated files before copying just `LongitudinalHealthVisualizer-v0.2.0-preview.7.html` and `START-HERE.html` into `offline/`. Review the two exact exceptions in `.gitignore` when changing versions. Never copy a downloads folder. Verification compares each starter byte for byte with a new build. Keep personal records outside the repository.
 
 ## Test locally
 
@@ -48,7 +52,7 @@ Open the built viewer and `START-HERE.html` from the output directory. Check tha
 - Select several exports under **EHR files** and verify one chart confirmation. Test another provider after reopening. Check a matched correction, unresolved versions, explicit withdrawal of panel components, skipped note update and replay. Test the local agent’s labels without changing reported values or combining series.
 - Review repeated draws, a qualified value, a missing result, an older correction, incompatible units and mismatched aliases. Check the smallest and largest date windows, the table and the chart together.
 - Link a visit and a source note, add an approximate date and change the source of a medication review. Confirm that changed or missing evidence stays visible.
-- Save and reopen a fictional record with a disposable passphrase. Check history, focus and dates. Test a prior supported file and keep the earlier viewer available. Verify that an incorrect passphrase and damaged test file fail to open.
+- Choose **Practice a protected save**. Test both password choices. Try a wrong password and a previous download before verifying the correct copy. Verify once with **Verify and lock** and once with **Verify and keep working**. Reopen the fictional record. Check history, focus and dates. Test a prior supported file and keep the earlier viewer available. Verify that an incorrect passphrase and damaged test file fail to open.
 - Select only a few entries. Inspect both visit brief downloads, their underlying HTML and print previews for unselected content. Confirm the one-page suggestion leaves saved selections unchanged. Lock and check that temporary selections clear.
 
 ## Refresh the fictional source material
@@ -76,10 +80,10 @@ Review both inventories before running the checks from the repository root. A ma
 
 ## Review before transfer
 
-Inspect all changed lines, filenames, file metadata, version history, author and committer identities, workflow permissions, licenses and generated outputs. Check the release version and the exact archive contents. The following command creates an allowlisted source ZIP at a new path outside the checkout. Keep it distinct from the ready-to-use `LongitudinalHealthVisualizer-v0.2.0-preview.5.zip`.
+Inspect all changed lines, filenames, file metadata, version history, author and committer identities, workflow permissions, licenses and generated outputs. Check the release version and the exact archive contents. The following command creates an allowlisted source ZIP at a new path outside the checkout. Keep it distinct from the ready-to-use `LongitudinalHealthVisualizer-v0.2.0-preview.7.zip`.
 
 ```sh
-python3 -B scripts/verify.py --require-gallery --package ../LongitudinalHealthVisualizer-v0.2.0-preview.5-source.zip
+python3 -B scripts/verify.py --require-gallery --package ../LongitudinalHealthVisualizer-v0.2.0-preview.7-source.zip
 ```
 
 Follow the [release checks](docs/release-checks.md). Ask an independent reviewer to compare the files and checksums. Local verification does not upload anything. Get explicit authorization before publishing. See [privacy and recovery](docs/privacy.md) for release safeguards.

@@ -41,7 +41,7 @@ function checkInput() {
   ]) assert.throws(()=>Ledger.parse(invalid), /JSON/);
   for (const mutate of [
     p=>p.format='unknown', p=>p.issuer='', p=>p.issuer='bad\nissuer', p=>p.unknown=true,
-    p=>p.results[0].row.patient='other', p=>p.results[0].row.value='undefined',
+    p=>p.results[0].row.patient='other', p=>p.results[0].row.patient+=' ', p=>p.results[0].row.value='undefined',
     p=>p.results[0].meta.id=' ', p=>p.results[0].meta.lab='yes', p=>p.results[0].meta.extra='bad',
     p=>p.results[0].meta.issued='2022-02-28T13:00:00+15:00',
     p=>p.results[0].meta.issued='2022-02-29', p=>p.results[0].meta.visitId='note1',

@@ -260,7 +260,7 @@ class _Batch:
         if uid in self.results:
             other = self.results[uid]
             require(other['row'] == row and all(other['meta'][k] == v for k, v in meta.items()
-                    if k not in ('locator', 'issued', 'revision')),
+                    if k != 'locator'),
                     'Conflicting versions of one observation. Ask the local agent to use separate source exports.')
             self.warn('Repeated source identifiers with matching content were counted once.')
             return
@@ -399,7 +399,8 @@ def _field(parts, index):
     return parts[index].strip() if index < len(parts) else ''
 
 
-def _oru(out, data):
+def _oru_lines(data):
+    require(len(data) <= MAX_XML, 'Check HL7 input size.')
     try:
         lines = data.decode('utf-8-sig').replace('\r\n', '\r').replace('\n', '\r').strip('\r').split('\r')
     except UnicodeError:
@@ -411,7 +412,12 @@ def _oru(out, data):
     require(_field(header, 8).split('^')[:2] == ['ORU', 'R01'] and _field(header, 11).startswith('2.'),
             'Only a single ORU R01 version 2 message is supported.')
     require(_field(header, 9), 'Check message control identifier.')
-    doc = digest('oru-message', out.issuer, header[9])
+    return lines
+
+
+def _oru(out, data, identifier_types):
+    lines = _oru_lines(data)
+    doc = digest('oru-message', out.issuer, lines[0].split('|')[9])
     order = []
     visit = ''
     for line_number, line in enumerate(lines[1:], 2):
@@ -421,7 +427,16 @@ def _oru(out, data):
         if tag == 'PID':
             require(not out.patient, 'Review each patient separately.')
             person = _field(parts, 3).split('^')
+            # Earlier packages stored only the assigning authority and ID.
+            # Keep that alias for untyped and medical record identifiers.
+            # Do not collapse a different identifier namespace into it.
+            identifier_type = person[4] if len(person) > 4 else ''
+            require(identifier_type in ('', 'MR'), 'Review the ORU patient identifier type separately.')
             out.identity('oru', _field(person, 3), person[0])
+            if identifier_types is not None:
+                require(identifier_types.setdefault(out.patient, identifier_type) == identifier_type,
+                        'Review inconsistent ORU patient identifier types separately.')
+            out.warn('Verify the chart identifier type against prior ORU exports. Earlier records omit the type.')
         elif tag == 'PV1':
             require(out.patient and not visit and not order, 'Review ambiguous visit context.')
             key = _field(parts, 19)
@@ -480,7 +495,17 @@ def _oru(out, data):
             raise ValueError('Review unsupported ORU segments before importing.')
 
 
-def parse(raw: bytes, *, issuer: str, document: str) -> dict:
+def probe(raw):
+    """Check document framing before asking for an issuer. No temporary chart IDs."""
+    if raw.startswith(b'PK'):
+        return any(_xml(member).tag == CDA + 'ClinicalDocument' for member in _archive(raw))
+    if raw.startswith((b'MSH|', b'\xef\xbb\xbfMSH|')):
+        _oru_lines(raw)
+        return True
+    return _xml(raw).tag == CDA + 'ClinicalDocument'
+
+
+def parse(raw: bytes, *, issuer: str, document: str, identifier_types=None) -> dict:
     """Read one approved source into a package for local, human-reviewed staging."""
     require(isinstance(raw, bytes) and isinstance(issuer, str) and isinstance(document, str),
             'Supply an input document and private source labels.')
@@ -494,8 +519,7 @@ def parse(raw: bytes, *, issuer: str, document: str) -> dict:
             elif root.tag.endswith('ClinicalDocument'):
                 raise ValueError('Check CDA namespace.')
     elif raw.startswith((b'MSH|', b'\xef\xbb\xbfMSH|')):
-        require(len(raw) <= MAX_XML, 'Check HL7 input size.')
-        _oru(out, raw)
+        _oru(out, raw, identifier_types)
     else:
         _cda(out, _xml(raw))
     return out.finish()

@@ -50,7 +50,7 @@ print(dump(profiles))
     return output
 
 
-def adapt(html, script, style, module):
+def adapt(html, script, style, module, hosted=True):
     source = ROOT/'gallery'/'src'
     def read(filename):
         f = source/filename
@@ -64,9 +64,15 @@ def adapt(html, script, style, module):
     marker = 'const Client = (() => {'
     if script.count(marker) != 1 or '@@CASES@@' in practice:
         raise ValueError('Check the practice client template')
-    script = script.replace(marker, read('gallery.js') + '\n;\n' + practice + '\n;\n' + marker)
+    prompt = json.dumps((ROOT/'PROMPT.txt').read_text('utf-8'),ensure_ascii=False).replace('<',r'\u003c')
+    gallery = ('/*LHV-SAMPLES-BEGIN*/\nconst SamplePage = Object.freeze({hosted:' +
+               json.dumps(hosted) + ',prompt:' + prompt + '});\n' + read('gallery.js') +
+               '\n;\n' + practice + '\n;\n/*LHV-SAMPLES-END*/')
+    script = script.replace(marker, gallery + marker)
     art = ''.join('<template id="art-'+k+'">'+read(k+'.svg')+'</template>' for k in CASES)
-    html = html[:html.index('<div id="welcome">')] + art + '<div id="welcome"></div>\n    ' + html[html.index('<div id="dashboard"'):]
-    html = html.replace('<title>Longitudinal Health Visualizer</title>', '<title>Practice gallery · Fictional records</title>')
-    html = html.replace('Works offline', 'Fictional examples').replace('About this tool', 'About these examples')
+    if hosted:
+        html = html[:html.index('<div id="welcome">')] + '<div id="welcome"></div>\n    ' + html[html.index('<div id="dashboard"'):]
+        html = html.replace('<title>Longitudinal Health Visualizer</title>', '<title>Practice gallery · Fictional records</title>')
+        html = html.replace('Works offline', 'Fictional examples').replace('About this tool', 'About these examples')
+    html = html.replace('<div id="welcome">', art+'<div id="welcome">')
     return html, script, style + '\n' + read('gallery.css')

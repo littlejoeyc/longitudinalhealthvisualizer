@@ -144,6 +144,24 @@ async function lifecycle() {
   assert.throws(() => Ledger.preview(empty(),collision));
 }
 
+async function identity() {
+  const source = await convert(sample());
+  const saved = Ledger.apply(empty(),source);
+  const changed = clone(source);
+  Object.assign(changed.results[0].meta,{locator:'Observation/unrelated',revision:'newer',
+    updated:'2024-04-08T12:00:00Z',sourceStatus:'corrected'});
+  Object.assign(changed.results[0].row,{value:'15',status:'corrected'});
+  await assert.rejects(PackageReview.prepare(saved,[changed]),/source observation/);
+  delete changed.results[0].meta.locator;
+  assert.throws(() => Ledger.preview(saved,changed),/source observation/);
+  const duplicate = clone(source);
+  const other = (await convert(separate)).results[0];
+  duplicate.results.push({...other,meta:{...other.meta,locator:source.results[0].meta.locator}});
+  assert.throws(() => Ledger.preview(empty(),duplicate),/repeated FHIR reading/i);
+  assert.equal(saved.rows[0].value,'91.25');
+  assert.equal(Ledger.meta(saved,saved.rows[0]).locator,'Observation/panel');
+}
+
 async function revisions() {
   const first = await convert(sample());
   const corrected = await convert(sample({status:'corrected',valueQuantity:{value:17,unit:'u'},
@@ -199,6 +217,12 @@ async function panelChanges() {
     assert.ok(Ledger.preview(held,replay).entries.every(e => e.kind==='stale' && e.panelBlocked));
     assert.equal(Ledger.apply(held,replay),held);
   }
+  const additional = await convert(single('An additional component'));
+  const blocked = await PackageReview.prepare(held,[additional]);
+  assert.ok(blocked.warnings.some(w=>w.includes('Additional readings from this panel were skipped')));
+  assert.equal(blocked.next.history.length,held.history.length);
+  assert.equal(blocked.next.rows.length,0);
+  assert.equal((await PackageReview.prepare(blocked.next,[additional])).next,blocked.next);
   const malformed = clone(first);
   malformed.results[0].meta.locator='Observation/other/component/0';
   assert.throws(() => Ledger.preview(held,malformed));
@@ -299,6 +323,7 @@ async function scoped() {
 (async () => {
   await parity();
   await lifecycle();
+  await identity();
   await revisions();
   await panelChanges();
   await scoped();

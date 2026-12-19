@@ -9,7 +9,7 @@ import re
 import build
 
 # Update only after reviewing the new practice build and testing its read-only UI.
-REVIEWED_SHA256 = '79113aa0778dfaadcb8300a4c0e255d41a086769e809f1cef39cd6e34c7ba16c'
+REVIEWED_SHA256 = 'bdeaf519d5ac00a0d805cf24989eb85d08ff5684af88ca8a97ba0cef68a584b6'
 REPOSITORY = 'https://github.com/littlejoeyc/longitudinalhealthvisualizer'
 NOTICE = 'https://loinc.org/kb/license#:~:text=This%20material%20contains%20content%20from%20LOINC'
 
@@ -24,7 +24,9 @@ def public_files():
     if ('<title>Practice gallery · Fictional records</title>' not in markup
             or re.findall(r'data-action="([^"]+)"', markup) != ['theme', 'about']
             or re.search(r'<(?:form|input|textarea)\b', markup, re.I)
-            or 'welcome.replaceChildren(Practice.home(' not in code
+            or 'mount.replaceChildren(Practice.home(' not in code
+            or 'const SamplePage = Object.freeze({hosted:true,' not in code
+            or 'const privateActions = galleryOnly || remoteCopy ? undefined' not in code
             or 'start(record,true,profile);' not in code):
         raise ValueError('Expected the fictional gallery in read-only mode.')
     links = re.findall(r"href:\s*'([^']+)',\s*rel:\s*'noreferrer'", code)

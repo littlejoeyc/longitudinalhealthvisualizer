@@ -5,6 +5,7 @@ from decimal import Decimal
 from hashlib import sha256
 import json
 import re
+from typing import Optional
 
 _ID = r'[A-Za-z0-9.-]{1,64}'
 _DATE = re.compile(
@@ -62,7 +63,7 @@ def _load(raw):
             stack.extend((x, depth + 1) for x in item)
         elif isinstance(item, str):
             _require(not re.search(r'[\ud800-\udfff]', item))
-    _require(isinstance(doc, dict))
+    _require(isinstance(doc, dict) and 'format' not in doc)
     return doc
 
 
@@ -204,6 +205,10 @@ def _issuer(value):
     return value
 
 
+class IssuerRequired(ValueError):
+    """The export has no shared service base. Never fall back to a display name."""
+
+
 class _Index:
     """Look up only literal references in this file. Never match by display name."""
     def __init__(self, doc, issuer, warn):
@@ -216,7 +221,8 @@ class _Index:
         else:
             entries = [{'resource': doc}]
         _require(0 < len(entries) <= 10000, 'Choose between one and 10,000 FHIR resources.')
-        self.base, self.resources, self.aliases = _issuer(issuer), {}, {}
+        self.base = _issuer(issuer) if issuer is not None else ''
+        self.resources, self.aliases = {}, {}
         self.patient = None
         for entry in entries:
             resource = entry.get('resource')
@@ -230,6 +236,8 @@ class _Index:
             rest = _REST.fullmatch(url)
             if rest:
                 base, path = rest.groups()
+                if issuer is None and not self.base:
+                    self.base = _issuer(base)
                 _require(self.base == base,
                          'Set issuer to the exact HTTPS FHIR server base, including its path before ResourceType/id.')
                 identifier = resource.get('id', path.split('/')[1])
@@ -243,6 +251,9 @@ class _Index:
             self.resources[path] = resource
             if url:
                 self.aliases[url] = path
+        self.issuer = issuer if issuer is not None else self.base
+        if not self.issuer:
+            raise IssuerRequired('Supply a verified issuing system for this file.')
         patients, skipped = set(), {}
         for path, resource in self.resources.items():
             kind = resource['resourceType']
@@ -258,6 +269,12 @@ class _Index:
                 skipped[kind] = skipped.get(kind, 0) + 1
         _require(len(patients) == 1, 'Use a single, verifiable patient per FHIR file.')
         self.patient = patients.pop()
+        # Even a withdrawal can affect previously imported readings.
+        for resource in self.resources.values():
+            if resource['resourceType'] == 'Observation':
+                for focus in _many(resource, 'focus'):
+                    _require(self.ref(focus, 'Patient') == self.patient,
+                             'Review observations with a different focus from the chart owner.')
         for kind, count in sorted(skipped.items()):
             warn(f'Unsupported FHIR type {kind} · {count} skipped. Review the original separately.')
 
@@ -356,6 +373,9 @@ def _observations(index, path, source, document, issuer, visit_id, warn):
     members = _many(source, 'hasMember')
     if members:
         warn('Review panel membership in the original. Included members are processed only once as observations.')
+        for member in members:
+            if index.ref(member, 'Observation') not in index.resources:
+                warn('A referenced panel member was not included in this file. Check the original report.')
     _require(not any(k.startswith('effective') and k != 'effectiveDateTime' for k in source),
              'Review competing observation dates.')
     stamp = _stamp(source.get('effectiveDateTime'))
@@ -712,6 +732,7 @@ def _convert(raw, issuer, document):
             warnings.append(message)
 
     index = _Index(_load(raw), issuer, warn)
+    issuer = index.issuer
     if any('extension' in r or 'text' in r for r in index.resources.values()):
         warn('This reader uses selected structured fields only. Review extensions and narratives locally.')
     results, notes, encounters, visits = [], [], [], {}
@@ -813,8 +834,8 @@ def _convert(raw, issuer, document):
                 results=results, notes=notes, encounters=encounters, warnings=warnings)
 
 
-def parse(raw: bytes, *, issuer: str, document: str) -> dict:
-    """Build one local intake package without touching the filesystem or network."""
+def parse(raw: bytes, *, issuer: Optional[str] = None, document: str) -> dict:
+    """Build one intake. Only a shared HTTPS fullUrl base can supply an omitted issuer."""
     try:
         return _convert(raw, issuer, document)
     except (TypeError, AttributeError, KeyError, IndexError, ArithmeticError, UnicodeError):

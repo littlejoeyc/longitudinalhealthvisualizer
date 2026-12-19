@@ -3,10 +3,8 @@
 import argparse
 from hashlib import sha256
 import json
-import os
 from pathlib import Path
 import re
-import stat
 import sys
 import unicodedata
 
@@ -36,21 +34,17 @@ def unique(pairs):
 
 
 def read(path, limit):
-    # Only ordinary files explicitly named in the same private directory.
-    # Recheck the descriptor after opening. Never follow a symlink at the leaf.
-    resolved = prepare.private_path(path)
-    require(resolved.is_file() and resolved.suffix.lower() == '.json')
-    flags = os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0) | getattr(os, 'O_NONBLOCK', 0)
-    with os.fdopen(os.open(resolved, flags), 'rb') as f:
-        info = os.fstat(f.fileno())
-        require(stat.S_ISREG(info.st_mode) and info.st_nlink == 1 and 0 < info.st_size <= limit)
-        raw = f.read(limit + 1)
-    require(len(raw) == info.st_size)
+    require(path.suffix.lower() == '.json')
+    raw = prepare.read_private(path, limit)
+    return decode(raw), len(raw)
+
+
+def decode(raw):
     # These input schemas contain only strings, booleans, arrays and objects.
     def reject(_):
         raise ValueError('Unsupported JSON value.')
     return json.loads(raw.decode('utf-8-sig'), object_pairs_hook=unique,
-                      parse_int=reject, parse_float=reject, parse_constant=reject), len(raw)
+                      parse_int=reject, parse_float=reject, parse_constant=reject)
 
 
 def token(*values):

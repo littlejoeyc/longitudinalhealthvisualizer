@@ -57,8 +57,6 @@ const Combine = (() => {
         'Select ordinary source packages or full FHIR files. Review practice and combined files separately.');
       source(pkg);
       const {entries} = Ledger.preview(empty(),pkg);
-      check(pkg.results.every(item => item.row.patient === pkg.patient),
-        'A result does not have the exact source patient reference. Verify each chart separately.');
       if (!incoming.has(pkg.issuer)) incoming.set(pkg.issuer, new Map());
       const items = incoming.get(pkg.issuer);
       for (const entry of entries) {

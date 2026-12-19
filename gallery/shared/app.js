@@ -559,7 +559,7 @@ const Client = (() => {
       const tabs = div('tabs', [['manual', 'Manual'], ['csv', 'CSV'], ['fhir', 'FHIR'], ['note', 'Note']].map(([id, name]) =>
         el('button', { type: 'button', 'aria-current': String(mode === id), 'aria-pressed': String(mode === id),
           onclick: () => show(id) }, name)));
-      modal(active ? 'Add data' : 'Start a record', div('stack', tabs,
+      modal(active ? 'Add data' : 'Import medical records', div('stack', tabs,
         !active && line(globalThis.crypto?.subtle && globalThis.crypto.getRandomValues
           ? 'Keep each child in a separate file. This tab has no autosave. Download an encrypted copy before leaving.'
           : 'This browser cannot save encrypted files here. Open the app in a browser with Web Crypto before entering private records.', 'notice'),

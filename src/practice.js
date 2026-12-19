@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: 0BSD
-// Included only in the separate, local fictional gallery build.
+// The viewer and the read-only gallery share the same fictional examples.
 const Practice = (() => {
   const profiles=/*@@CASES@@*/ [];
   function open(p) {
@@ -22,7 +22,7 @@ const Practice = (() => {
       for(const r of record.rows) if(r.test===label && r.status!=='missing' && keys.size<8) keys.add(Ledger.series(record,r));
     return Care.practice(Vault.record({...record,focus:{question:p.question,keys:[...keys],start:'',end:''}}),p.intake.notes);
   }
-  const home=(x,start)=>Gallery.view(x,profiles,k=>start(profiles.find(p=>p.key===k)));
+  const home=(x,start,options)=>Gallery.view(x,profiles,k=>start(profiles.find(p=>p.key===k)),options);
   const authored=notes=>profiles.some(p=>p.intake.notes===notes);
   return Object.freeze({home,open,authored});
 })();

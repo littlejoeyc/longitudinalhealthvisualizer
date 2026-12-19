@@ -3,33 +3,14 @@
 'use strict';
 const assert = require('node:assert/strict'), fs = require('node:fs'), vm = require('node:vm');
 const {execFileSync} = require('node:child_process'), web = require('node:crypto').webcrypto;
-const {JSDOM, VirtualConsole, ResourceLoader} = require('jsdom');
+const {screen} = require('./workflow.cjs');
 const html = execFileSync('python3', ['-B','-c','import sys;sys.path.insert(0,"scripts");import build;sys.stdout.buffer.write(build.render())'],
-  {encoding:'utf8',maxBuffer:6000000});
+  {encoding:'utf8',maxBuffer:20e6});
 const code = ['import','catalog','dimensions','vault','ledger'].map(n=>fs.readFileSync('src/'+n+'.js','utf8')).join('\n;\n');
 const {Intake, Vault, Ledger, Dimensions} = vm.runInNewContext(code+'\n;({Intake,Vault,Ledger,Dimensions})',
   {crypto:web,TextEncoder,TextDecoder,atob,btoa},{codeGeneration:{strings:false,wasm:false}});
-const errors=[], requests=[], downloads=[], blobs=new Map();
-const log=new VirtualConsole();
-log.on('jsdomError',e=>errors.push(e.detail?.stack||e.message));
-log.on('error',e=>errors.push(String(e)));
-const loader=new class extends ResourceLoader { fetch(){requests.push('resource');return null;} };
-const dom=new JSDOM(html,{url:require('node:url').pathToFileURL('invented.html').href,virtualConsole:log,runScripts:'dangerously',resources:loader,
-  pretendToBeVisual:true,beforeParse(w) {
-    const denied=()=>{requests.push('network');throw Error('Offline check.');};
-    for(const key of ['XMLHttpRequest','WebSocket','EventSource','fetch']) w[key]=denied;
-    w.navigator.sendBeacon=denied;
-    Object.defineProperty(w,'crypto',{value:web});
-    Object.assign(w,{TextEncoder,TextDecoder,Blob,innerWidth:360,scrollBy:()=>{},scrollTo:()=>{}});
-    w.Element.prototype.scrollIntoView=()=>{};
-    w.ResizeObserver=class { observe(){} disconnect(){} };
-    w.HTMLDialogElement.prototype.showModal=function(){this.setAttribute('open','')};
-    w.HTMLDialogElement.prototype.close=function(){this.removeAttribute('open')};
-    w.URL.createObjectURL=blob=>{let id='blob:'+web.randomUUID();blobs.set(id,blob);return id};
-    w.URL.revokeObjectURL=key=>blobs.delete(key);
-    w.HTMLAnchorElement.prototype.click=function(){assert(blobs.has(this.href));downloads.push(blobs.get(this.href))};
-  }});
-const d=dom.window.document, dialog=d.querySelector('dialog'), dashboard=d.querySelector('#dashboard');
+const {dom,d,dialog,dash:dashboard,errors,requests,setFile,downloadRecord,verifyAndLock}=
+  screen(html,require('node:url').pathToFileURL('invented.html').href,360);
 const one = (s,scope=dialog)=>{let n=scope.querySelector(s);assert(n,s);return n;};
 const all=(s,scope=dialog)=>[...scope.querySelectorAll(s)];
 const btn=(label,scope=dialog)=>all('button',scope).find(b=>(b.getAttribute('aria-label')||b.textContent).trim()===label);
@@ -48,25 +29,18 @@ const tab=name=>click(name,one('nav',dashboard));
 const field=label=>one('input,textarea,select',all('label.field').find(l=>l.firstChild.textContent===label)||assert.fail(label));
 const set=(label,value)=>field(label).value=value;
 const key=web.randomUUID();
-const open=async text=>{
+const open=async(text,password=key)=>{
   click('Open encrypted file',d);
-  const file=one('input[type=file]');
-  Object.defineProperty(file,'files',{value:[new Blob([text])]});
-  file.required=false;
-  one('input[type=password]').value=key;
+  setFile(text);
+  one('input[type=password]').value=password;
   click('Unlock');
   await until(()=>!dialog.open);
 };
 const save=async()=>{
-  click('Save encrypted file',d);
-  for(const p of all('input[type=password]')) p.value=key;
-  const n=downloads.length;
-  click('Download .lhv');
-  await until(()=>downloads.length===n+1);
-  click('File saved');
-  return downloads.at(-1).text();
+  const file=await downloadRecord(key,{dataOnly:true});
+  await verifyAndLock(file,key);
+  return file.blob.text();
 };
-const lock=()=>{click('Lock',d);click('Lock and close')};
 const review=async()=>{click('Review result');await until(()=>!!btn('Apply correction'))};
 const apply=async(decision)=>{
   const confirms=all('input[type=checkbox][required]');
@@ -95,7 +69,9 @@ async function run() {
   const visit={id:'v',revision:'v1',kind:'Visit',date,text:'Example visit'};
   const data={patient,rows:[original,second],notes:[visit],history:[previous],focus};
   data.links=data.rows.map(r=>({key:Ledger.key(data,r),visitId:'v',lab:true}));
-  await open(await Vault.seal(data,key));
+  // An earlier file can still open with the former 12-character minimum.
+  const legacyKey=web.randomUUID().slice(0,12);
+  await open(await Vault.seal(data,legacyKey),legacyKey);
   tab('Results');
   for (const select of all('tbody input.visit-check',dashboard)) select.click();
   assert.equal(one('#visit-count',d).textContent,'2');
@@ -135,7 +111,7 @@ async function run() {
   assert.deepEqual(clone(saved.focus),clone(focus));
   assert.deepEqual(clone(saved.links),clone([data.links[1]]));
   assert.equal(saved.repairs.length,2);
-  lock();await open(text);tab('History');click('View corrected collection · 2025-02-13 07:15',dashboard);
+  await open(text);tab('History');click('View corrected collection · 2025-02-13 07:15',dashboard);
   click('Correct result');
   set('Collection date *',date);
   await review();
@@ -150,7 +126,6 @@ async function run() {
   assert.equal(updated.rows.length,2);assert.equal(updated.history.length,4);
   assert.equal(updated.repairs.length,4);
   assert(updated.repairs.every(e=>e.key===Ledger.key(updated,updated.rows[0])));
-  lock();
   const missing=Intake.row({...original,status:'missing',value:'',unit:'',low:'',high:'',flag:''});
   const legacy={patient,rows:[missing],history:[],notes:[],focus:{...focus,keys:[Dimensions.key(missing)]}};
   const pkg={format:'lhv-intake-1',issuer:'Fictional package',patient,results:[{
@@ -171,7 +146,6 @@ async function run() {
   assert.equal(m.focus.keys.length,0);assert.equal(m.focus.question,focus.question);
   assert.equal(Ledger.meta(m,m.rows[1]).id,'Observation/1');
   assert.deepEqual(clone(m.history),clone([missing]));
-  lock();
   const restored=Intake.row({...original,date:other,time:'07:16'});
   const now=Intake.row({...original,date:'2025-01-22',status:'corrected'});
   const prior=Vault.repair({patient,rows:[restored,original],history:[],notes:[]},restored,now);
