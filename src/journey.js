@@ -4,8 +4,8 @@ const Journey = (() => {
   const format = new Intl.DateTimeFormat('en-US', {month:'short', day:'numeric', year:'numeric', timeZone:'UTC'});
   const date = d => d?.length === 10 ? format.format(new Date(d + 'T00:00:00Z')) : d || 'Undated';
   const shift = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * 86400000).toISOString().slice(0, 10);
-  const series = r => JSON.stringify([r.test, r.unit, r.source, r.specimen, r.code]);
-  const reported = r => r.status !== 'missing';
+  const series = r => r._gapKey || Dimensions.key(r);
+  const reported = r => r.status !== 'missing' || !!r._meta?.qualitative;
   const flagged = r => Trends.flag(r) === 'flagged';
   const terms = text => text.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const textMatch = (text, query) => query.every(term => text.includes(term));
@@ -18,16 +18,12 @@ const Journey = (() => {
     const index = new Map(notes.map(n => [n.id, n]));
     const byId = new Map(p.visits.map(v => [v.id, {
       ...v, end:v.end || v.date, record:index.get(v.id), rows:[], notes:[], reviews:[],
-      acute:['Emergency', 'Urgent', 'Admission'].includes(v.kind)
+      acute:['Emergency', 'Urgent', 'Admission'].includes(v.category || v.kind)
     }]));
     for (const r of rows) byId.get(r._visit)?.rows.push(r);
-    for (const n of notes) {
-      if (!n.review) byId.get(n.visitId)?.notes.push(n);
-      else {
-        const checked = Care.checkReview(n, notes);
-        if (checked.source) byId.get(checked.source.visitId)?.reviews.push({note:n, ...checked});
-      }
-    }
+    for (const n of notes) if (!n.review) byId.get(n.visitId)?.notes.push(n);
+    for (const [id,items] of Episodes.care(notes))
+      byId.get(id)?.reviews.push(...items.filter(item => item.note.review));
     for (const v of byId.values()) {
       v.notes.sort(oldest);
       v.reviews.sort((a,b) => oldest(a.note,b.note));
@@ -55,6 +51,8 @@ const Journey = (() => {
       ...base, key:p.key, id:stories[0]?.visitId || items[0].id, span:'', section:''
     };
     const s = x.state.journey;
+    const choices = s.comparisons ||= new Map();
+    const chooseTest = key => { s.test=key; choices.set(s.id,key); };
     const small = text => el('small', {class:'muted'}, text);
     const control = (cls, attrs, ...children) => el('button', {type:'button', class:cls, ...attrs}, children);
     const status = () => el('small', {class:'muted', role:'status', 'aria-atomic':'true'});
@@ -154,7 +152,7 @@ const Journey = (() => {
       const nav = el('nav', {class:'tabs jy-tabs', 'aria-label':'Visit records'});
       const parts = [
         ['care','Care & follow-up',() => care(v)],
-        ['results','Results (' + v.rows.length + ')',() => results(v, key => { s.test = key; show('compare',true); })],
+        ['results','Results (' + v.rows.length + ')',() => results(v, key => { chooseTest(key); show('compare',true); })],
         ['compare','Compare dates',() => compare(v)]
       ];
       function show(key, refocus) {
@@ -175,7 +173,7 @@ const Journey = (() => {
         div('row between', button('Open visit note', () => x.noteDetail(n), 'small', 'note'),
           x.check('Include visit note in summary', x.include(n, join([n.date, v.label])))),
         nav, body);
-      show(s.section || (v.notes.length ? 'care' : v.rows.length ? 'results' : 'compare'),false);
+      show(s.section || (v.notes.length || v.reviews.length ? 'care' : v.rows.length ? 'results' : 'compare'),false);
     }
 
     // Add notes in small batches. Each button opens its original note.
@@ -202,6 +200,7 @@ const Journey = (() => {
         const r = note.review;
         return el('article', {class:'stack jy-review', tabindex:'-1'},
           div('row between', el('strong',{}, r.name), small(join([date(note.date), issue ? 'Needs review' : state]))),
+          source && source.date !== note.date && small(join(['Review ' + date(note.date), 'Source ' + date(source.date)])),
           issue ? line(issue, 'notice') : el('dl',{}, [['Decision',r.decision], ['Monitoring',r.monitoring], ['Follow-up',r.followUp]]
             .filter(([,text]) => text).map(([label,text]) => div('',el('dt',{},label), el('dd',{},text)))),
           div('row', button('Open source note', () => x.noteDetail(source),'small'),
@@ -237,7 +236,7 @@ const Journey = (() => {
         const q = terms(s.resultQuery), key = s.resultFilter;
         const filtered = v.rows.filter(r => (!s.resultDate || r.date === s.resultDate) && textMatch(testText(r),q) &&
           (!key || ['old','new'].includes(key) || (key === 'flags' && flagged(r)) ||
-           (key === 'lab' && r._lab && reported(r)) || (key === 'other' && !r._lab && reported(r)) || r.status === key));
+           (key === 'lab' && r._lab && reported(r)) || (key === 'other' && !r._lab && reported(r)) || (!r._meta?.qualitative && r.status === key)));
         if (key === 'old') filtered.sort(oldest);
         if (key === 'new') filtered.sort((a,b) => oldest(b,a));
         s.resultPage = page;
@@ -250,8 +249,8 @@ const Journey = (() => {
         }
         pager.replaceChildren(step(page-1,'Previous'),step(page+1,'Next'));
         list.replaceChildren(...batch.map(r => div('jy-result', control('jy-open-row', {onclick:() => x.detail(r)},
-          el('span', {class:'jy-result-name'}, el('strong',{},r.test), small(join([x.when(r), r.specimen, r.panel || r.source]))),
-          reading(r)), control('btn small quiet', {'aria-label':'Compare ' + join([r.test,x.when(r),r.source,r.specimen]),
+          el('span', {class:'jy-result-name'}, el('strong',{},r.test), small(join([x.when(r), r.specimen, r.source, r.panel, r._meta?.issuer]))),
+          reading(r)), control('btn small quiet', {'aria-label':'Compare ' + join([r.test,x.when(r),r.unit,r.source,r.specimen,r.code,r._meta?.method,r._meta?.issuer]),
             onclick:() => onCompare(series(r))}, 'Compare'))));
       }
       draw(s.resultPage);
@@ -268,14 +267,22 @@ const Journey = (() => {
     // This deliberately uses the same date-only window and series identity as
     // Trends. Keep every measurement, qualifier, missing record and correction.
     function compare(v) {
-      const grouped = new Map(x.groupRows().map(g => [g.key,g.rows]));
+      const groups = x.groupRows();
+      const grouped = new Map(groups.map(g => [g.key,g.rows]));
       if (!grouped.size) return line('No measurements to compare.');
       const linked = new Set(v.rows.map(series));
-      const options = [...grouped].map(([key,[r]]) => [key,join([r.test,r.unit,r.source,r.specimen,r.code])])
+      const options = [...grouped].map(([key,rows]) => {
+        const r = rows.find(row => row.unit) || rows[0];
+        return [key,join([r.test,r.unit,r.source,r.specimen,r.code,r._meta?.method,r._meta?.issuer,r._meta?.system])];
+      })
         .sort(([a,aa],[b,bb]) => Number(linked.has(b)) - Number(linked.has(a)) || aa.localeCompare(bb));
       // Prefer an explicitly linked series. Without a link, pick a nearby
       // measurement for the calendar comparison only. Keep every source separate.
       const focusTests = p.focus || [];
+      const example = x.data.ledger?.practice && Analysis.example(x.data, groups);
+      const story = example?.stories?.[v.id];
+      if (!grouped.has(s.test) && grouped.has(choices.get(v.id))) s.test = choices.get(v.id);
+      if (!grouped.has(s.test) && story && linked.has(story.key)) s.test = story.key;
       if (!grouped.has(s.test)) {
         const day = Date.parse(v.date);
         const distance = r => Math.abs(Date.parse(r.date) - day) / 86400000;
@@ -285,8 +292,10 @@ const Journey = (() => {
         const closest = nearest[0] || x.data.rows.reduce((a,b) => distance(a) <= distance(b) ? a : b);
         s.test = series(preferred || closest);
       }
-      const initialDays = s.span || (focusTests.includes(grouped.get(s.test)[0].test) ? '730' : '90');
-      const test = select('Compare a test', options, s.test, e => { s.test=e.target.value; draw(); });
+      const longitudinal = focusTests.includes(grouped.get(s.test)[0].test) ||
+        (story?.key === s.test && !v.acute && story.rows.some(r => Math.abs(Date.parse(r.date) - Date.parse(v.date)) > 90 * 86400000));
+      const initialDays = s.span || (longitudinal ? '730' : '90');
+      const test = select('Compare a test', options, s.test, e => { chooseTest(e.target.value); draw(); });
       const span = select('Days on each side', ['7','30','90','180','365','730'].map(n => [n,n + ' days']), initialDays,
         e => {s.span=e.target.value; draw();});
       const periods = div('stack jy-group');
@@ -305,11 +314,19 @@ const Journey = (() => {
           x.setDayRange([from,to]);
           x.go('trends');
         }
-        const first = grouped.get(s.test)[0];
+        function includeVisit() {
+          const selected = x.state.episodes ||= {ids:new Set(),linked:false};
+          selected.ids.add(v.id);
+          selected.test = s.test;
+          selected.days = days;
+          x.go('episodes');
+        }
+        const first = grouped.get(s.test).find(row => row.unit) || grouped.get(s.test)[0];
         const before = rows.filter(r => r.date < v.date).reverse();
         periods.replaceChildren(
-          line(join([first.test,first.unit,first.source,first.specimen,first.code]), 'muted jy-series'),
-          div('row between',line(date(from) + ' – ' + date(to)), button('Open in Trends',plot,'small','chart')),
+          line(join([first.test,first.unit,first.source,first.specimen,first.code,first._meta?.method,first._meta?.issuer]), 'muted jy-series'),
+          div('row between',line(date(from) + ' – ' + date(to)), div('row',
+            button('Add to Compare visits',includeVisit,'small'),button('Open in Trends',plot,'small','chart'))),
           div('jy-phases',phase(before.length > 1 ? 'Before · latest first' : 'Before',before),
             phase('Visit dates',rows.filter(r => r.date >= v.date && r.date <= v.end)),
             phase('After',rows.filter(r => r.date > v.end))),

@@ -20,7 +20,7 @@ const div = (cls, ...items) => el('div', { class: cls }, items);
 const document = { createElementNS: (ns, name) => el(name) };
 const Plot = { view: (x, groups, range, options) => el('plot', { groups, range, options }) };
 const Analysis = { view: (x, groups, range, mode) => el('analysis', { groups, range, mode }) };
-const code = ['import', 'catalog', 'trends'].map(f => fs.readFileSync('src/' + f + '.js', 'utf8')).join('\n');
+const code = ['import', 'dimensions', 'catalog', 'trends'].map(f => fs.readFileSync('src/' + f + '.js', 'utf8')).join('\n');
 const { Trends, Catalog } = vm.runInNewContext(code + '\n;({ Trends, Catalog })', { document, Plot, Analysis });
 const same = (a, b) => check.deepEqual(JSON.parse(JSON.stringify(a)), b);
 const demo = Catalog.demo();
@@ -36,7 +36,7 @@ let popup, opened;
 const x = { data: demo, demo: true, state: {}, el, div, dayRange: null,
   groupRows: () => groups,
   line: t => el('p', {}, t), title: t => el('h2', {}, t), tag: t => el('span', {}, t),
-  input: (type, opts) => el('input', { type, ...opts }),
+  input: (type, opts) => el('input', { type, value:'', ...opts }),
   select: (label, items, value, onchange) => el('select', { label, value, onchange, items }),
   button: (label, onclick) => el('button', { onclick }, label),
   field: (name, control) => div('', name, control),
@@ -54,11 +54,13 @@ const click = id => { const b = find(id); check.ok(!b.disabled); b.onclick(); };
 const change = (id, value) => find(id).onchange({ target: { value } });
 const plots = () => walk(root).filter(c => c.name === 'plot');
 const byClass = name => walk(root).filter(c => c.class === name);
+const applyDates = () => walk(popup).find(n => n.name === 'button' && n.text === 'Apply dates').onclick();
+const draftDates = () => walk(popup).filter(n => n.type === 'date').map(n => n.value);
 const custom = (a, b) => {
   click('dates');
   const [from, to] = walk(popup).filter(n => n.type === 'date');
   from.value = a; to.value = b;
-  walk(popup).find(n => n.name === 'button' && n.text === 'Apply dates').onclick();
+  applyDates();
 };
 
 for (const d of ['2024-02-29','0001-01-01','9999-12-31']) check.ok(Trends.day(d));
@@ -111,11 +113,30 @@ same(x.dayRange, ['2024-08-08','2025-08-07']);
 click('3Y');
 same(x.dayRange, ['2024-02-14','2025-08-07']);
 click('dates');
-walk(popup).find(n => n.name === 'select').onchange({target: {value: '2024'}});
+const yearPick = walk(popup).find(n => n.label === 'Calendar year');
+yearPick.onchange({target: {value: '2025'}});
+same(draftDates(), ['2025-01-01', '2025-12-31']);
+yearPick.onchange({target: {value: '2024'}});
+same(draftDates(), ['2024-01-01', '2024-12-31']);
+same(x.dayRange, ['2024-02-14','2025-08-07']);
+applyDates();
 same(x.dayRange, ['2024-01-01', '2024-12-31']);
 custom('2025-02-01','2025-01-01');
 check.ok(popup);
 same(x.dayRange, ['2024-01-01', '2024-12-31']);
+click('dates');
+walk(popup).find(n => n.label === 'Calendar quarter').onchange({target:{value:'2024 Q2'}});
+same(draftDates(), ['2024-04-01','2024-06-30']);
+same(x.dayRange, ['2024-01-01', '2024-12-31']);
+applyDates();
+same(x.dayRange, ['2024-04-01','2024-06-30']);
+x.state.results = { query: 'old', filter: 'missing', order: 'asc', limit: false };
+x.go = destination => { x.destination = destination; };
+walk(root).find(n => n.name === 'button' && n.text === 'Review results').onclick();
+check.equal(x.destination, 'results');
+same(x.state.results, { query: '', filter: '', order: 'desc', limit: true });
+same(x.state.trendKeys, ['Creatinine', 'Potassium']);
+same(x.dayRange, ['2024-04-01','2024-06-30']);
 custom('2024-08-02','2024-08-02');
 check.equal(popup, null);
 check.match(root.text, /1 missing/);
@@ -151,4 +172,127 @@ check.match(root.text, /Observed 0 to 0.77/);
 byClass('tr-read')[0].onclick();
 check.equal(walk(popup).find(n => n.name === 'table').rows.length, 2);
 check.match(Trends.view({ ...x, groupRows: () => [] }).text, /No results/);
+const qualitative = {...extra,_meta:{method:'Screening',qualitative:'Trace'}, status:'missing', value:'', flag:'A'};
+same(Trends.flags([qualitative]),{flagged:1,normal:0,missing:0,unclassified:0});
+const textGroup = {...groups[0],rows:[qualitative]};
+root = Trends.view({...x,state:{},dayRange:null,groupRows:()=>[textGroup]});
+check.match(root.text,/Trace/);
+check.match(root.text,/Text result/);
+check.match(root.text,/Screening/);
+check.doesNotMatch(byClass('tr-read')[0].text,/Missing/);
+check.match(byClass('tr-read')[0].attrs['aria-label'], /Trace · A · Text result/);
+const filter = walk(root).find(n => n.label === 'Test filter across all dates');
+filter.onchange({target:{value:'missing'}});
+check.match(root.text,/No matching tests/);
+filter.onchange({target:{value:'text'}});
+check.doesNotMatch(root.text,/No matching tests/);
+const corrected = {...groups[0], rows:[{...extra, flag:'L', status:'corrected'}]};
+root = Trends.view({...x,state:{},dayRange:null,groupRows:()=>[corrected]});
+check.match(byClass('tr-read')[0].attrs['aria-label'], /L · Corrected/);
+const mixed = {...groups[0],rows:[...groups[0].rows,{...extra,_meta:{method:'Second'}}]};
+root = Trends.view({...x,state:{},dayRange:null,groupRows:()=>[mixed]});
+check.equal(plots().length,0);
+check.match(root.text,/Separate methods/);
+// A leap day falls within this shared window. Newer notes, search and chart dates never shift it.
+const result = (date, flag, add = {}) => ({ ...extra, date, flag, ...add });
+const recentGroups = [
+  { ...groups[0], group: Catalog.groups[0], rows: [
+    result('2024-01-01', 'H'), result('2024-01-02', 'L'), result('2024-02-29', 'high'),
+    result('2024-03-01', 'H', { status: 'missing', value: '' }), result('2024-03-02', '', { value: '99', high: '3' })] },
+  { ...groups[1], group: Catalog.groups[0], rows: [{...qualitative, date: '2024-03-03'}] },
+  { ...groups[2], group: Catalog.groups[1], rows: [result('2024-03-31', 'N')] }
+];
+root = Trends.view({ ...x, state: {}, dayRange: ['2024-01-01', '2024-01-01'], groupRows: () => recentGroups,
+  data: { rows: recentGroups.flatMap(g => g.rows), notes: demo.notes } });
+check.match(root.text, /90 days ending on the latest result across all groups/);
+check.match(root.text, /2024-01-02 – 2024-03-31/);
+check.match(find('group-0').text, /3 flagged 2 series/);
+check.match(find('group-0').attrs['aria-label'], /3 flagged by the source, 2024-01-02 – 2024-03-31, 2 series/);
+check.match(find('group-1').text, /0 flagged 1 series/);
+walk(root).find(n => n.type === 'search').oninput({target:{value:'no matching tests'}});
+check.match(find('group-0').text, /3 flagged 2 series/);
 console.log('Trend selection and date navigation checks passed.');
+
+// Same-label specimens must remain identifiable before a details panel opens.
+const specimens = ['Arterial whole blood', 'Venous whole blood'].map(specimen => ({
+  ...groups[0], key:specimen, rows:[{...extra, specimen, _meta:{issuer:'Lab A'}}]
+}));
+root = Trends.view({...x, state:{trendKeys:specimens.map(g=>g.key)}, groupRows:()=>specimens,
+  dayRange:null, data:{rows:specimens.flatMap(g=>g.rows),notes:[]}});
+for (const [i, {key}] of specimens.entries()) {
+  const card = walk(root).filter(n=>n.class?.includes('tr-card '))[i];
+  const summary = walk(card).find(n=>n.name==='summary');
+  for (const label of [summary.text,byClass('tr-read')[i].attrs['aria-label']])
+    for (const token of [key, extra.source, 'Lab A']) check.ok(label.includes(token));
+}
+
+// Exercise each optional public package through the same ledger and
+// non-enumerable result links as the viewer. No external DOM library required.
+if (fs.existsSync('gallery')) {
+  const profiles = JSON.parse(require('node:child_process').execFileSync('python3', ['-B','-c',
+    'import sys,json;sys.path.insert(0,"scripts");import practice;print(json.dumps(practice.profiles()))'
+  ], {encoding:'utf8',maxBuffer:8_000_000}));
+  const read = n => fs.readFileSync('src/'+n+'.js','utf8');
+  const modules = ['import','vault','catalog','care','ledger','dimensions','analysis','episodes','practice','trends']
+    .map(read).join('\n;\n').replace('/*@@CASES@@*/ []','fixtureProfiles');
+  const app = read('app').split("  for (const node of document.querySelectorAll('[data-action]'))")[0];
+  const stub = {addEventListener(){}, replaceChildren(){}}, main=el('main');
+  const gallery=vm.runInNewContext(fs.readFileSync('gallery/src/gallery.js','utf8')+'\n;Gallery');
+
+  const api = vm.runInNewContext(modules+'\n;'+app+
+    'render=()=>{};return {start,context,Analysis,Practice,Trends,Episodes};})();Client',
+    {fixtureProfiles:profiles, Gallery:{view(){},privacy:gallery.privacy}, document:{...document,createElement:name=>el(name),getElementById:id=>id==='main'?main:stub}, window:stub, Plot, clearTimeout(){}, setTimeout(){},
+      TextEncoder, TextDecoder, atob, btoa, crypto:require('node:crypto').webcrypto});
+  check.match(main.text,/Cloudflare processes connection details/);
+  check.equal(walk(main).filter(n=>n.name==='a' && n.attrs.rel==='noreferrer').length,2);
+  const expect = {
+    gut:['+6',61,'Stool calprotectin','Clinic lab'],
+    move:['-38',6,'School route breaks','School team'],
+    heart:['-51',4,'Peak oxygen uptake','Center B']
+  };
+  for (const p of profiles) {
+    const [delta,n,test,source] = expect[p.key];
+    const record = api.Practice.open(p);
+    api.start(record,true,p);
+    const {data,state,groupRows,when} = api.context();
+    const all = groupRows(), defaults = api.Analysis.example(data,all);
+    check.equal(defaults.changes.test,test);
+    check.equal(defaults.changes.rows.at(-1).source,source);
+    check.equal(api.Analysis.example({...data,ledger:{...data.ledger,practice:false}},all),null);
+    check.equal(api.Analysis.example({...data,patient:'Other'},all),null);
+    for (const story of p.stories)
+      check.ok(defaults.stories[story.visitId].rows.some(r=>r._visit===story.visitId),story.visitId);
+    const view = {...x,data,state,groupRows,when,dayRange:null,check:(name,ctrl)=>div('',name,ctrl)};
+    const episodes = api.Episodes.view(view);
+    check.ok(episodes.text.includes('Change '+delta));
+    same([...state.episodes.ids],[defaults.visit]);
+    check.equal(state.episodes.test,defaults.measurement.key);
+    state.episodes.test = defaults.changes.key;
+    api.Episodes.view(view);
+    check.equal(state.episodes.test,defaults.changes.key);
+    root = api.Trends.view(view);
+    const original = [...state.trendKeys];
+    check.ok(root.text.includes(p.key==='gut' ? '43 reported lab results in this window' : 'No results marked as labs in this window'));
+    if (p.key==='move') {
+      check.ok(original.includes(defaults.assisted.key));
+      check.match(root.text,/29 cm\/s/);
+      check.equal(walk(root).filter(node=>node.name==='button' && node.text.includes('No walker count')).length,2);
+      check.ok(defaults.focus.every(g=>g.rows.some(r=>r.status!=='missing')));
+    }
+    change('chart','scatter');
+    check.ok(root.text.includes('n = '+n+' pairs'));
+    check.equal(state.analysis.horizontal,defaults.pair[0].key);
+    check.equal(state.analysis.vertical,defaults.pair[1].key);
+    walk(root).find(node=>node.label==='Horizontal test').onchange({target:{value:'1'}});
+    change('chart','timeline');
+    same(state.trendKeys,original);
+    change('chart','scatter');
+    check.equal(state.analysis.horizontal,defaults.pair[1].key);
+    change('chart','timeline');
+    click('remove-0');
+    const manual = [...state.trendKeys];
+    change('chart','scatter');
+    same(state.trendKeys,manual);
+  }
+  console.log('Fictional starting comparisons, assisted walking, recency and manual controls passed.');
+}

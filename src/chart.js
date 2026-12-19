@@ -8,6 +8,50 @@ const Chart = (() => {
   const number = s => /^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$/.test(s) && Number.isFinite(+s) ? +s : null;
   const round = n => +n.toFixed(6);
 
+  // A display rule for all series, independent of test name or diagnosis.
+  // An episode must have an explicit link to its opening-day treatment.
+  // Never infer a procedure from free text, a prescription or a shared date.
+  const maxLineDays = 730;
+  function boundaries(notes) {
+    const dated = notes.filter(n => !n.review && Intake.calendar(n.date));
+    const treatments = new Set(dated.filter(n => n.kind === 'Treatment' && n.visitId)
+      .map(n => JSON.stringify([n.visitId, n.date])));
+    return dated.filter(n => n.kind === 'Procedure' || n.kind === 'Surgery' || n.encounterKind === 'Surgery' ||
+      (n.kind === 'Episode' && n.id && treatments.has(JSON.stringify([n.id, n.date]))))
+      .sort((a,b) => a.date.localeCompare(b.date));
+  }
+
+  // Points are already sorted by the local date printed on the report.
+  // Use raw results even in the range-position view. Absent limits do not
+  // erase a measurement. A note on a draw date has no intraday ordering.
+  function breaks(points, notes = []) {
+    const events = boundaries(notes);
+    const gaps = new Map();
+    let previous, skipped = false, next = 0;
+    for (const p of points) {
+      if (p.row.status === 'missing' || p.row._meta?.qualitative || number(p.row.value) === null) {
+        skipped = true;
+        continue;
+      }
+      if (previous && p.day > previous.day) {
+        const from = previous.row.date, to = p.row.date, days = p.day - previous.day;
+        while (next < events.length && events[next].date <= from) next++;
+        const start = next;
+        while (next < events.length && events[next].date < to) next++;
+        if (days > maxLineDays || skipped || start < next) {
+          const during = events.slice(start, next);
+          const elapsed = days + (days === 1 ? ' day' : ' days') + ' between exact readings';
+          const dates = from + ' – ' + to;
+          const description = [elapsed, dates, ...during.map(n => (n.topic || n.kind) + ' · ' + n.date)].join(' · ');
+          gaps.set(p, {days, dates, elapsed, during, description});
+        }
+      }
+      previous = p;
+      skipped = false;
+    }
+    return gaps;
+  }
+
   function scale(points) {
     let min = Infinity, max = -Infinity;
     for (const p of points) {
@@ -71,12 +115,12 @@ const Chart = (() => {
       </g>`;
   }
 
-  function marker(p, y) {
+  function marker(p, y, gap) {
     const r = p.row;
     const label = escape([r.test, r.date, r.time, r.value + ' ' + r.unit,
       p.low === null ? '' : 'Lower limit ' + r.low,
       p.high === null ? '' : 'Upper limit ' + r.high,
-      r.status, r.flag ? 'Reported flag ' + r.flag : '', 'View result'
+      r.status, r.flag ? 'Reported flag ' + r.flag : '', gap?.description, 'View result'
     ].filter(Boolean).join(', '));
     return `<g data-point="${p.index}" tabindex="0" role="button" aria-label="${label}" transform="translate(0 ${y(p.value)})">
       <title>${label}</title>
@@ -97,7 +141,27 @@ const Chart = (() => {
     </g>`;
   }
 
-  function plot(rows) {
+  // Keep the fixed-size SVG manageable on long records. Each break also
+  // appears in the destination marker's accessible label and native tooltip.
+  function gapKey(gaps, left, y) {
+    if (!gaps.size) return {text:'', height:0};
+    const entries = [...gaps.values()].sort((a,b) => b.days - a.days);
+    const lines = [];
+    for (const gap of entries.slice(0,3)) {
+      lines.push(gap.elapsed, gap.dates);
+      for (const note of gap.during.slice(0, 2)) {
+        const label = note.topic && note.topic.length <= 18 ? note.topic : note.kind;
+        lines.push((label.length <= 18 ? label : 'Event') + ' · ' + note.date);
+      }
+      if (gap.during.length > 2) lines.push((gap.during.length - 2) + ' more dated events');
+    }
+    if (entries.length > 3) lines.push((entries.length-3) + ' more breaks on points');
+    return {text:lines.map((text,i) =>
+      '<text class="chart-gap" x="' + (1-left) + '" y="' + (y + i*17) + '">' + escape(text) + '</text>').join(''),
+      height:lines.length*17 + 6};
+  }
+
+  function plot(rows, notes = []) {
     const all = rows.map((row, index) => ({
       row, index, day: Date.parse(row.date + 'T00:00:00Z') / 86400000,
       value: row.status === 'missing' ? null : number(row.value),
@@ -121,7 +185,8 @@ const Chart = (() => {
     const first = all[0].day, last = all[all.length - 1].day;
     const p0 = exact[0];
     const bounded = exact.filter(p => p.low !== null || p.high !== null);
-    const shared = first !== last && !omitted && p0.low !== null && p0.high !== null &&
+    const gaps = breaks(all, notes);
+    const shared = first !== last && !gaps.size && !omitted && p0.low !== null && p0.high !== null &&
       p0.low < p0.high && exact.every(p => p.low === p0.low && p.high === p0.high);
     let path = '', previous = null;
     for (let i = 0; i < all.length; i++) {
@@ -133,22 +198,26 @@ const Chart = (() => {
         previous = null;
         continue;
       }
-      if (previous) path += `M${previous.x} ${y(previous.value)}L${p.x} ${y(p.value)}`;
+      if (previous && !gaps.has(p)) path += `M${previous.x} ${y(previous.value)}L${p.x} ${y(p.value)}`;
       previous = p;
     }
     const title = p0.row.test + ' (' + p0.row.unit + ') by date';
-    const desc = 'Select a point to view the result. Lines stop at missing, qualified and multiple results on one day. ' + omitted;
+    const desc = 'Select a point to view the result. Lines stop at missing, qualified and multiple results on one day. ' +
+      'Lines also stop across procedures, episode starts with linked treatment and gaps over ' + maxLineDays + ' days. ' + omitted;
     const grid = ticks.map(t => `<line x2="100%" y1="${t.y}" y2="${t.y}" stroke="var(--line)"/>
       <text x="-14" y="${t.y + 4}" text-anchor="end">${t.label}</text>`).join('');
     // Only the line geometry stretches. The stroke keeps its original width.
     const line = path ? `<svg width="100%" height="${bottom}" overflow="visible"
       viewBox="0 0 100 ${bottom}" preserveAspectRatio="none">
       <path d="${path}" fill="none" stroke="var(--teal)" stroke-width="2.5" vector-effect="non-scaling-stroke"/></svg>` : '';
-    return frame(title, desc, bottom + (omitted ? 96 : 71), left,
+    const height = bottom + (omitted ? 96 : 71);
+    const disclosure = gapKey(gaps, left, height + 6);
+    return frame(title, desc, height + disclosure.height, left,
       grid + dates(first, last) +
       (shared ? band(p0, y) : bounded.map(p => limits(p, y)).join('')) +
-      line + exact.map(p => marker(p, y)).join('') + key(left, bounded.length, shared, omitted));
+      line + exact.map(p => marker(p, y, gaps.get(p))).join('') +
+      key(left, bounded.length, shared, omitted) + disclosure.text);
   }
 
-  return { plot };
+  return { plot, breaks, maxLineDays };
 })();

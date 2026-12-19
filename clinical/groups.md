@@ -31,6 +31,12 @@ For example, **anemia** can find a hemoglobin result and a ferritin result. This
 
 Search also reads row text, so short queries can match unrelated entries. The catalog leaves the original label, unit, method, code, status, ranges and flags alone. It never merges results, calculates scores, ranks urgency or recommends a test. See the [kidney guide](kidney.md) and [resource index](../resources/INDEX.md).
 
+## Why similar names can appear in different charts
+
+Two tests may share a suggested label or specialty and still need separate charts. Look at the original unit, specimen, method and source. **Hgb** and **Hemoglobin** can appear in the same search while retaining their own series. A new method in a local package can split a series even if the printed test name stays the same. If a report supplies no method, review the original before comparing.
+
+The [dimensions guide](../docs/dimensions.md) explains the suggested specialty, secondary specialties, system, subgroup and topics. These categories describe ways to browse a record. The care team and clinical meaning come from the original records. A supplied vocabulary name identifies the coding system and does not certify the individual code.
+
 ## Further reading
 
 Courtesy of MedlinePlus from the National Library of Medicine. These external links give general background on [blood counts](https://medlineplus.gov/lab-tests/complete-blood-count-cbc/), [iron tests](https://medlineplus.gov/lab-tests/iron-tests/), [stool calprotectin](https://medlineplus.gov/lab-tests/calprotectin-stool-test/), [A1c](https://medlineplus.gov/lab-tests/hemoglobin-a1c-hba1c-test/) and [other tests](https://medlineplus.gov/lab-tests/). The groups are independently written navigation aids. They have no claimed clinical validation.

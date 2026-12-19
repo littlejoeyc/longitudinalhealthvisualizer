@@ -6,13 +6,65 @@ const Analysis = (() => {
   // used as a measured number. Preserve the original rows for source links.
   function exact(row) {
     return (row.status === 'final' || row.status === 'corrected') && !!row.unit
-      && typeof row.value === 'string' && /^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$/.test(row.value)
+      && !row._meta?.qualitative && !Dimensions.conflict(row) && typeof row.value === 'string' && /^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$/.test(row.value)
       && Number.isFinite(+row.value);
   }
+  // These are navigation shortcuts for the three labelled fictional packages.
+  // Match one complete series or abstain. Never pool readings across sources,
+  // methods or specimens to populate a shortcut.
+  const assisted = 'Walking speed with hands-on help';
+  const focusLabels = (key, labels) => key === 'move' && !labels.includes(assisted)
+    ? labels.flatMap(t => t === 'Walking speed' ? [t, assisted] : [t]) : labels;
+  function example(data, groups) {
+    if (!data.ledger?.practice || !Ledger.practice(data)) return null;
+    const issuer = data.ledger.issuer, key = issuer.slice(8);
+    if (issuer !== 'fiction-' + key || data.patient !== 'Patient/Fiction-' + key) return null;
+    function find(test, source, specimen, unit) {
+      const hits = groups.filter(g => g.test === test && g.rows.some(r => r.source === source &&
+        (r.specimen || '') === specimen && r.unit === unit && r._meta?.issuer === issuer && exact(r)));
+      return hits.length === 1 && Dimensions.compatible(hits[0].rows) ? hits[0] : null;
+    }
+    function defaults(labels, changes, visit, measurement, pair, stories, context = {}) {
+      const focus = focusLabels(key, labels).flatMap(label => groups.filter(g =>
+        g.test === label && g.rows.some(r => r._meta?.issuer === issuer && exact(r))));
+      return {focus, changes, visit, measurement, pair:pair.every(Boolean) ? pair : [],
+        stories:{[visit]:measurement, ...stories}, ...context};
+    }
+    if (key === 'gut') {
+      const stool = find('Stool calprotectin','Clinic lab','Stool','µg/g');
+      const hgb = find('Hemoglobin','Clinic lab','Blood','g/dL');
+      // The story specifically describes potassium. The linked admission also
+      // shows three sodium measurements for the comparison across visits.
+      return defaults(['Pain days','Stool calprotectin','C-reactive protein'], stool,
+        'gut-169', find('Sodium','Hospital lab','Serum','mmol/L'),
+        [hgb, find('C-reactive protein','Clinic lab','Serum','mg/L')],
+        {'gut-95':stool, 'gut-92':hgb, 'gut-108':find('Pain days','Family log','','days / 7'),
+          'gut-169':find('Potassium','Hospital lab','Serum','mmol/L')});
+    }
+    if (key === 'move') {
+      const route = find('School route breaks','School team','','breaks');
+      const speed = find('Walking speed','Therapy team','','cm/s');
+      const hgb = find('Hemoglobin','Hospital lab','Blood','g/dL');
+      return defaults(['School route breaks','Walking speed','Leg pain days'], route,
+        'move-48', find('C-reactive protein','Hospital lab','Serum','mg/L'),
+        [hgb, find('Platelets','Hospital lab','Blood','10³/µL')],
+        {'move-144':route, 'move-101':hgb, 'move-139':speed},
+        {speed, assisted:find(assisted,'Therapy team','','cm/s')});
+    }
+    if (key === 'heart') {
+      const uptake = find('Peak oxygen uptake','Center B','','% predicted');
+      const volume = find('Right ventricle size','Center B','','mL/m²');
+      return defaults(['Right ventricle size','Valve leakage','Peak oxygen uptake'], uptake,
+        'heart-182', find('C-reactive protein','Center B laboratory','Serum','mg/L'),
+        [volume, find('Valve leakage','Center B','','%')],
+        {'heart-141':uptake, 'heart-136':find('QRS duration','Center B','','ms'), 'heart-146':uptake});
+    }
+    return null;
+  }
+
   function series(group, [from, to]) {
-    const first = group.rows[0];
-    const keys = ['patient', 'test', 'unit', 'source', 'specimen', 'code'];
-    const mixed = group.rows.some(row => keys.some(key => row[key] !== first[key]));
+    const first = group.rows.find(r=>r.unit) || group.rows[0];
+    const mixed = !Dimensions.compatible(group.rows);
     const rows = group.rows.filter(row => row.date >= from && row.date <= to);
     const days = new Map();
     for (const row of rows) {
@@ -62,10 +114,15 @@ const Analysis = (() => {
       if (a.mixed || b.mixed || a.key === b.key || x.patient !== y.patient) {
         skip('Incompatible series'); continue;
       }
-      if (!x.source || x.source !== y.source || /^FHIR import$/i.test(x.source)) {
+      if (!x.source || x.source !== y.source || (x._meta?.issuer || '') !== (y._meta?.issuer || '') || /^FHIR import$/i.test(x.source)) {
         skip('Different or unknown sources'); continue;
       }
       if (!x.time || x.time !== y.time) { skip('Different or unknown times'); continue; }
+      if (x.test === y.test && (x._meta?.method || '') !== (y._meta?.method || '')) {
+        skip('Different methods for one test'); continue;
+      }
+      if (Dimensions.conflict(x) || Dimensions.conflict(y)) { skip('Check unit or code'); continue; }
+      if (x._meta?.qualitative || y._meta?.qualitative) { skip('Text results'); continue; }
       if (!exact(x) || !exact(y)) { skip('Missing or qualified results'); continue; }
       pairs.push([x, y]);
     }
@@ -94,7 +151,8 @@ const Analysis = (() => {
   const concise = value => String(+value.toPrecision(6));
   const rLabel = r => r === null ? '—' : (Math.round(r * 1000) / 1000).toFixed(3);
   const name = (x, s) => x.join([s.first.test, s.first.unit || 'No unit']);
-  const source = (x, s) => x.join([s.first.source, s.first.specimen, s.first.code]);
+  const source = (x, s) => x.join([s.first.source, s.first.specimen, s.first.code, s.first._meta?.method, s.first._meta?.issuer,
+    s.first._meta?.unitCode && s.first._meta.unitCode !== s.first.unit && 'Check unit code ' + s.first._meta.unitCode]);
   function svg(tag, attrs, ...children) {
     const n = document.createElementNS('http://www.w3.org/2000/svg', tag);
     for (const [key, value] of Object.entries(attrs)) n.setAttribute(key, value);
@@ -103,10 +161,11 @@ const Analysis = (() => {
   }
   function table(x, label, columns, body) {
     const {el} = x;
-    return el('div', {class:'table-wrap an-scroll', role:'region', tabindex:0, 'aria-label':label},
+    const region = el('div', {class:'table-wrap an-scroll', role:'region', tabindex:0, 'aria-label':label},
       el('table', {'aria-label':label},
         el('thead', {}, el('tr', {}, columns.map(c => el('th', {scope:'col'}, c)))),
         el('tbody', {}, body)));
+    return x.scrollTable ? x.scrollTable(region) : region;
   }
   function paged(x, items, makeTable) {
     const root = x.div('stack an-pages');
@@ -137,10 +196,14 @@ const Analysis = (() => {
     return [x.el('strong', {}, name(x, s)), x.el('small', {}, source(x, s))];
   }
   function reading(x, row, cls = '', repeat = false) {
-    const text = x.join([row.test, x.valueOf(row), x.when(row), row.source, row.panel, row.status]);
+    const qualitative = row._meta?.qualitative;
+    const value = qualitative || x.valueOf(row);
+    const text = x.join([row.test, value, x.when(row), row.source, row.specimen, row.panel, row.code, row._meta?.method, row._meta?.issuer,
+      qualitative ? 'Text result' : row.status]);
     return x.el('button', {class:'an-cell ' + cls, type:'button', title:text,
       'aria-label':text + ' · Open result', onclick:() => x.detail(row)},
-      x.el('strong', {}, x.valueOf(row)),
+      x.el('strong', {}, value),
+      qualitative && x.el('small', {}, 'Text result'),
       repeat && x.el('small', {}, x.join([row.time || 'No time', row.panel])),
       row.status === 'corrected' && x.el('small', {}, 'Corrected'));
   }
@@ -192,7 +255,7 @@ const Analysis = (() => {
       const [left, right] = stack[0];
       const cx = horizontal.position(+left.value) + '%', cy = 100 - vertical.position(+right.value) + '%';
       const caption = x.join([stack.length > 1 ? x.count(stack.length, 'date') : x.when(left),
-        left.test + ' ' + x.valueOf(left), right.test + ' ' + x.valueOf(right)]);
+        left.test + ' ' + x.valueOf(left), source(x, a), right.test + ' ' + x.valueOf(right), source(x, b)]);
       const marker = svg('g', {class:'an-point', role:'button', tabindex:points.length ? -1 : 0,
         'aria-label':caption + ' · Open paired readings'},
         svg('title', {}, caption), svg('circle', {cx, cy, r:15, class:'an-hit'}),
@@ -216,9 +279,9 @@ const Analysis = (() => {
       points.push(marker);
       plot.append(marker);
     }
-    return x.div('an-figure', x.line('Y · ' + name(x, b)),
+    return x.div('an-figure', x.line('Y · ' + x.join([name(x, b), source(x, b)])),
       x.div('an-plot' + (long ? ' an-wide' : ''), plot),
-      x.line('X · ' + name(x, a), 'muted an-horizontal'));
+      x.line('X · ' + x.join([name(x, a), source(x, a)]), 'muted an-horizontal'));
   }
 
   function paired(x, a, b) {
@@ -229,6 +292,8 @@ const Analysis = (() => {
       div('row between', title(label, 'h3'), x.tag('n = ' + count(pairs.length, 'pair')),
         pairs.length > 0 && button('View all pairs', () =>
           x.modal('Paired readings', pairsTable(x, a, b, pairs), true), 'small')),
+      pairs.length>0 && pairs.length<10 && line('Only '+count(pairs.length,'pair')+
+        '. A single visit can change the pattern. These points cannot show what caused a change.','notice'),
       skipped > 0 && el('details', {}, el('summary', {}, count(skipped, 'date') + ' skipped'),
         el('ul', {}, Object.entries(reasons).map(([reason, n]) =>
           el('li', {}, reason + ' · ' + count(n, 'date'))))),
@@ -275,7 +340,7 @@ const Analysis = (() => {
     const body = items.map(b => el('tr', {}, el('th', {scope:'row'}, heading(x, b)), items.map(a => {
       if (a === b) return el('td', {'aria-label':'Same test'}, '—');
       const {pairs, skipped, r} = compare(a, b);
-      const text = x.join([name(x, a), name(x, b), 'Pearson r ' + rLabel(r),
+      const text = x.join([name(x, a), source(x, a), name(x, b), source(x, b), 'Pearson r ' + rLabel(r),
         x.count(pairs.length, 'pair'), x.count(skipped, 'date') + ' skipped']);
       const color = !r ? '' : r < 0 ? 'an-negative' : 'an-positive';
       const strength = r !== null && Math.abs(r) >= 0.5 ? ' an-strong' : '';
@@ -310,7 +375,7 @@ const Analysis = (() => {
     return div('stack an-panel', div('row between', title('Readings by date', 'h3'),
       line(n + ' shaded · ' + skipped + ' unshaded')),
       line('Stronger shading means a higher reading within that column and date range. Color carries no clinical judgment.'),
-      line('A dash means no entry. Missing and qualified values stay unshaded. Choose a reading to see the report details.'),
+      line('A dash means no entry. Text, missing values, bounds and code conflicts stay unshaded. Choose a reading to see the report details.'),
       paged(x, dates, batch => table(x, 'Readings by date', ['Date', ...items.map(s => heading(x, s))],
         batch.map(date => el('tr', {}, el('th', {scope:'row'}, date), items.map((s, i) => cell(s, i, date)))))));
   }
@@ -330,7 +395,7 @@ const Analysis = (() => {
       const text = join([s.first.test, label + ' ' + s.first.unit, count(bin.length, 'reading')]);
       const open = () => x.modal(s.first.test, div('stack', line(text), line(source(x, s)),
         x.resultsTable([...bin].sort((a, b) => x.when(b).localeCompare(x.when(a))))), true);
-      return el('button', {type:'button', class:'an-bar', 'aria-label':text, title:text,
+      return el('button', {type:'button', class:'an-bar', 'aria-label':join([text, source(x, s)]), title:join([text, source(x, s)]),
         disabled:!bin.length, onclick:open},
         el('span', {}, label), svg('svg', {width:'100%', height:14, 'aria-hidden':'true'},
           svg('rect', {width:(100 * bin.length / largest) + '%', height:14, rx:4})),
@@ -346,16 +411,16 @@ const Analysis = (() => {
   function view(x, groups, range, mode) {
     const {div, title, line} = x;
     const items = groups.map(g => series(g, range));
-    if (items.some(s => s.mixed)) return line('Separate tests, units, sources, codes and specimens before comparing.', 'notice');
+    if (items.some(s => s.mixed)) return line('Separate tests, methods, units, sources, codes and specimens before comparing.', 'notice');
     if (!items.some(s => s.rows.length)) return line('No results for these tests in this window. Try All or change the dates.');
     if (mode === 'heatmap') return heatmap(x, items);
     if (mode === 'distribution') return div('stack an-panel', title('Frequency of readings', 'h3'),
-      line('Each exact result counts once. Missing and qualified results are skipped. Bar lengths compare counts within a test. Choose a bar to see dates and values.'),
+      line('Each exact result counts once. Text, missing results, bounds and code conflicts are skipped. Bar lengths compare counts within a test. Choose a bar to see dates and values.'),
       div('an-dists', items.map((s, i) => histogram(x, s, i))));
     if (items.length < 2) return line('Choose Compare and select at least two tests for paired readings.');
     return div('stack an-panel', mode === 'correlation' ? correlation(x, items) : scatter(x, items),
-      line('A pair requires one entry per test on the same date, two exact readings, identical recorded times and the same named source. Unknown times and the generic “FHIR import” source are excluded.'),
+      line('A pair requires one entry per test on the same date, two exact readings, identical recorded times and matching sources and issuers. Methods for the same test must agree. Unknown times and the generic “FHIR import” source are excluded.'),
       line('Pearson r describes a straight-line relationship. It requires at least three pairs and variation in both tests. Few pairs or shared time trends can be misleading. A correlation cannot establish cause.'));
   }
-  return Object.freeze({view, series, compare, distribution});
+  return Object.freeze({view, series, compare, distribution, example, focusLabels});
 })();

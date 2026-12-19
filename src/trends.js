@@ -38,7 +38,7 @@ const Trends = (() => {
 
   // Count only explicit source labels. Preserve every other label verbatim in details.
   function flag(row) {
-    if (row.status === 'missing') return 'missing';
+    if (row.status === 'missing' && !row._meta?.qualitative) return 'missing';
     const f = (row.flag || '').trim();
     if (/^(?:N|normal)$/i.test(f)) return 'normal';
     return /^(?:H|L|A|HH|LL|AA|high|low|abnormal|critical(?: high| low)?)$/i.test(f)
@@ -52,7 +52,7 @@ const Trends = (() => {
 
   function observed(rows) {
     // The rows are validated by Intake. Keep the source precision on the labels.
-    const exact = rows.filter(r => r.status !== 'missing' && r.value && !/^[<>]/.test(r.value));
+    const exact = rows.filter(r => r.status !== 'missing' && !r._meta?.qualitative && !Dimensions.conflict(r) && r.value && !/^[<>]/.test(r.value));
     if (!exact.length) return null;
     let lo = exact[0], hi = lo;
     for (const r of exact) {
@@ -97,11 +97,32 @@ const Trends = (() => {
       }
     }
     const groups = Catalog.groups.filter(name => categories.has(name));
+    // Use one window across groups, independent of the selected chart and notes.
+    const latestResult = x.data.rows.reduce((latest, r) => r.date > latest ? r.date : latest, '0001-01-01');
+    const recent = preset(['0001-01-01', latestResult], '90D');
+    const recentFlags = new Map();
+    const identifiesLabs = x.data.rows.some(r => r._lab);
+    let labCount = 0;
+    for (const [name, members] of categories) {
+      let total = 0, reported = 0, labs = 0;
+      for (const g of members) {
+        for (const row of g.rows) {
+          if (!within(row, recent) || flag(row) === 'missing') continue;
+          reported++;
+          if (row._lab) labs++;
+          if (flag(row) === 'flagged') total++;
+        }
+      }
+      labCount += labs;
+      recentFlags.set(name, {total, reported, labs});
+    }
+    const example = x.data.ledger?.practice && Analysis.example(x.data, all);
     const chosen = [...new Set(x.state.trendKeys || [])].filter(key => known.has(key));
     // Default to a small comparison from one group, without assigning clinical priority.
     const firstGroup = categories.get(groups[0]) || all;
     x.state.trendKeys = chosen.length ? chosen.slice(0, maxTests)
-      : firstGroup.slice(0, 3).map(g => g.key);
+      : example?.focus?.length ? example.focus.slice(0, maxTests).map(g => g.key) : firstGroup.slice(0, 3).map(g => g.key);
+    if (s.chart !== 'scatter') s.beforeScatter = null;
     const selected = () => x.state.trendKeys.map(key => known.get(key));
     const exactNotes = x.data.notes.filter(n => !n.review && day(n.date)).sort((a, b) => a.date.localeCompare(b.date));
     const dates = [...x.data.rows, ...exactNotes].map(r => r.date).sort();
@@ -126,7 +147,7 @@ const Trends = (() => {
       s.group = e.target.value; limit = 50; list();
     });
     const filter = select('Test filter across all dates', [['', 'All tests'], ['flagged', 'Has flagged results'],
-      ['missing', 'Has missing results'], ['corrected', 'Has corrections'], ['selected', 'Selected tests']],
+      ['missing', 'Has missing results'], ['text', 'Has text results'], ['corrected', 'Has corrections'], ['selected', 'Selected tests']],
     s.filter, e => { s.filter = e.target.value; limit = 50; list(); });
     const choicesStatus = el('small', { class: 'muted', role: 'status' });
     const quick = div('tr-groups');
@@ -170,6 +191,8 @@ const Trends = (() => {
         x.notify('Keep between 1 and ' + maxTests + ' tests selected.');
         return false;
       }
+      s.beforeScatter = null;
+      s.manual = true;
       x.state.trendKeys = items.map(g => g.key);
       if (items.length === 1 || solo) s.layout = 'individual';
       if (solo) s.chart = 'timeline';
@@ -181,8 +204,9 @@ const Trends = (() => {
       return true;
     }
     const description = g => {
-      const r = g.rows[0];
-      return join([r.unit || 'No unit', r.source, r.specimen, r.code]);
+      const r = g.rows.find(row=>row.unit) || g.rows[0];
+      return join([r.unit || 'No unit', r.source, r.specimen, r.code, r._meta?.method, r._meta?.issuer,
+        r._meta?.unitCode && r._meta.unitCode !== r.unit && 'Check unit code ' + r._meta.unitCode]);
     };
     function clear() {
       s.query = s.group = s.filter = '';
@@ -197,7 +221,7 @@ const Trends = (() => {
       const base = s.group.startsWith('group:') ? categories.get(s.group.slice(6))
         : s.group.startsWith('panel:') ? panels.get(s.group.slice(6)) : all;
       const matches = base.filter(g => (!s.filter || (s.filter === 'selected' ? chosen.has(g.key)
-        : g.rows.some(r => s.filter === 'corrected' ? r.status === 'corrected' : flag(r) === s.filter)))
+        : g.rows.some(r => s.filter === 'text' ? !!r._meta?.qualitative : s.filter === 'corrected' ? r.status === 'corrected' : flag(r) === s.filter)))
         && (!terms.length || g.keywords.some(text => terms.every(t => text.includes(t)))));
       const before = tests.scrollTop;
       choicesStatus.textContent = matches.length + ' of ' + all.length + ' · ' + chosen.size + ' selected';
@@ -225,20 +249,30 @@ const Trends = (() => {
         const members = categories.get(group);
         const active = members.length === chosen.size && members.every(g => chosen.has(g.key));
         const large = members.length > maxTests;
-        return action('group-' + i, [el('span', {}, group), el('span', { class: 'total' }, members.length)], () => {
+        const {total:n, reported, labs} = recentFlags.get(group);
+        const status = !reported ? 'No readings' : n + ' flagged' + (identifiesLabs && !labs ? ' · No labs marked' : '');
+        const summary = el('span', {}, group,
+          el('small', { class: n ? 'tr-recent tr-highlight' : 'tr-recent' }, status));
+        const series = members.length + ' series';
+        return action('group-' + i, [summary, el('span', { class: 'total' }, series)], () => {
           if (large) {
             clear(); groupPick.value = s.group = 'group:' + group; list();
             x.notify('Choose up to ' + maxTests + ' tests from this group.');
           } else choose(members, 'group-' + i, true);
-        }, 'small quiet', { 'aria-pressed': String(active), title: large ? 'Browse group' : 'Show group' });
+        }, 'small quiet', { 'aria-pressed': String(active), title: large ? 'Browse group' : 'Show group',
+          'aria-label': group + ', ' + (reported ? n + ' flagged by the source' + (identifiesLabs && !labs ? ', no labs marked' : '') : 'no readings') + ', ' + label(recent) + ', ' + series + ' across all dates' });
       }));
     }
     sidebar.append(div('row between', title('Tests'),
       action('done', 'Done', () => showTests(false), 'small tr-phone')),
       search, groupPick, filter, div('row between', choicesStatus, button('Clear filters', clear, 'small quiet')),
       tests, el('small', { class: 'muted' },
-        'Check up to 8 tests to compare. Select a name to view it alone. Counts cover all dates.'),
-      title('Clinical groups', 'h3'), quick);
+        'Check up to 8 tests to compare. Select a name to view it alone. Test counts cover all dates.'),
+      title('Clinical groups', 'h3'),
+      el('small', { class: 'muted' }, 'Series cover all dates. Flags count results marked by the source in the 90 days ending on the latest result across all groups (',
+        label(recent), '). Chart filters do not change these counts. Zero flags do not mean every result was normal.'),
+      identifiesLabs && el('strong', {}, labCount ? count(labCount, 'reported lab result') + ' in this window' :
+        'No results marked as labs in this window'), quick);
     root.append(sidebar, main);
 
     function setRange(next, focusId = '', period = '', remember = true) {
@@ -255,8 +289,12 @@ const Trends = (() => {
     }
     function dateDialog() {
       const current = windowDates();
-      const from = input('date', { value: current[0], min: '0001-01-01', max: '9999-12-31' });
-      const to = input('date', { value: current[1], min: '0001-01-01', max: '9999-12-31' });
+      function customDates() {
+        year.value = quarter.value = '';
+        error.hidden = true;
+      }
+      const from = input('date', { value: current[0], min: '0001-01-01', max: '9999-12-31', oninput: customDates });
+      const to = input('date', { value: current[1], min: '0001-01-01', max: '9999-12-31', oninput: customDates });
       const error = el('p', { role: 'alert', class: 'error', hidden: true });
       const apply = range => {
         if (!valid(range)) {
@@ -269,10 +307,24 @@ const Trends = (() => {
       };
       const year = select('Calendar year', [['', 'Choose a year'], ...years], '', e => {
         const y = e.target.value;
-        if (y) apply([y + '-01-01', y + '-12-31']);
+        if (!y) return;
+        quarter.value = '';
+        from.value = y + '-01-01';
+        to.value = y + '-12-31';
+        error.hidden = true;
+      });
+      const quarters = [...new Set(dates.map(d => d.slice(0, 4) + ' Q' + Math.ceil(Number(d.slice(5, 7)) / 3)))].reverse();
+      const quarter = select('Calendar quarter', [['', 'Choose a quarter'], ...quarters], '', e => {
+        if (!e.target.value) return;
+        const [y, q] = e.target.value.split(' Q');
+        year.value = '';
+        from.value = y + ['-01-01', '-04-01', '-07-01', '-10-01'][q - 1];
+        to.value = y + ['-03-31', '-06-30', '-09-30', '-12-31'][q - 1];
+        error.hidden = true;
       });
       x.modal('Choose dates', div('stack', line('Record · ' + label(domain)),
-        field('Calendar year with entries', year), title('Custom range', 'h3'),
+        line('Choose a year or quarter to fill both dates. You can edit them before applying.'),
+        div('grid two', field('Calendar year with entries', year), field('Calendar quarter', quarter)), title('Custom range', 'h3'),
         div('grid two', field('From', from), field('Through', to)), error,
         line('Both dates are included. Presets end on the last dated entry in the record.'),
         div('actions', button('Cancel', x.dismiss, 'quiet'),
@@ -314,14 +366,19 @@ const Trends = (() => {
       const source = matches.length > 1 ? () => details(g, matches) : () => x.detail(latest);
       const reading = latest && el('button', { type: 'button', class: 'tr-read', onclick: source,
         'aria-label': join([g.test, latest.date, matches.length > 1 ? count(matches.length, 'result')
-          : x.valueOf(latest), 'Open source']) },
+          : latest._meta?.qualitative || x.valueOf(latest),
+          matches.length === 1 && latest.flag,
+          matches.length === 1 && latest.status === 'corrected' && 'Corrected',
+          matches.length === 1 && latest._meta?.qualitative && 'Text result', description(g), 'Open source']) },
         matches.length > 1 ? el('strong', {}, count(matches.length, 'result') + ' on this date')
           : el('span', { class: 'value' },
-            el('strong', {}, latest.status === 'missing' ? 'Missing' : latest.value),
+            el('strong', {}, latest._meta?.qualitative || (latest.status === 'missing' ? 'Missing' : latest.value)),
             latest.status !== 'missing' && el('small', {}, latest.unit),
             latest.flag && tag(latest.flag, flag(latest) === 'flagged')),
         el('small', { class: 'muted' }, join(['Latest', latest.date,
-          matches.length === 1 && latest.status === 'corrected' && 'Corrected'])));
+          matches.length === 1 && latest.status === 'corrected' && 'Corrected',
+          matches.length === 1 && latest._meta?.qualitative && 'Text result',
+          latest._meta?.method])));
       return el('section', { class: 'panel tr-card plot-color-' + i },
         div('row between tr-card-head', title([el('span', { class: 'tr-dot', 'aria-hidden': 'true' },
           ['●', '◆', '■', '▲'][i % 4]), g.test], 'h3'),
@@ -331,12 +388,14 @@ const Trends = (() => {
         reading || line('No results in view.'),
         span?.position != null && rail(span.position),
         div('row between tr-caption', el('small', { class: 'muted' }, span ? 'Observed ' + span.text : ''),
-          rows.length > 0 && button(count(rows.length, 'result'), () => details(g, rows), 'small quiet')),
-        el('details', {}, el('summary', {}, g.rows[0].source),
-          el('small', { class: 'muted' }, join([g.group, description(g)])),
+          rows.length > 0 && action('results-' + i, count(rows.length, 'result'), () => details(g, rows), 'small quiet',
+            {'aria-label':join([count(rows.length, 'result'), g.test, description(g)])})),
+        el('details', {}, el('summary', {}, description(g)),
+          el('small', { class: 'muted' }, g.group),
           latest && matches.length === 1 && (latest.low || latest.high) &&
             line('Reported limits · ' + x.interval(latest) + ' ' + latest.unit),
-          items.length > 1 && button('View alone', () => choose([g], 'compare', true), 'small quiet')));
+          items.length > 1 && action('solo-' + i, 'View alone', () => choose([g], 'compare', true), 'small quiet',
+            {'aria-label':join(['View alone', g.test, description(g)])})));
     }
     function review(rows) {
       const c = flags(rows);
@@ -345,7 +404,10 @@ const Trends = (() => {
       return el('details', { class: 'tr-flags' }, el('summary', {}, text),
         line('These counts cover the selected tests and dates. Only explicit high, low, abnormal or critical labels count as flagged.'),
         line('Normal requires a normal label. Blank and unfamiliar flags stay unclassified. Counts do not rank clinical urgency.'),
-        button('Review results', () => x.go('results'), 'small'));
+        button('Review results', () => {
+          x.state.results = { query: '', filter: '', order: 'desc', limit: true };
+          x.go('results');
+        }, 'small'));
     }
     function eventsRail(notes) {
       const days = new Map();
@@ -374,16 +436,43 @@ const Trends = (() => {
     root.addEventListener('keydown', e => {
       if (expanded && e.key === 'Escape') { e.preventDefault(); expand(); }
     });
+    // Show a pair collected together without changing the question-led
+    // timeline or widening a date range. A manual selection always wins.
+    function chartType(value) {
+      if (value === 'scatter' && s.chart !== value && example?.pair?.length && !s.manual &&
+        example.focus.length === x.state.trendKeys.length && example.focus.every(g => x.state.trendKeys.includes(g.key))) {
+        const keys = [...new Set([...example.pair.map(g => g.key), ...x.state.trendKeys])];
+        if (keys.length <= maxTests) {
+          s.beforeScatter = x.state.trendKeys;
+          x.state.trendKeys = keys;
+        }
+      } else if (value !== 'scatter' && s.beforeScatter) {
+        x.state.trendKeys = s.beforeScatter;
+        s.beforeScatter = null;
+      }
+      s.chart = value;
+    }
+    function walkingContext(items, range) {
+      if (!example?.speed || !items.includes(example.speed)) return null;
+      const assisted = example.assisted?.rows.find(r => within(r, range) && r.status !== 'missing');
+      if (!assisted) return null;
+      const missing = x.data.rows.filter(r => r.test === 'School route breaks' && r.status === 'missing' &&
+        within(r, range) && r._meta?.issuer === assisted._meta?.issuer);
+      return div('stack notice', el('strong', {}, 'Walking with a walker'),
+        line('The test on ' + assisted.date + ' included hands-on help. The other walking tests do not specify how much help was given, so this reading has its own series.'),
+        div('row', button(join([assisted.test, x.valueOf(assisted), assisted.date]), () => x.detail(assisted), 'small'),
+          missing.map(r => button(join([r.date, 'No walker count', r.source]), () => x.detail(r), 'small'))),
+        x.demo && line('The student still uses a walker and chooses a wheelchair for longer trips. A wheelchair trip has no walker count. These measurements cannot show how much surgery contributed to later changes.'));
+    }
     function toolbar(items) {
       const timeline = s.chart === 'timeline';
       if (items.length === 1) s.layout = 'individual';
       const layout = [['individual', 'Individual charts'], ['combined', 'Combined chart']];
-      const unit = items[0].rows[0].unit;
-      if (unit && items.every(g => g.rows[0].unit === unit)) layout.push(['overlay', 'Overlay · same unit']);
+      if (Dimensions.overlay(items)) layout.push(['overlay', 'Overlay · same unit']);
       else if (s.layout === 'overlay') s.layout = 'combined';
-      const chart = control('chart', 'Chart type', [['timeline', 'Timeline'], ['scatter', 'Scatter plot'],
+      const chart = control('chart', 'Chart type', [['timeline', 'Timeline'], ['position','One chart · range position'], ['scatter', 'Scatter plot'],
         ['correlation', 'Correlation'], ['heatmap', 'Heatmap'], ['distribution', 'Distribution']],
-      s.chart, value => { s.chart = value; });
+      s.chart, chartType);
       const display = control('layout', 'Chart layout', layout, s.layout, value => { s.layout = value; });
       return div('row tr-toolbar',
         el('div', { role: 'group', 'aria-label': 'Analysis mode', class: 'tr-seg' },
@@ -403,11 +492,16 @@ const Trends = (() => {
       const notes = exactNotes.filter(n => within(n, range));
       const timeline = s.chart === 'timeline';
       const tools = toolbar(items);
+      if (items.some(g => !Dimensions.compatible(g.rows))) {
+        main.replaceChildren(line('Separate methods, tests and units before comparing results.', 'notice'));
+        return;
+      }
       const options = {
         advanced: s.advanced, expanded, events: s.advanced ? notes : [],
         domain: bounds(range), onRange: next => setRange(next), overlay: s.layout === 'overlay'
       };
-      const charts = !timeline ? [Analysis.view(x, items, range, s.chart)]
+      const charts = s.chart==='position' ?
+        [Plot.view(x,items,range,{...options,positions:Insights.metrics(x.data)})] : !timeline ? [Analysis.view(x, items, range, s.chart)]
         : s.layout === 'individual' ? items.map((g, i) => Plot.view(x, [g], range, { ...options, colors: [i] }))
           : [Plot.view(x, items, range, { ...options, colors: items.map((_, i) => i) })];
       const total = rows.flat(), group = new Set(items.map(g => g.group));
@@ -422,9 +516,16 @@ const Trends = (() => {
         datesBar(range, items),
         div('tr-cards', items.map((g, i) => card(g, i, rows[i], items))),
         div('panel stack tr-stage', tools,
+          s.beforeScatter && line('This example starts with two tests collected together. Switch charts to return to the original tests, or use Compare to change the selection.'),
+          timeline && walkingContext(items, range),
+          s.chart==='position' && line('Each reading uses its own reported limits. −1 is the lower limit, 0 the midpoint and +1 the upper limit. The scale compares positions, not severity. Choose a point for its original value.'),
           timeline && s.layout === 'overlay' && line('The units match. Tests, specimens and methods may still differ.', 'notice'),
           timeline && s.layout === 'combined' && line('Each test has its own scale. All share the same dates.'),
           s.advanced && navigation(range),
+          total.some(r => r._uncertainGap) &&
+            line('A missing result has no unique matching series. Check the report before interpreting the gap.', 'notice'),
+          total.some(r => Dimensions.conflict(r)) &&
+            line('Check the supplied unit or code against the report. These readings are excluded from calculations.', 'notice'),
           ...charts,
           s.advanced && eventsRail(notes),
           line('Cards show the latest date in view. Observed spans use exact readings in this window. Reported limits are separate.'),

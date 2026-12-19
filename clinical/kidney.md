@@ -22,7 +22,7 @@ The index uses a short list of English labels and abbreviations in [catalog.js](
 
 - A reference interval can depend on age and laboratory method. Use the interval on the corresponding report. The example intervals are invented. A flag shows what was entered, without ranking clinical urgency.
 - A result such as `<8` gives a limit. Its precise value is unknown. A missing result has no number. Neither supplies an exact point on a trend.
-- The app can display a reported estimated glomerular filtration rate (eGFR). It does not calculate one. Different pediatric equations exist. Check which equation the laboratory used before comparing reports.
+- The chart shows reported estimated glomerular filtration rate (eGFR). The optional [Calculations view](../docs/estimates.md) can check a CKiD U25 estimate separately using selected historical inputs. Confirm the equation, measurements and clinical context with the care team. Estimates from different equations can differ.
 - A group is a way to find information. It cannot determine whether a test is needed, diagnose a condition, establish a treatment target or tell you when to seek care. No clinician validation of this index is claimed.
 
 ## Public reading and reuse
@@ -33,4 +33,4 @@ These links open external websites. The offline app does not contact them.
 - NIDDK discusses [pediatric eGFR equations](https://www.niddk.nih.gov/research-funding/research-programs/kidney-clinical-research-epidemiology/laboratory/glomerular-filtration-rate-equations/children-adolescents-young-adults), [anemia](https://www.niddk.nih.gov/health-information/kidney-disease/anemia) and [mineral and bone disorders](https://www.niddk.nih.gov/health-information/kidney-disease/mineral-bone-disorder) in more detail.
 - The US National Library of Medicine's MedlinePlus explains [basic metabolic panels](https://medlineplus.gov/lab-tests/basic-metabolic-panel-bmp/) and [why reference ranges vary](https://medlineplus.gov/lab-tests/how-to-understand-your-lab-results/).
 
-The original prose and groupings here are offered under CC0-1.0 to the extent the project holds rights. The links provide background only. The project distributes no text, images, equations or terminology tables from those sites. Each linked publisher retains its own terms. Listing a source implies no endorsement.
+The original prose and groupings here are offered under CC0-1.0 to the extent the project holds rights. The links provide background only. The project uses an original implementation of the published arithmetic. Linked articles, images, coefficient tables and terminology datasets remain with their respective publishers. Each linked publisher retains its own terms. Listing a source implies no endorsement.

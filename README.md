@@ -1,12 +1,12 @@
 # Longitudinal Health Visualizer
 
-Compare lab results, review visits and prepare questions for your child’s care team. Start with one note.
+Compare results, review visits and prepare questions for your care team.
 
-**[Explore fictional dashboards](https://longitudinal-health-visualizer.pages.dev/)** · [Download the gallery](https://github.com/littlejoeyc/longitudinalhealthvisualizer/releases/latest/download/Family_Health_Demos_V4.html) · **[Download the offline viewer](https://github.com/littlejoeyc/longitudinalhealthvisualizer/releases/latest/download/LongitudinalHealthVisualizer-v0.1.0.html)** · [Follow the quick start](docs/quick-start.md)
+**[Explore fictional dashboards](https://longitudinal-health-visualizer.pages.dev/)** · **[Download the v0.2.0-preview.2 kit](https://github.com/littlejoeyc/longitudinalhealthvisualizer/releases/download/v0.2.0-preview.2/LongitudinalHealthVisualizer-v0.2.0-preview.2.zip)** · [Quick start](docs/quick-start.md)
 
-Use the gallery for examples only. Open the offline viewer for your own records. No account or installation needed.
+The public gallery is read-only. To make or update a private record, unzip the public preview kit and open the [offline viewer](#make-your-first-private-record) on your own device. Start with `START-HERE.html` for a walkthrough.
 
-## Get help from an assistant
+## How to use this with an assistant
 
 Copy this whole block into a new chat. A hosted assistant should give **directions only**. Keep names, records, screenshots and sign-in details out of the chat.
 
@@ -14,53 +14,84 @@ Copy this whole block into a new chat. A hosted assistant should give **directio
 Help me build or update a private health dashboard.
 https://github.com/littlejoeyc/longitudinalhealthvisualizer
 
-Ask one question at a time. Start by asking what I most want
-to understand in general terms. Read START-HERE.md, AGENTS.md
-and resources/INDEX.md from the same release. If you can’t,
-ask once for the public guide. If I’ve given it to you,
-continue from that copy.
+Ask one question at a time. Start with what I want to understand
+in general terms. Check my viewer version. Read START-HERE.md,
+AGENTS.md and resources/INDEX.md for that version. If you can’t
+reach them, ask once for the public guide and work from it.
 
-Explain what you can do, where files go and what your service
-could see. If you use online processing or privacy is unclear,
-give directions only. Ask what kinds of records I have, without
-names or medical details.
+Tell me where processing happens and what your service can see.
+If anything runs online or privacy is unclear, give directions
+only. Use fictional examples. Keep names, records, screenshots,
+private links and passwords out of chat and the public project.
 
-If I need more records, walk me through downloading them.
-I’ll sign in and confirm the chart myself. Only access my
-portal or files in a permitted local setup after I approve
-the specific task. Keep portal access read-only. Never ask
-for passwords or codes. Keep my records out of GitHub and
-the public demos.
+Walk me through downloading my records if needed. I’ll sign in
+and confirm the chart myself. Only in an approved, fully local
+setup may you handle the specific files or read-only portal
+tasks I authorize. Never ask for sign-in codes or passphrases.
 
-Use the project’s HL7 FHIR and other file guides, diagnostic
-links, definitions and clinical grouping trees. Use trusted
-public sources for missing guidance without sharing my details.
-Never fill in missing results.
+Use the project’s HL7 FHIR and document guides, diagnostic links,
+definitions and clinical groups. If this version supports local
+packages, check docs/intake.md. Explain how to review what was
+included or skipped. Keep unencrypted files private. Match
+corrections to the originals and preserve separate draws.
 
 Build the dashboard around my question or guide me through it.
-Choose a trend, timeline or checklist. Connect labs, visits,
-symptoms, reports and treatments by date. Show sources,
-corrections and gaps. Don’t diagnose or assume causation.
-Help me save, reopen and update it. Suggest useful improvements
-and let me choose what to add.
+Connect results, visits and treatments only with supporting
+evidence. Show dates, sources, calculations and gaps. Never
+invent results, diagnose or assume that timing proves a cause.
+Help me save, reopen and update the record. Suggest useful
+improvements and let me choose what to add.
 ```
 
 [Plain-text prompt](PROMPT.txt) · [Public guide](START-HERE.md) · [Find your portal](docs/portals.md)
 
 Try answering the first question with “I want to compare two reports.” If the assistant can’t read the project, give it the public guide alone. You can also use the viewer without an assistant.
 
-## Try it with a fictional family
+## Choose a file in the public preview
 
-Open the [online gallery](https://longitudinal-health-visualizer.pages.dev/) or [download Family_Health_Demos_V4.html](https://github.com/littlejoeyc/longitudinalhealthvisualizer/releases/latest/download/Family_Health_Demos_V4.html) and open it in a browser to explore offline.
+Open the [read-only gallery online](https://longitudinal-health-visualizer.pages.dev/) or unzip the [offline kit](https://github.com/littlejoeyc/longitudinalhealthvisualizer/releases/download/v0.2.0-preview.2/LongitudinalHealthVisualizer-v0.2.0-preview.2.zip). You can also get the three HTML files separately from the [v0.2.0-preview.2 release](https://github.com/littlejoeyc/longitudinalhealthvisualizer/releases/tag/v0.2.0-preview.2). Open downloaded files in a full browser on a computer.
 
-Choose **Open dashboard** on a story. Select a highlighted visit in **Care timeline**, then try **Results** or **Compare dates**. Choose **Gallery** to switch stories.
+| What would you like to do? | Which file to open |
+| --- | --- |
+| Explore the three fictional histories | [Practice-Gallery.html](https://github.com/littlejoeyc/longitudinalhealthvisualizer/releases/download/v0.2.0-preview.2/Practice-Gallery.html) opens the read-only gallery. Choose **Open dashboard** and follow a highlighted visit in **Care timeline**. Use **Back to gallery** to switch stories. |
+| Find your portal or get help from an assistant | [START-HERE.html](https://github.com/littlejoeyc/longitudinalhealthvisualizer/releases/download/v0.2.0-preview.2/START-HERE.html) includes the prompt and walkthroughs. |
+| Make, update or reopen a record | [LongitudinalHealthVisualizer-v0.2.0-preview.2.html](https://github.com/littlejoeyc/longitudinalhealthvisualizer/releases/download/v0.2.0-preview.2/LongitudinalHealthVisualizer-v0.2.0-preview.2.html) opens the editable offline viewer. Keep one **.lhv** file per person. |
 
-The [examples](gallery/README.md) include the gallery source and instructions.
+The fictional families have unusually long care histories. Their experiences do not predict anyone else’s outcome. Try [reading a coded report](docs/fictional-reports.md) or [following the emergency handoff](docs/episodes.md).
+
+The gallery shows how a fictional family compared dated medication records. Editable imports require you to review them again. Keep practice records separate from personal ones. Practice exports carry a fictional label.
+
+**Practice saving and updating.** The preview kit includes four ready-to-import files in `practice-json/` for three fictional families. Use the offline viewer for this exercise. You only need Python to [prepare additional packages](docs/intake.md).
+
+1. Choose **Start a record** → **Package**, select `gut-before.json` and choose **Review package**. Check the source, visit links and warnings. Confirm the review and choose **Apply reviewed package**.
+2. Save an encrypted copy, lock and reopen it. Choose **Add data** → **Package** and review `gut-after.json`. Under **Decisions**, check the correction and choose **Use incoming and retain prior version**. Apply the update. Open **History** → **View prior result** for the original comment. The [outdated field](docs/gut-case.md) stays out of the calculations. The total stays at 2,652 results.
+3. Save and verify the update. Start a separate record for each of `move.json` and `heart.json`.
+
+| Question | Where to start in the preview |
+| --- | --- |
+| How does this reading compare with earlier days? | Open **Changes** and check the eligible measurements behind the [calculations](docs/metrics.md). |
+| What happened around more than one visit? | Use **Compare visits**. Check the [visit windows](docs/episodes.md) and which results have documented links. |
+| Why are there separate charts for similar tests? | Review the original source, method, unit, specimen and [classification rules](docs/dimensions.md). |
+| Can I check an earlier estimate or a goal in our care plan? | Open **Calculations**. Check the [inputs and limits](docs/estimates.md) first. Only use a goal and dates the care team documented. These comparisons are temporary. |
+| What was recorded about a treatment? | In **Medications**, [compare treatment dates](docs/treatments.md) with one measurement. Check whether the source documents an order, a dose given or reported use. |
+| Can I bring visits and results in together? | Read the [local package guide](docs/intake.md) and check the [FHIR](docs/fhir.md) or [clinical document](docs/documents.md) limits first. |
+| What if my records come from several places? | First review each chart separately. The optional [multiple-source steps](docs/multi-source.md) require a private file listing the sources you verified. Each keeps its own identity. |
+| Can I find a coded test by a familiar name? | In **Changes**, review [local mappings](docs/localmap.md) for this session. A display label never joins measurements or changes the reported value. |
+
+**Keep personal files private.** Packages and both optional CSV exports are unencrypted. **Changes** → **Export all results** includes every current result across all dates and can contain original patient identifiers and evidence from active mappings. **Compare visits** → **Export comparison** covers the selected measurement and visit windows. Keep all three outside the project. Use approved local processing only.
+
+## Change viewer versions safely
+
+1. Keep the original viewer and verified `.lhv` together. Try an invented record first. Then use **Open encrypted file** in the new viewer to open a **copy** of your record.
+2. Compare counts, dates, corrections, visit links and **My focus** with the original. If anything differs unexpectedly or the copy won’t open, return to the original pair.
+3. Save a separate encrypted file, lock and reopen it. Repeat the checks. Keep both pairs. Older viewers may reject records with package details or saved focus settings.
+
+Keep using the same import method for overlapping reports. Switching viewers does not give earlier CSV or basic FHIR results package identifiers. Importing those reports again as a package can fail or count a draw twice. Start a separate record to combine providers.
 
 ## Make your first private record
 
-1. Open [LongitudinalHealthVisualizer-v0.1.0.html](https://github.com/littlejoeyc/longitudinalhealthvisualizer/releases/latest/download/LongitudinalHealthVisualizer-v0.1.0.html) from your downloads in a full browser. If you see a preview with inactive buttons, try opening the file on a computer. **Explore demo** lets you practice. Choose **Exit demo** before starting your own record.
-2. Choose **Start a record**. Use a separate file and private folder for each person. If you plan to import a supported FHIR file, [start with that file](docs/imports.md) so the record uses its exact subject reference. Otherwise try **Note** → **Question**, enter an alias and your question, then choose **Add note**.
+1. Open [LongitudinalHealthVisualizer-v0.2.0-preview.2.html](https://github.com/littlejoeyc/longitudinalhealthvisualizer/releases/download/v0.2.0-preview.2/LongitudinalHealthVisualizer-v0.2.0-preview.2.html) from your extracted kit or downloads in a full browser on a private device. If a preview shows inactive buttons, open the file on a computer. **Explore demo** lets you practice. Choose **Exit demo** before starting your own record.
+2. Choose **Start a record**. Use a separate file and private folder for each person. For a [package](docs/intake.md) or a supported [FHIR file](docs/imports.md), import it first so the record uses the supplied identity. To begin with a question instead, choose **Note** → **Question**, enter an alias and your question, then choose **Add note**.
 3. Choose **Save encrypted file**, enter a unique passphrase privately and choose **Download .lhv**. Locate the file before choosing **File saved**. Keep the passphrase separately. **There is no autosave or passphrase reset.**
 4. Choose **Lock** → **Open encrypted file**. Open the new `.lhv`, check your entry and keep a protected backup. For future updates, start with this verified record and its matching viewer. Keep the earlier pair until you have checked the new one.
 
@@ -81,25 +112,27 @@ The HTML viewer runs offline. The `.lhv` file holds your record. Check where dow
 
 ## Guides and downloads
 
-- [Download START-HERE.html](https://github.com/littlejoeyc/longitudinalhealthvisualizer/releases/latest/download/START-HERE.html) for a portable guide with the prompt, ten portal routes, a paper option and a records request you can adapt.
-- [Portal walkthroughs](docs/portals.md) cover public instructions. Menus vary by practice. [Supported imports](docs/imports.md) covers manual entry, the viewer’s CSV template and a limited subset of HL7 FHIR R4 JSON. Practice with [fictional files](examples/synthetic/README.md).
-- [Reference index](resources/INDEX.md) and [clinical groups](clinical/groups.md) explain terms and help you find a test.
+- [Download START-HERE.html](https://github.com/littlejoeyc/longitudinalhealthvisualizer/releases/download/v0.2.0-preview.2/START-HERE.html) for a portable guide with the prompt, ten portal routes, a paper option and a records request you can adapt.
+- [Portal walkthroughs](docs/portals.md) explain where to look. Menus vary by practice. Check [supported imports](docs/imports.md) for your viewer version. Practice with [fictional files](examples/synthetic/README.md).
+- [Reference index](resources/INDEX.md) and [clinical groups](clinical/groups.md) explain terms and help you find a test. The [enrichment guide](docs/enrichment.md) explains how the preview adds context to observations.
 - [Privacy and recovery](docs/privacy.md) explains what each file contains. [Security reporting](SECURITY.md) covers software problems.
 - [Assistant instructions](AGENTS.md) and [step-by-step workflow](docs/agent-workflow.md) cover permissions, checks and updates.
 
 ## Build from source
 
-The [v0.1.0 release](https://github.com/littlejoeyc/longitudinalhealthvisualizer/releases/tag/v0.1.0) contains the ready-to-open downloads for this first public version. To reproduce it, use the [v0.1.0 source tag](https://github.com/littlejoeyc/longitudinalhealthvisualizer/tree/v0.1.0). The `main` branch can move ahead. **Code → Download ZIP** contains source files, and `src/index.html` is a template.
+Use the [v0.2.0-preview.2 source tag](https://github.com/littlejoeyc/longitudinalhealthvisualizer/tree/v0.2.0-preview.2) to reproduce the [public preview](https://github.com/littlejoeyc/longitudinalhealthvisualizer/releases/tag/v0.2.0-preview.2). The `main` branch can move ahead. **Code → Download ZIP** contains source files, and `src/index.html` is a template. For ready-to-open files, download the [preview kit](https://github.com/littlejoeyc/longitudinalhealthvisualizer/releases/download/v0.2.0-preview.2/LongitudinalHealthVisualizer-v0.2.0-preview.2.zip).
 
-With Python 3.9 or later and Node.js 20 or later, run these commands from the source root. Choose a fresh output directory outside the checkout.
+Use the matching source tree with the gallery included. With Python 3.9 or later and Node.js 20 or later, run these commands from its root. Choose a fresh output directory outside the checkout.
 
 ```sh
 python3 -B scripts/verify.py --require-gallery
 python3 -B scripts/build.py ../viewer-output
 ```
 
-The build writes the offline viewer, `START-HERE.html` and `SHA256SUMS.txt`. See [Contributing](CONTRIBUTING.md) for checks, review and license requirements.
+This preview build writes the matching offline viewer, `Practice-Gallery.html`, `START-HERE.html` and `SHA256SUMS.txt`. See [Contributing](CONTRIBUTING.md) for checks, review and license requirements.
 
 ## Licenses
 
 Original software uses [0BSD](LICENSES/0BSD.txt). Original documentation, assistant instructions, independently written clinical groupings and invented examples use [CC0-1.0](LICENSES/CC0-1.0.txt) where the project holds the rights. See [license scope](LICENSE) and [third-party notices](THIRD_PARTY_NOTICES.md).
+
+[LOINC attribution and names](THIRD_PARTY_NOTICES.md#loinc) · [Official LOINC notice, section 10.1](https://loinc.org/kb/license#:~:text=This%20material%20contains%20content%20from%20LOINC)

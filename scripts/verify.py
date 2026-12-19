@@ -20,6 +20,19 @@ LICENSE LICENSES/0BSD.txt LICENSES/CC0-1.0.txt THIRD_PARTY_NOTICES.md
 docs/quick-start.md docs/imports.md docs/privacy.md
 clinical/kidney.md examples/synthetic/README.md
 examples/synthetic/example.csv examples/synthetic/observation.json
+scripts/gut_case.py tests/test_gut_case.py docs/gut-case.md
+scripts/review_dates.py scripts/enrich_demo.py docs/fictional-reports.md
+scripts/pages.py scripts/prepare.py scripts/documents.py scripts/fhir.py scripts/practice.py src/practice.js
+qa/workflow.cjs docs/browser-checks.md
+src/localmap.js tests/localmap.cjs docs/localmap.md
+scripts/combine.py tests/test_combine.py docs/multi-source.md
+src/treatments.js tests/treatments.cjs docs/treatments.md
+tests/test_documents.py tests/test_fhir.py
+src/dimensions.js src/ledger.js src/package.js src/metrics.js src/episodes.js src/episodes.css
+src/estimates.js src/insights.js src/insights.css
+tests/ledger.cjs tests/dimensions.cjs tests/metrics.cjs tests/episodes.cjs tests/estimates.cjs
+tests/handoff.cjs tests/roundtrip.cjs tests/insights.cjs
+docs/documents.md docs/fhir.md docs/metrics.md docs/episodes.md docs/dimensions.md docs/intake.md docs/estimates.md docs/enrichment.md
 scripts/build.py scripts/verify.py scripts/portals.py scripts/guide.py
 src/index.html src/style.css src/landscape.svg src/import.js src/catalog.js
 src/app.js src/chart.js src/vault.js
@@ -225,6 +238,10 @@ def verify(require_gallery=False):
         require((a / guide.ARTIFACT).read_bytes() == (b / guide.ARTIFACT).read_bytes()
                 and (a / 'SHA256SUMS.txt').read_bytes() == (b / 'SHA256SUMS.txt').read_bytes(),
                 'guide builds disagree')
+        if gallery_inventory(require_gallery):
+            demo = 'Practice-Gallery.html'
+            require((a / demo).read_bytes() == (b / demo).read_bytes(), 'practice builds disagree')
+            check_page((a / demo).read_bytes())
         book = review_text(guide.ARTIFACT, (a / guide.ARTIFACT).read_bytes())
         tree = Document()
         tree.feed(book)
@@ -236,6 +253,8 @@ def verify(require_gallery=False):
         css = book.split('<style>')[1].split('</style>')[0]
         csp = base64.b64encode(hashlib.sha256(css.encode()).digest()).decode()
         require("style-src 'sha256-" + csp + "'" in tree.policies[0], 'guide style mismatch')
+        subprocess.run([sys.executable, '-B', '-m', 'unittest', 'discover', '-s', 'tests', '-p', 'test_*.py'],
+                       cwd=ROOT, check=True, timeout=60)
         for test in files:
             if test.startswith('tests/') and test.endswith('.cjs'):
                 result = subprocess.run(['node', test], cwd=ROOT, timeout=60,

@@ -1,32 +1,30 @@
 Help me build or update a private health dashboard.
 https://github.com/littlejoeyc/longitudinalhealthvisualizer
 
-Ask one question at a time. Start by asking what I most want
-to understand in general terms. Read START-HERE.md, AGENTS.md
-and resources/INDEX.md from the same release. If you can’t,
-ask once for the public guide. If I’ve given it to you,
-continue from that copy.
+Ask one question at a time. Start with what I want to understand
+in general terms. Check my viewer version. Read START-HERE.md,
+AGENTS.md and resources/INDEX.md for that version. If you can’t
+reach them, ask once for the public guide and work from it.
 
-Explain what you can do, where files go and what your service
-could see. If you use online processing or privacy is unclear,
-give directions only. Ask what kinds of records I have, without
-names or medical details.
+Tell me where processing happens and what your service can see.
+If anything runs online or privacy is unclear, give directions
+only. Use fictional examples. Keep names, records, screenshots,
+private links and passwords out of chat and the public project.
 
-If I need more records, walk me through downloading them.
-I’ll sign in and confirm the chart myself. Only access my
-portal or files in a permitted local setup after I approve
-the specific task. Keep portal access read-only. Never ask
-for passwords or codes. Keep my records out of GitHub and
-the public demos.
+Walk me through downloading my records if needed. I’ll sign in
+and confirm the chart myself. Only in an approved, fully local
+setup may you handle the specific files or read-only portal
+tasks I authorize. Never ask for sign-in codes or passphrases.
 
-Use the project’s HL7 FHIR and other file guides, diagnostic
-links, definitions and clinical grouping trees. Use trusted
-public sources for missing guidance without sharing my details.
-Never fill in missing results.
+Use the project’s HL7 FHIR and document guides, diagnostic links,
+definitions and clinical groups. If this version supports local
+packages, check docs/intake.md. Explain how to review what was
+included or skipped. Keep unencrypted files private. Match
+corrections to the originals and preserve separate draws.
 
 Build the dashboard around my question or guide me through it.
-Choose a trend, timeline or checklist. Connect labs, visits,
-symptoms, reports and treatments by date. Show sources,
-corrections and gaps. Don’t diagnose or assume causation.
-Help me save, reopen and update it. Suggest useful improvements
-and let me choose what to add.
+Connect results, visits and treatments only with supporting
+evidence. Show dates, sources, calculations and gaps. Never
+invent results, diagnose or assume that timing proves a cause.
+Help me save, reopen and update the record. Suggest useful
+improvements and let me choose what to add.

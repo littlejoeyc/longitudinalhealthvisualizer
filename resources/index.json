@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "release": "v0.1.0",
+  "release": "v0.2.0-preview.2",
   "reviewed": "2026-12-18",
   "license": "CC0-1.0 for original descriptions and organization only",
   "policy": {
@@ -23,7 +23,14 @@
     "catalog": "../src/catalog.js",
     "groupGuide": "../clinical/groups.md",
     "example": "../examples/synthetic/observation.json",
-    "notices": "../THIRD_PARTY_NOTICES.md"
+    "notices": "../THIRD_PARTY_NOTICES.md",
+    "prepare": "../scripts/prepare.py",
+    "fhirAdapter": "../scripts/fhir.py",
+    "documentAdapter": "../scripts/documents.py",
+    "dimensions": "../docs/dimensions.md",
+    "localMapping": "../docs/localmap.md",
+    "observationLedger": "../src/ledger.js",
+    "metrics": "../docs/metrics.md"
   },
   "resources": [
     {
@@ -31,13 +38,13 @@
       "name": "HL7 FHIR Observation",
       "version": "R4 4.0.1",
       "url": "https://hl7.org/fhir/R4/observation.html",
-      "definition": "A recorded observation. The reader handles one numeric result or an explicit absence.",
+      "definition": "A clinical observation. The direct viewer and optional local converter support different subsets.",
       "hierarchy": ["Exchange", "FHIR R4", "Observation"],
       "support": "subset",
-      "use": "Check the relative subject, final or corrected status, effective time, label and one valueQuantity. A final dataAbsentReason can represent missing data. See the local intake guide for the exact field limits.",
+      "use": "In the viewer, check a single final or corrected quantity or explicit absence. Use the local FHIR adapter for supported components, methods, qualitative findings and report identifiers.",
       "rights": "HL7 publishes the R4 specification under CC0. Separate terms can apply to terminology and trademarks. Only original reader code and fiction ship.",
       "rightsUrl": "https://hl7.org/fhir/R4/license.html",
-      "fallback": "For components, coded or narrative results, unresolved references or unsupported fields, keep the source and review the full report before manual entry."
+      "fallback": "Inspect the original for unsupported fields, missing references and uncertain timing. Keep unresolved observations out of numerical comparisons."
     },
     {
       "id": "fhir-bundle",
@@ -45,12 +52,12 @@
       "version": "R4 4.0.1",
       "url": "https://hl7.org/fhir/R4/bundle.html",
       "definition": "An envelope for a set of resources. Its type determines what the entries mean.",
-      "hierarchy": ["Exchange", "FHIR R4", "Bundle", "collection", "entry", "Observation"],
+      "hierarchy": ["Exchange", "FHIR R4", "Bundle", "Patient context", "Resources"],
       "support": "subset",
-      "use": "Accept only collection entries containing supported observations for one subject with unique HTTPS fullUrl values under one REST base. Keep addresses inert.",
+      "use": "Direct viewer intake accepts a collection of supported observations. The local adapter can prepare selected resources from collection, document and searchset bundles. Check subject, issuer, encounter references and omissions in the preview.",
       "rights": "HL7 publishes the R4 specification under CC0. Preserve separate third-party terms. No official package, validator or value set ships.",
       "rightsUrl": "https://hl7.org/fhir/R4/license.html",
-      "fallback": "Set aside mixed resources, search responses, histories, documents and unverified subject matches. Request an individual report or review a supported file."
+      "fallback": "Reject mixed charts. Retain source references and check the original export for missing pages, attachments, unsupported records and later corrections."
     },
     {
       "id": "ccda",
@@ -59,11 +66,24 @@
       "url": "https://hl7.org/cda/us/ccda/",
       "definition": "A set of US templates for clinical documents. A results section can contain narrative and structured entries about the same event.",
       "hierarchy": ["Exchange", "C-CDA", "Clinical document", "Results section", "Result organizer", "Result observation"],
-      "support": "manual",
-      "use": "Read the trusted local rendering. Check the subject, document version, source, dates, result status and repeated content. Count a measurement once across narrative and structured representations.",
+      "support": "local-subset",
+      "use": "Use the local document adapter for supported CDA XML observations and encounters. Compare the original narrative with extracted results. Count each observation once.",
       "rights": "The guide credits HL7. Link only. Check applicable HL7 terms and each embedded terminology before any reuse. No templates, schemas, stylesheets or code sets ship.",
       "rightsUrl": "https://hl7.org/cda/us/ccda/",
-      "fallback": "No XML import. Ask for a readable report or transcribe individually verified results. Retain disagreements in private notes."
+      "fallback": "Review unsupported or narrative-only content locally and retain the source, conflicts and gaps."
+    },
+    {
+      "id": "xdm",
+      "name": "IHE Cross-Enterprise Document Media Interchange",
+      "version": "ITI TF volume 1, chapter 16",
+      "url": "https://profiles.ihe.net/ITI/TF/Volume1/ch-16.html",
+      "definition": "A media layout for transferring documents. One archive may contain several records.",
+      "hierarchy": ["Exchange", "XDM archive", "XML members", "CDA documents"],
+      "support": "local-subset",
+      "use": "The local document adapter checks bounded ZIP members in memory for CDA XML. Verify identity independently. Review the archive inventory for omitted content.",
+      "rights": "IHE profile reference only. No specification, templates, schemas, examples or test sets are reproduced.",
+      "rightsUrl": "https://profiles.ihe.net/ITI/TF/Volume1/ch-16.html",
+      "fallback": "No full profile validation. Do not combine people, extract unsafe archives or execute attachments. Request individual exports if needed."
     },
     {
       "id": "hl7-v2",
@@ -72,11 +92,11 @@
       "url": "https://www.hl7.eu/HL7v2x/v251/std251/ch07.html",
       "definition": "A message format for results. In an ORU message an order or panel context can have several individual observations.",
       "hierarchy": ["Exchange", "HL7 v2", "ORU", "Patient context", "OBR order context", "OBX result"],
-      "support": "manual",
-      "use": "Confirm the sending system, exact version, profile, subject, sample and correction chain. An order alone does not supply a measured value.",
+      "support": "local-subset",
+      "use": "Use the local document adapter for a supported single ORU R01 message. Verify the sender profile, order, visit, result identifiers, collection time and revision against the source.",
       "rights": "HL7 specification hosted by HL7 Europe. Reference only. No redistribution rights assumed for chapters, tables or profiles. Verify applicable HL7 and local terms before reuse.",
       "rightsUrl": "https://www.hl7.eu/HL7v2x/v251/std251/ch07.html",
-      "fallback": "No message parser or feed. Ask the sender for an individual report. Keep repeated or revised messages unresolved until their identity is clear."
+      "fallback": "No live feed. Review unsupported segments, repeated or escaped content and uncertain identity directly with the issuer."
     },
     {
       "id": "smart",
@@ -94,13 +114,13 @@
     {
       "id": "loinc",
       "name": "LOINC",
-      "version": "2.83 reference only",
+      "version": "Match the source edition. No release installed.",
       "url": "https://loinc.org/",
       "definition": "An identifier system for observations, tests and other clinical content.",
       "hierarchy": ["Terminology", "Observations", "LOINC", "Source-supplied identifier"],
       "support": "preserve",
-      "use": "Keep the supplied system and code alongside the original label. Where available, check the local dictionary, specimen, method and timing. Do not generate codes from names.",
-      "rights": "Regenstrief Institute license. Record use and table redistribution have different conditions. Check notice, version, required fields and modification rules before reuse. No tables, mappings or names extracted from LOINC ship.",
+      "use": "Preserve the supplied namespace and code. An approved local mapping can match a separately reviewed code and exact context to a browsing label. No automatic coding or vocabulary validation.",
+      "rights": "The Regenstrief Institute license applies to six test identifiers used in fictional reports and three CDA section codes. See THIRD_PARTY_NOTICES.md for their official names and the section 10 notice. Check sections 8, 10 and 11 before reuse. No terminology release is bundled.",
       "rightsUrl": "https://loinc.org/kb/license",
       "fallback": "Preserve local identifiers as supplied. Leave a missing code blank. If meaning is unclear, ask the source."
     },
@@ -112,10 +132,10 @@
       "definition": "A notation for representing units in machine-readable quantities.",
       "hierarchy": ["Terminology", "Units", "UCUM", "Source-supplied unit"],
       "support": "literal-check",
-      "use": "Preserve unit spelling and case. If coding is present on a supported FHIR quantity, require the UCUM system and exact equality between code and display unit. This checks strings only.",
-      "rights": "Regenstrief Institute license. Review restrictions on modification and the copyright, license and disclaimer provisions for redistribution. No grammar, tables or conversion code ship.",
+      "use": "Preserve case and punctuation. Direct FHIR intake checks coded units literally. An additional confirmation allows the viewer to rescale a reviewed copy within a narrow set of compatible decimal scales.",
+      "rights": "Regenstrief Institute terms apply to UCUM materials. No grammar, external conversion tables or parser ship. The project uses original decimal-place arithmetic.",
       "rightsUrl": "https://ucum.org/license",
-      "fallback": "Keep incompatible units separate. Check mismatches against the source. Never relabel or convert a number to make it pass."
+      "fallback": "Keep unverified labels and incompatible scales separate. Never relabel a value or convert it to bypass import checks."
     },
     {
       "id": "icd-10-cm",
@@ -155,6 +175,45 @@
       "rights": "SNOMED International licensing depends on territory, edition and deployment. No concepts, descriptions, mappings or relationships from a distribution ship.",
       "rightsUrl": "https://www.snomed.org/get-snomed",
       "fallback": "With no authorized local reference, leave meaning unresolved. Ask the source to explain its wording."
+    },
+    {
+      "id": "rxnorm",
+      "name": "RxNorm",
+      "version": "Match the dated release to the record. No files installed.",
+      "url": "https://www.nlm.nih.gov/research/umls/rxnorm/docs/rxnormfiles.html",
+      "definition": "A vocabulary for identifying medicines and their forms.",
+      "hierarchy": ["Terminology", "Medication", "Recorded product", "Ingredient and form"],
+      "support": "reference",
+      "use": "Check the source medication code against an authorized local edition. Record product, ingredient, strength, form and source separately. A prescription does not prove use.",
+      "rights": "NLM terms and conditions for underlying sources must be checked for each distribution. No release data or product crosswalks ship.",
+      "rightsUrl": "https://www.nlm.nih.gov/research/umls/rxnorm/docs/termsofservice.html",
+      "fallback": "Retain the original product wording. Ask the source or pharmacist about ambiguous names or changes."
+    },
+    {
+      "id": "dailymed",
+      "name": "DailyMed structured product labeling",
+      "version": "Match the exact product and dated label revision.",
+      "url": "https://dailymed.nlm.nih.gov/dailymed/spl-resources.cfm",
+      "definition": "Label files for specific products and revisions.",
+      "hierarchy": ["Reference", "Medication", "Product", "Label revision"],
+      "support": "reference",
+      "use": "Use an authorized local label file. Check the product, formulation, set identifier and date before citing a label as background.",
+      "rights": "NLM access does not establish rights for each label or third-party asset. No labels, trademarks, images or data files are packaged.",
+      "rightsUrl": "https://www.nlm.nih.gov/copyright.html",
+      "fallback": "Keep uncertainty visible. A product label cannot establish individual exposure, treatment effect or cause."
+    },
+    {
+      "id": "ckid-u25",
+      "name": "NIDDK pediatric eGFR equations",
+      "version": "CKiD U25, method-specific formula reference",
+      "url": "https://www.niddk.nih.gov/research-funding/research-programs/kidney-clinical-research-epidemiology/laboratory/glomerular-filtration-rate-equations/children-adolescents-young-adults",
+      "definition": "A reference for reviewing the inputs and scope of pediatric kidney function estimates.",
+      "hierarchy": ["Methods", "Kidney function", "Estimated GFR", "CKiD U25"],
+      "support": "method-reference",
+      "use": "Check the applicable equation and eligibility, original assay, units and input dates. Keep a calculated estimate separate from both measured and laboratory-reported values.",
+      "rights": "NIDDK background reference. Check linked material and cited publications separately. No publisher software, figures, tables or calculator are included.",
+      "rightsUrl": "https://www.niddk.nih.gov/copyright",
+      "fallback": "Do not supply missing inputs. Ask the care team about the equation and its suitability for the record."
     },
     {
       "id": "medlineplus",

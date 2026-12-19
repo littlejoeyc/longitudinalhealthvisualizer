@@ -24,6 +24,29 @@ const Care = (() => {
     return '';
   }
 
+  // Only the read-only gallery contains Practice. A label on an imported
+  // package, a matching ID or a saved copy must never count as a comparison.
+  // The gallery keeps the authored comparison in memory, separate from the
+  // ledger. The nested review object survives the viewer's shallow note copy.
+  const examples = new WeakMap();
+  function practice(record, authoredNotes) {
+    if (typeof Practice === 'undefined' || !Practice.authored(authoredNotes)) return record;
+    const originals = authoredNotes.map(Vault.note);
+    const byId = new Map(originals.map(n => [n.id,n]));
+    for (const note of record.notes) {
+      if (!note.review) continue;
+      const original = byId.get(note.id);
+      if (!original?.review) continue;
+      const {issue,source} = checkReview(original, originals);
+      if (issue) continue;
+      // Ledger.apply may clear the comparison stamp. Accept only that
+      // difference and keep both the source and review otherwise exact.
+      if (!note.review.reviewedRevision) original.review.reviewedRevision = '';
+      examples.set(note.review, {entry:JSON.stringify(original), evidence:JSON.stringify(source)});
+    }
+    return record;
+  }
+
   function checkReview(note, notes) {
     const r = note.review;
     const source = r.evidenceId && notes.find(n => n.id === r.evidenceId && !n.review) || null;
@@ -32,7 +55,10 @@ const Care = (() => {
     else if (source && r.evidenceRevision && r.evidenceRevision !== source.revision)
       issue = 'The source changed after this comparison.';
     else issue = dateIssue(note.date, source);
-    if (!issue && (!r.reviewedRevision || r.reviewedRevision !== note.revision || !r.evidenceRevision))
+    const example = examples.get(r);
+    if (!issue && (example
+      ? example.entry !== JSON.stringify(note) || example.evidence !== JSON.stringify(source)
+      : !r.reviewedRevision || r.reviewedRevision !== note.revision || !r.evidenceRevision))
       issue = 'This entry needs a new comparison with its source.';
     // A repeated name is a reason to compare entries, never to combine them,
     // infer a stop date or decide which of two instructions takes precedence.
@@ -40,7 +66,7 @@ const Care = (() => {
       n.review.state !== 'historical' && n.review.name.trim().toLowerCase() === r.name.trim().toLowerCase()))
       issue = 'Another entry uses this name. Compare the dated records together.';
     const state = issue && r.state !== 'historical' ? 'unclear' : r.state;
-    return {issue, source, state};
+    return {issue, source, state, example:!!example};
   }
 
   function entries(notes) {
@@ -112,14 +138,16 @@ const Care = (() => {
       div('row between', title(r.name, 'h3'),
         div('row', line('Discuss ' + label(priorities, r.priority).toLowerCase()),
           tag(issue ? 'Needs review' : label(states, r.state), !!issue || r.state === 'unclear'))),
-      line(join(['Review date', dateLabel(note)])),
+      line(join([source && source.date !== note.date && 'Source date ' + dateLabel(source),
+        'Review date ' + dateLabel(note)])),
       issue && line(issue + ' Check the earlier wording before using it for a visit.', 'notice'),
       issue ? el('details', {}, el('summary', {}, 'Earlier entry for comparison'),
         line(join(['Earlier label', label(states, r.state)])), plan) : plan,
       source && div('row between care-source', line(join(['Source', sourceLabel(x, source)])),
         button('Open source', () => x.noteDetail(source), 'small')),
       !issue && wording(x, note),
-      !x.demo && div('actions',
+      !x.demo && x.sourced?.(note) && source && button('Add my review',()=>edit(x,null,source),'small'),
+      !x.demo && !x.sourced?.(note) && div('actions',
         button('Edit review', () => edit(x, note), 'small'),
         button('Delete review', () => x.removeNote(note), 'small quiet')));
   }
@@ -147,6 +175,7 @@ const Care = (() => {
     const {el, div, line, title, button, join} = x;
     const items = entries(x.data.notes);
     const reviewed = items.filter(item => !item.issue).length;
+    const fictional = x.demo && items.some(item => item.example);
     const sections = states.map(([id, text]) => [id, text, items.filter(item => item.state === id)]);
     const body = div('stack');
     const controls = el('div', {class: 'row care-controls', role: 'group', 'aria-label': 'Filter by status'});
@@ -188,14 +217,16 @@ const Care = (() => {
             button('Add source note', () => x.addData('note'), 'small'),
             button('Add review', () => edit(x), 'primary small'))),
         line('These labels describe what was recorded on each date. An order alone cannot tell you what was taken. Confirm the latest plan with the care team.'),
+        fictional && line('These fictional labels and questions come from the example. They do not record your approval. In the editable viewer, compare current entries with their sources before using the questions.'),
         items.length > 0 && div('row between', controls, div('care-search', search, status)),
-        items.length > 0 && line(join([reviewed + ' linked and compared',
-          (items.length - reviewed) + ' to review', 'Discussion order is yours'])),
+        items.length > 0 && line(fictional
+          ? join([reviewed + ' fictional reviews with matching sources', (items.length - reviewed) + ' unmatched'])
+          : join([reviewed + ' linked and compared', (items.length - reviewed) + ' to review', 'Discussion order is yours'])),
         el('details', {}, el('summary', {}, 'What this review covers'),
           div('stack',
             line('This list includes saved reviews and notes labeled Medication. A note linked to a review appears as its source. Other notes and results are not scanned for treatments.'),
-            line('Each comparison covers one source as it appeared when you checked it. New information elsewhere may change the plan. This tool cannot check for interactions, confirm a dose or assess urgency.'),
-            line('Within each section, your discussion order comes first, followed by the newest exact review date. Earlier records are grouped only by a history label you enter.')))),
+            line('Each comparison covers one version of a dated source. New information elsewhere may change the plan. This tool cannot check for interactions, confirm a dose or assess urgency.'),
+            line('Entries are sorted by discussion priority, then by review date, newest first. A shared history label groups earlier records.')))),
       items.length ? body : div('panel empty', title('No medication entries yet', 'h3'),
         line('Start with a dated note from a visit or a family observation. Link it to a review and leave uncertain details blank.'),
         button('Clinical Notes', () => x.go('notes'), 'small')));
@@ -332,5 +363,5 @@ const Care = (() => {
     return notes;
   }
 
-  return Object.freeze({view, edit, demo, checkReview});
+  return Object.freeze({view, edit, demo, checkReview, practice});
 })();

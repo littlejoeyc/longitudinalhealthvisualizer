@@ -1,0 +1,72 @@
+# SPDX-License-Identifier: 0BSD
+"""Build a local gallery from reviewed examples through the same package and viewer."""
+import json
+import subprocess
+import sys
+
+from prepare import CASES, ROOT, fixture
+
+NAME = 'Practice-Gallery.html'
+
+
+def profiles():
+    # Ask the independent gallery generator for editorial material only.
+    # No personal inputs, paths or import capabilities are exposed by this screen.
+    program = """
+from build import Course,NAMES,importlib,profile,dump
+profiles=[]
+for k in NAMES:
+    c=Course(k)
+    importlib.import_module('generator.'+k).build(c)
+    source=profile(c)
+    profiles.append({name:source[name] for name in ('key','title','question','summary','stats','stories','focus')})
+print(dump(profiles))
+"""
+    raw = subprocess.check_output([sys.executable, '-B', '-c', program], cwd=ROOT/'gallery')
+    output = json.loads(raw)
+    if tuple(p['key'] for p in output) != CASES:
+        raise ValueError('Unexpected gallery inventory')
+    for p in output:
+        key = p['key']
+        data = fixture(key)
+        observations = data.pop('results')
+        names = list(observations[0]['row'])
+        p['stats'] = {field:p['stats'][field] for field in ('first','last','labs','dates')}
+        p['stats']['visits'] = len(data['encounters'])
+        dictionary, items, extras, variants = {}, [], [], {}
+        for item in observations:
+            row, meta = item['row'], item['meta']
+            ids = [dictionary.setdefault(row[name], len(dictionary)) for name in names]
+            items.append(ids + [meta.get('visitId', ''), int(meta['lab']), meta['id']])
+            extra = {k:v for k,v in meta.items() if k not in
+                     ('id', 'document', 'locator', 'lab', 'revision', 'visitId')}
+            extras.append(variants.setdefault(json.dumps(extra, sort_keys=True), len(variants)))
+        prior = None
+        if key == 'gut':
+            earlier = fixture(key, before=True)
+            prior, = (a for a, b in zip(earlier['results'], observations) if a != b)
+        p['intake'] = dict(data, columns=names, values=list(dictionary), items=items, prior=prior,
+                           extras=extras, extraValues=[json.loads(k) for k in variants])
+    return output
+
+
+def adapt(html, script, style, module):
+    source = ROOT/'gallery'/'src'
+    def read(filename):
+        f = source/filename
+        if not f.is_file() or f.resolve() != f:
+            raise ValueError('Missing local gallery input')
+        return f.read_text(encoding='utf-8')
+
+    items = json.dumps(profiles(), ensure_ascii=False, separators=(',', ':'))
+    items = items.replace('<', r'\u003c').replace(chr(8232), r'\u2028').replace(chr(8233), r'\u2029')
+    practice = module.replace('/*@@CASES@@*/ []', items)
+    marker = 'const Client = (() => {'
+    if script.count(marker) != 1 or '@@CASES@@' in practice:
+        raise ValueError('Check the practice client template')
+    script = script.replace(marker, read('gallery.js') + '\n;\n' + practice + '\n;\n' + marker)
+    art = ''.join('<template id="art-'+k+'">'+read(k+'.svg')+'</template>' for k in CASES)
+    html = html[:html.index('<div id="welcome">')] + art + '<div id="welcome"></div>\n    ' + html[html.index('<div id="dashboard"'):]
+    html = html.replace('<title>Longitudinal Health Visualizer</title>', '<title>Practice gallery · Fictional records</title>')
+    html = html.replace('Works offline', 'Fictional examples').replace('About this tool', 'About these examples')
+    return html, script, style + '\n' + read('gallery.css')

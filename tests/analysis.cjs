@@ -22,8 +22,8 @@ const document = {createElementNS(ns, tag) {
   assert.equal(ns, 'http://www.w3.org/2000/svg');
   return el(tag);
 }};
-const source = ['import', 'catalog', 'analysis'].map(name => fs.readFileSync('src/' + name + '.js', 'utf8')).join('\n');
-const {Intake, Catalog, Analysis} = vm.runInNewContext(source + '\n;({Intake, Catalog, Analysis})',
+const source = ['import', 'dimensions', 'catalog', 'analysis'].map(name => fs.readFileSync('src/' + name + '.js', 'utf8')).join('\n');
+const {Intake, Catalog, Analysis, Dimensions} = vm.runInNewContext(source + '\n;({Intake, Catalog, Analysis, Dimensions})',
   {document}, {codeGeneration:{strings:false, wasm:false}});
 const context = {
   state:{trends:{advanced:false}}, el,
@@ -178,3 +178,50 @@ assert.equal(dialog.nodes.find(n => n.tag === 'table').attrs.rows[0], many.rows.
 const inert = numbers('<img src=x>', [1, 2, 3]);
 assert.match(view('heatmap', [inert]).text, /<img src=x>/);
 console.log('Analysis pairing, exclusions, counts and controls passed');
+
+const one = left.rows[0];
+for (const patch of [{method:'Second method'},{issuer:'Other center'}, {unitCode:'g/L'},{system:'urn:local:two'}]) {
+  const mixed = group([...left.rows, {...one,_meta:patch}]);
+  assert.ok(analyze(mixed).mixed);
+  assert.equal(compare(mixed,right).pairs.length,0);
+  assert.equal(analyze(mixed).numbers.length,0);
+}
+const supplied = method => ({...left, key:method, rows:left.rows.map(r=>({...r,_meta:{method}}))});
+assert.equal(compare(supplied('X'),supplied('Y')).pairs.length,0);
+assert.equal(compare(supplied('X'),right).pairs.length,4);
+const missing = {...one,status:'missing',unit:'',value:'',_gapKey:Dimensions.key(one)};
+const interrupted = group([missing,...left.rows]);
+assert.equal(analyze(interrupted).first.unit,one.unit);
+assert.equal(compare(interrupted,right).pairs.length,3);
+assert.equal(compare(interrupted,right).reasons['Repeated tests'],1);
+assert.equal(analyze(interrupted).numbers.length,4);
+assert.ok(analyze(group([{...missing,code:'different'},one])).mixed);
+const qualitative = group([{...one,status:'missing',value:'',_meta:{qualitative:'Explicit text'}}]);
+assert.equal(analyze(qualitative).numbers.length,0);
+assert.equal(compare(qualitative,right).reasons['Text results'],1);
+const unshaded = view('heatmap',[qualitative]);
+assert.match(unshaded.text,/Explicit text/);
+assert.equal(unshaded.find('an-shade-0').length,0);
+assert.doesNotMatch(unshaded.find('an-cell')[0].attrs['aria-label'],/missing/i);
+assert.equal(analyze(group([{...one,_meta:{unitCode:'different'}}])).numbers.length,0);
+console.log('Method, unit and qualitative comparison safeguards passed.');
+
+// Accessible names still identify each specimen and source outside the table.
+const labelled = (base, specimen) => ({...base,key:specimen,rows:base.rows.map(row=>({
+  ...row, specimen, _meta:{issuer:'Reporting site'}
+}))});
+const distinct = [labelled(left,'Venous blood'), labelled(right,'Arterial blood')];
+for (const [mode,cls] of [['scatter','an-point'],['correlation','an-cell'],['heatmap','an-cell'],['distribution','an-bar']]) {
+  const cells = view(mode,distinct).find(cls);
+  assert.ok(cells.length);
+  for (const cell of cells) {
+    const name = cell.attrs['aria-label'];
+    assert.match(name,/Reporting site/);
+    assert.match(name,/Example clinic/);
+    assert.match(name,/Venous blood|Arterial blood/);
+    if (mode==='scatter' || mode==='correlation') {
+      assert.match(name,/Venous blood/);
+      assert.match(name,/Arterial blood/);
+    }
+  }
+}

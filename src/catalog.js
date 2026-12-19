@@ -305,9 +305,24 @@ const Catalog = (() => {
     return groups.filter(name => present.has(name));
   }
 
+  // Search terms only. Generic size and leakage labels do not identify a
+  // measurement. Use the explicit measurement in the report and its context.
+  function aliases(row, entry = lookup(row)) {
+    const names = entry?.aliases || [];
+    if (row.panel === 'Cardiac MRI' && !row.specimen) {
+      if (names[0] === 'Right ventricle size' && row.unit === 'mL/m²'
+          && /^Indexed right ventricular end-diastolic volume\./i.test(row.note))
+        return [...names, ...byName.get('rvedvi').aliases];
+      if (names[0] === 'Valve leakage' && row.unit === '%'
+          && /^Pulmonary regurgitant fraction measured by cardiac MRI\./i.test(row.note))
+        return [...names, ...byName.get('pulmonary regurgitant fraction').aliases];
+    }
+    return names;
+  }
+
   function search(row) {
     const entry = lookup(row);
-    return [...Object.values(row), entry?.group || other, ...(entry?.aliases || []),
+    return [...Object.values(row), entry?.group || other, ...aliases(row, entry),
       ...(entry?.terms || [])].join(' ');
   }
 
@@ -372,5 +387,5 @@ const Catalog = (() => {
       source: 'Fictional Clinic', status: 'final'});
   }
 
-  return Object.freeze({demo, sampleObservation, group, search, groups, examples, available});
+  return Object.freeze({demo, sampleObservation, group, search, groups, examples, available, lookup, aliases});
 })();

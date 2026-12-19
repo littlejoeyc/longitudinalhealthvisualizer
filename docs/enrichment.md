@@ -1,0 +1,71 @@
+# How a report becomes a timeline
+
+**Public preview v0.2.0-preview.2**
+
+Start with one question. For example, “What did the two reports show before and after the visit?” Open a reading, check its source, then look at the surrounding dates. You can do this without exporting a spreadsheet.
+
+The viewer preserves the reported value and adds context for browsing and comparison. A source flag belongs to the report. A specialty label helps you find a test. A difference from an earlier day is arithmetic. Each answers a different question.
+
+## Follow one observation
+
+1. **Check the source.** Start with the [import guide](imports.md). For the local [package route](intake.md), compare the original with the [FHIR](fhir.md) or [document](documents.md) output. Review warnings and missing sections. Verify one person at each source before using the optional [multiple-source process](multi-source.md). A copied report can appear at two institutions. No automatic match establishes shared identity.
+2. **Review additions and corrections.** Match the person, collection time, specimen, unit, method and source. Keep distinct draws. Check conflicting revisions before replacing a result. Earlier values remain in **History**. The charts and calculations use the current corrected record. They cannot reconstruct exactly what the family knew on an earlier date.
+3. **Find the measurement.** In **Trends**, search by test or topic. Check the source label, specimen and units behind each proposed [clinical group](dimensions.md). Separate measurements can share a label. A reviewed [local mapping](localmap.md) can add a familiar name or a separately rescaled copy for this session. It leaves the reported measurement and its calculation units unchanged.
+4. **Choose the dates.** In **Trends** → **Year / custom**, choose a year, a calendar quarter or an inclusive date range. Use **All** to restore the whole record. Choose **Chart type** → **One chart · range position** to compare where values fall relative to their own reported limits. The lower limit is −1, the midpoint is 0 and the upper limit is +1. Positions can extend beyond those limits. A missing usable interval leaves no position. This scale cannot establish an individual goal or severity.
+5. **Inspect a change.** Open **Changes**, choose one measurement and select a collection date. Check what counted, the prior readings and the reported interval. This view uses the full history even when Trends shows a shorter period. The [calculation guide](metrics.md) explains the formulas, exclusions and handling of tied times.
+6. **Check the event.** In **Care timeline**, open the visit. In [Compare visits](episodes.md), check which readings have a documented link and which merely fall within the date window. In **Medications** → [Compare treatment dates](treatments.md), distinguish an order, documented administration and reported use. Timing alone cannot explain a change.
+7. **Check optional calculations.** For a [historical estimate or documented care goal](estimates.md), confirm the applicable inputs, date and care plan against the original. Leave uncertain inputs blank. Temporary comparisons in Calculations and Medications do not become reported results.
+8. **Save and verify.** Save the encrypted record, lock and reopen it. Check a known result, a correction, a visit link and the selected question. Retain the earlier verified file and viewer. For updates, check late results and older dates too. Keep a private list of unsupported or unverified material.
+
+## An example with two draws on one day
+
+Suppose a fictional report lists 2 units at 09:00 and 8 units at 15:00 on Monday. Another entry says `<9`. On Wednesday the value is 20 units. Assume the exact readings have the same test, source, method, specimen and unit.
+
+| Question | Answer |
+| --- | --- |
+| How many exact Monday readings count? | Two. The limit stays visible without entering the arithmetic. |
+| How did Wednesday compare with Monday as a whole? | Monday’s median was 5. The increase was 15 units over two calendar days. |
+| How did Wednesday compare with the previous exact draw? | The last exact reading was 8. The increase was 12 units. |
+| How much does Monday count toward Wednesday’s prior 30 days? | Once, using 5. A day with several collections gets the same weight as any other eligible day. |
+
+If the Monday clocks were missing, the daily comparison could still be available while the previous draw remained uncertain. A blank means the evidence did not support that value. Zero is a recorded or calculated number.
+
+## Choose the right output
+
+| Need | Use | Scope |
+| --- | --- | --- |
+| Reopen and update the record | **Save encrypted file** | The protected `.lhv` record. Keep the matching viewer. |
+| Prepare a question for the care team | **Prepare for Visit** → **Print brief** | An unencrypted summary of selected material. Check the actual download before sharing. |
+| Study one test across encounters | **Compare visits** → **Export comparison** | An unencrypted CSV of the selected test and visit windows across all selected pages. A reading can occur in more than one window. |
+| Inspect all current measurements | **Changes** → **Export all results** → **Download private CSV** | An unencrypted wide table. Each current result occupies one row, regardless of the current chart, dates, search or visit selection. |
+
+**The analytical CSV can identify a person.** It can include original patient and result identifiers, comments, visit links, source references and evidence from active local mappings. Clear mappings before exporting if you do not want those local decisions included. Locking the viewer leaves existing downloads untouched. Follow the [privacy guide](privacy.md).
+
+The full export stops above 32 MiB. It does not create a partial file. Import CSV fields locally as text, especially dates, IDs, codes and qualified values. The exporter quotes fields and prefixes some formula-like text with an apostrophe. Keep the originals for exact source wording. This table omits earlier versions, standalone clinical notes, medication reviews and temporary comparisons. It cannot replace a backup or be loaded through the smaller CSV template.
+
+## Field guide for the results CSV
+
+The standard export has 150 fields. The fictional practice export appends a 151st field named `fictional_practice` to every row. Practice comparisons carry the same marker after the 36 standard fields. Keep the marker when working with extracts.
+
+These groups describe the header produced by [the exporter](../src/insights.js). Some fields require a package or a reviewed mapping. Empty fields can mean unknown, unavailable or inapplicable. Inspect the record before assigning meaning to a blank.
+
+| Columns | Fields or prefixes | Where the values come from |
+| --- | --- | --- |
+| 1–15 | `patient`, `date`, `time`, `test`, `value`, `unit`, `low`, `high`, `source`, `flag`, `status`, `note`, `code`, `specimen`, `panel` | Current [result fields](imports.md#csv). The record alias may be local. The note is the result comment. The collection date can differ from the issue date. |
+| 16–17 | `result_kind`, `qualitative` | Number, bound, text finding or absence. A text finding can have numeric status `missing` because there is no numeric value. Use `result_kind` to distinguish it from an absent result. |
+| 18–21 | `source_id`, `source_subject`, `local_id`, `issuer` | Available source observation key, source patient reference, local observation key and issuing namespace. Some keys are derived by the converter. Use them with the source details, never to infer a person’s identity across providers. |
+| 22–27 | `mapping_version`, `mapping_evidence`, `rescaled_value`, `rescaled_unit`, `rescaled_low`, `rescaled_high` | Active reviewed rule and optional separately scaled copy. The original result and range stay in columns 1–15. |
+| 28–33 | `document`, `locator`, `revision`, `issued`, `accession`, `method` | Available report label, location, source version, issue date or time, accession and test method. A revision identifier alone does not indicate which version is later. |
+| 34–39 | `code_system`, `unit_code`, `vocabulary`, `normalized_label`, `classification_basis`, `classification_review` | Reported coding context, recognized vocabulary and explanation of the label selected for browsing. A recognized system alone cannot validate the code. |
+| 40–46 | `specialty`, `secondary`, `clinical_group`, `subgroup`, `organ_system`, `topics`, `series` | Browsing categories and the separate key used to compare measurements. A unitless absence can mark one unambiguous series without acquiring a unit. |
+| 47–53 | `linked_visit`, `source_visit`, `lab`, `encounter`, `visit_start`, `visit_end`, `episode` | Current and source-provided visit links, laboratory classification and available encounter details. Nearby dates alone create no link. A missing end does not establish discharge. |
+| 54–56 | `comparable`, `exclusion`, `calculation_version` | Numeric eligibility, reason for withholding a comparison and formula version. Check the reason even for an exact value when clocks disagree. |
+| 57–67 | `calendar_` | Reported year, quarter, month, day, ISO week-year and week, weekday, clock precision, UTC, offset and day number since 1970-01-01. A date without a time gains no collection hour. |
+| 68–72 | `range_` | Midpoint, width, side, relative position and distance outside the reported limits. Position requires two distinct limits. Source flags remain separate. |
+| 73–79 | `day_` | Count of eligible draws, excluded rows, minimum, maximum, median, mean and sample standard deviation for the whole recorded day. The same daily values can repeat on several result rows. |
+| 80–94 | `previous_day_`, `previous_reading_` | Most recent eligible earlier day’s median and most recent clearly ordered exact draw. Each has a date, value, calendar days elapsed, difference, percent and change per day when justified. Includes available contributing IDs and elapsed hours for two offset clocks. |
+| 95–150 | `prior_30d_`, `prior_90d_`, `prior_180d_`, `prior_365d_` | Four historical windows, each ending the day before collection. They give each eligible day one vote through its median. |
+
+Each prior window has 14 fields. `n` counts contributing days. `excluded` counts excluded rows. `min`, `max`, `median`, `mean`, `sd` and `mad` describe the earlier daily medians. `first` and `last` are the actual contributing dates. `slope` estimates change per calendar day. `z`, `robustZ` and `percentile` compare the current reading with that history. Always check the sample size. One previous day can produce an extreme percentile.
+
+For a reproducible comparison, keep the original reports, the matching viewer and encrypted record, the version of any reviewed mapping and the exact query. The [agent workflow](agent-workflow.md) describes what to review before handing a record back to the family.

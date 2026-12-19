@@ -2,7 +2,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
-const { plot } = vm.runInNewContext("'use strict';\n" + fs.readFileSync('src/chart.js', 'utf8') + '\nChart', {});
+const { plot } = vm.runInNewContext("'use strict';\n" + ['import','chart'].map(n => fs.readFileSync('src/'+n+'.js','utf8')).join('\n') + '\nChart', {});
 const row = (date, value, extra = {}) => Object.freeze({
   patient: 'Example-A', date, time: '', test: 'Example test', value, unit: 'u',
   low: '', high: '', source: 'Example clinic', flag: '', status: 'final',
@@ -58,6 +58,38 @@ assert.equal(countCaps(plot([a, { ...b, high: '' }])), 3);
 assert.equal(countCaps(plot([{ ...a, low: '' }])), 1);
 assert.equal(countCaps(plot([{ ...a, low: '', high: '' }])), 0);
 
+// No invented response at a procedure. A linked treatment on the first
+// day of an episode establishes a line break even without a procedure code.
+const before = row('2023-06-13','172', {low:'0',high:'200'});
+const after = row('2024-05-13','114', {low:'0',high:'200'});
+const intervention = Object.freeze({id:'event-a',date:'2023-11-13',kind:'Episode',topic:'Valve replacement'});
+const treatment = Object.freeze({kind:'Treatment',date:intervention.date,visitId:intervention.id});
+const pair = Object.freeze([after,before]);
+const operation = plot(pair, Object.freeze([treatment,intervention]));
+assert.doesNotMatch(operation,trend);
+assert.deepEqual(dots(operation).map(p=>[p.index,p.x]),[[1,0],[0,100]]);
+assert.equal(countCaps(operation),4);
+assert.match(operation,/335 days between exact readings/);
+assert.match(operation,/Valve replacement/);
+assert.match(operation,/2023-11-13/);
+assert.match(operation,/2023-06-13.*2024-05-13/);
+assert.doesNotMatch(plot(pair,[{kind:'Procedure',date:intervention.date}]),trend);
+assert.doesNotMatch(plot(pair,[{kind:'Visit',encounterKind:'Surgery',date:intervention.date}]),trend);
+for(const note of [{kind:'Procedure',date:'2024-02-30'}, {kind:'Order',date:intervention.date},
+   {kind:'Procedure',date:after.date}, {kind:'Procedure',date:before.date}, {kind:'Procedure',date:'Around 2023'},
+   {...treatment,visitId:'unrelated'}, {...treatment,date:'2023-11-14'}, {...treatment,review:{}}]){
+  assert.match(plot(pair,[intervention,note]),trend);
+}
+// Actual calendar days count leap years. Later short segments still connect.
+const since = row('2022-05-14','1');
+assert.match(plot([since,after]),trend); // exactly 730 days
+const longBreak = plot([row('2022-05-13','2'),after,row('2024-05-15','3')]);
+assert.match(longBreak,/731 days between exact readings/);
+assert.equal(dots(longBreak).length,3);
+assert.equal((longBreak.match(/M[\d.]+ [\d.]+L/g)||[]).length,1);
+assert.doesNotMatch(plot([row('2011-09-08','1'),after]),trend);
+assert.match(gaps,/6 days between exact readings/);
+
 // A result can fall outside a one-sided limit. The limit still sets the domain.
 for (const item of [
   row('2025-02-06', '8', { high: '2.5' }),
@@ -86,6 +118,8 @@ for (const values of [['0'], ['0.000000000001'], ['-1000000000000', '10000000000
 }
 
 const unsafe = plot([{ ...a, test: 'A</title><image x="1">&', unit: "'u'", flag: '"><script>\u0000\ud800' }]);
+const unsafeNote = plot(pair,[{kind:'Procedure',date:intervention.date,topic:'<image x="1"><script>'}]);
+assert.doesNotMatch(unsafeNote,/<image|<script/);
 assert.doesNotMatch(unsafe, /<image|<script|\x00|\ud800/);
 assert.match(unsafe, /A&lt;\/title&gt;&lt;image x=&quot;1&quot;&gt;&amp;/);
 assert.match(unsafe, /&apos;u&apos;/);

@@ -47,8 +47,8 @@ const context = {
   join: arr => arr.filter(Boolean).join(' · '),
   detail: r => { opened = r; }, noteDetail: note => { opened = note; }, modal: (name, body) => { modal = body; }
 };
-const js = ['import', 'trends', 'plot'].map(n => fs.readFileSync('src/' + n + '.js', 'utf8')).join('\n');
-const { Intake, Plot } = vm.runInNewContext(js + '\n;({ Intake, Plot })',
+const js = ['import', 'dimensions', 'trends', 'chart', 'plot'].map(n => fs.readFileSync('src/' + n + '.js', 'utf8')).join('\n');
+const { Intake, Plot, Dimensions } = vm.runInNewContext(js + '\n;({ Intake, Plot, Dimensions })',
   {document, window:{scrollBy(x,y) { shift = y; top -= y; }}});
 const row = (date, value, more = {}) => Object.freeze(Intake.row({
   date, test: 'Example test', patient: 'Synthetic', value, unit: 'u', source: 'Clinic', ...more
@@ -236,4 +236,122 @@ const unsafe = '<image x="0"><script>sample</script>';
 find = plot([group([row(b,'-1',{ test:unsafe, source:unsafe, flag:unsafe })])]);
 assert.ok(find('point')[0].attrs['aria-label'].includes(unsafe));
 assert.ok(root.textContent.includes(unsafe));
+// A unitless FHIR absence may interrupt one line, without supplying a unit.
+const observation = {resourceType:'Observation', id:'example', status:'final', subject:{reference:'Patient/Fictional'},
+  effectiveDateTime:b, code:{text:'Test'}, performer:[{display:'Example Centre'}]};
+const observe = fields => Intake.fhir(JSON.stringify({...observation, ...fields}))[0];
+const before = observe({effectiveDateTime:a,valueQuantity:{value:10,unit:'u'}});
+const after = observe({effectiveDateTime:c,valueQuantity:{value:11,unit:'u'}});
+const absence = observe({dataAbsentReason:{text:'No sample available'}});
+const linked = Dimensions.gaps([before,absence,after]).links;
+Object.defineProperty(absence,'_gapKey',{value:linked.get(absence)});
+find = plot([group([before,absence,after])]);
+assert.equal(find('point').length,3);
+assert.equal(find('link').length,0);
+assert.equal(absence.unit,'');
+assert.match(find('point')[1].attrs['aria-label'], /Missing/);
+find = plot([group([absence,after]),group([row(d,'1')])],[a,d],{overlay:true});
+assert.equal(find('graph').length,1);
+assert.match(find('name')[0].textContent,/u · Example Centre/);
+const qualitative = {...absence,_meta:{qualitative:'Detected',method:'Assay X'}};
+find = plot([group([qualitative])]);
+assert.match(root.textContent,/Text results/);
+assert.doesNotMatch(root.textContent,/Missing/);
+assert.match(find('point')[0].attrs['aria-label'],/Detected.*Text result.*Assay X/);
+assert.equal(find('text-point').length,1);
+find('point')[0].fire('click');
+assert.equal(opened,qualitative);
+const blank = {...absence,_meta:{method:'Assay X'}};
+find = plot([group([qualitative,blank])]);
+assert.notEqual(find('point')[0].firstChild.attrs.y,find('point')[1].firstChild.attrs.y);
+assert.match(root.textContent,/Missing/);
+find = plot([group([before,{...after,_meta:{method:'Assay Y'}}])]);
+assert.match(root.textContent,/Separate tests, methods/);
+assert.equal(find('link').length,0);
+const conflict = group(rows.rows.map(r=>({...r,_meta:{unitCode:'other'}})));
+find = plot([conflict,rows],[a,d],{overlay:true});
+assert.equal(find('graph').length,2);
+assert.equal(find('link').length,2);
+assert.equal(find('band').length,1);
+assert.match(root.textContent,/Check unit code other/);
+
+
+// One shared scale even when original units differ. Source identity is preserved.
+{
+ const aa=row(a,'4',limits), bb=row(b,'<1',limits), cc=row(c,'10',{unit:'mg'});
+ const layers=plot([group([aa,bb]),group([cc])],[a,d],{positions:new Map([
+   [aa,{reference:{position:0.57}}],[bb,{reference:{position:null}}],[cc,{reference:{position:2.3}}]])});
+ assert.equal(layers('limit').length,2);
+ assert.equal(layers('midpoint').length,1);
+ assert.equal(layers('lane').length,1);
+ assert.equal(layers('point').length,3);
+ assert.match(root.textContent,/No usable position/);
+ layers('point')[0].fire('click');assert.equal(opened,aa);
+}
+
+// Boundaries apply within each original series, independently of marker
+// visibility, display layout, reference position and source order.
+for(const [start,disruption,end,lo,hi,topic,duration] of [
+  ['2023-06-13','2023-11-13','2024-05-13','172','114','Valve replacement',335],
+  ['2022-02-08','2022-03-08','2022-09-08','56','41','Leg surgery',212]
+]){
+  const episode = {kind:'Episode',id:'test-stay',date:disruption,topic};
+  const intervention = {kind:'Treatment',visitId:episode.id,date:disruption};
+  context.data={notes:Object.freeze([intervention,episode])};
+  const before=row(start,lo,limits),after=row(end,hi,limits),measure=group([after,before]);
+  for(const advanced of [false,true]){
+    for(const positions of [undefined, new Map(),new Map([[before,{reference:{position:.1}}],[after,{reference:{position:.2}}]])]){
+      find=plot([measure],[start,end],{advanced,events:advanced?context.data.notes:[],positions});
+      assert.equal(find('point').length,2);
+      assert.deepEqual(find('point').map(p=>p.firstChild.attrs.x),['0%','100%']);
+      assert.equal(find('link').length,0);
+      assert.equal(find('band').length,0);
+      assert.equal(find('cap').length,positions?0:4);
+      assert.equal(find('event').length,advanced?1:0);
+      assert.equal(find('gap').length,1);
+      for(const text of [start,disruption,end,topic,duration+' days between exact readings']){
+        assert.ok(find('gap')[0].textContent.includes(text),text);
+      }
+      assert.match(find('point')[1].attrs['aria-label'],new RegExp(duration+' days'));
+      find('gap')[0].querySelector('button').attrs.click();
+      assert.equal(opened,episode);
+      find('point')[1].fire('keydown',{key:'Enter'});
+      assert.equal(opened,after);
+    }
+  }
+  const paired=[measure,...['Second','Third'].map(test=>group([row(start,lo,{test}),row(end,hi,{test})]))];
+  find=plot(paired,[start,end],{overlay:true});
+  assert.equal(find('lane').length,1);
+  assert.equal(find('gap').length,1);
+  assert.equal(find('point').length,6);
+  assert.equal(find('link').length,0);
+  find=plot([measure],[end,end]);
+  assert.equal(find('gap').length,0);
+  assert.equal(find('point').length,1);
+  context.data={notes:[episode,{...intervention,visitId:'different'}]};
+  find=plot([measure],[start,end]);
+  assert.equal(find('link').length,1);
+  assert.equal(find('gap').length,0);
+  delete context.data;
+}
+
+{
+  const older='2012-03-01', recent='2024-03-01';
+  const long=group([row(older,'2',limits),row(recent,'4',limits),row(d,'1',limits)]);
+  const normal=group([row(a,'2',{test:'Other'}),row(recent,'4',{test:'Other'})]);
+  for(const overlay of [false,true]){
+    find=plot([long,normal],[older,d],{overlay});
+    assert.equal(find('point').length,5);
+    assert.equal(find('link').length,2);
+    assert.equal(find('band').length,0);
+    assert.equal(find('gap').length,1);
+    assert.match(find('gap')[0].textContent,/4383 days between exact readings/);
+  }
+  find=plot([gaps]);
+  assert.equal(find('link').length,0);
+  assert.match(find('gap')[0].textContent,/4 days between exact readings/);
+  find=plot([group([row(a,'1'),row(d,'2')])],[a,d],{events:[{date:b,kind:'Procedure'}]});
+  assert.equal(find('link').length,0);
+  assert.equal(find('event').length,0);
+}
 console.log('Plot checks passed.');

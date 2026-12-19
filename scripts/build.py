@@ -6,11 +6,14 @@ import sys
 import guide
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = '0.1.0'
+VERSION = '0.2.0-preview.2'
 ARTIFACT = f'LongitudinalHealthVisualizer-v{VERSION}.html'
 MODULES = ('import.js', 'vault.js', 'chart.js', 'catalog.js',
-           'plot.js', 'analysis.js', 'trends.js', 'notebook.js', 'care.js', 'journey.js', 'app.js')
-STYLES = ('style.css', 'plot.css', 'analysis.css', 'trends.css', 'notebook.css', 'care.css', 'journey.css')
+           'plot.js', 'analysis.js', 'trends.js', 'notebook.js', 'care.js', 'journey.js',
+           'dimensions.js', 'ledger.js', 'package.js', 'metrics.js', 'episodes.js',
+           'estimates.js', 'treatments.js', 'localmap.js', 'insights.js', 'app.js')
+STYLES = ('style.css', 'plot.css', 'analysis.css', 'trends.css', 'notebook.css', 'care.css', 'journey.css',
+          'episodes.css', 'insights.css')
 
 
 def text(name):
@@ -20,14 +23,18 @@ def text(name):
     return p.read_text('utf-8')
 
 
-def render():
+def render(gallery=False):
     html = text('index.html')
     script = "\n(function () {\n'use strict';\n" + '\n;\n'.join(
         text(f) for f in MODULES) + "\n})();\n"
+    style = chr(10).join(text(f) for f in STYLES)
+    if gallery:
+        import practice
+        html, script, style = practice.adapt(html, script, style, text('practice.js'))
     if '</script' in script.lower():
         raise ValueError('Invalid script input')
-    for marker, value in [('STYLE', chr(10).join(text(f) for f in STYLES)),
-                          ('LANDSCAPE', text('landscape.svg')),
+    for marker, value in [('STYLE', style),
+                          *([] if gallery else [('LANDSCAPE', text('landscape.svg'))]),
                           ('SCRIPT', script)]:
         token = '@@' + marker + '@@'
         if html.count(token) != 1:
@@ -60,8 +67,13 @@ def build(destination):
     booklet = guide.render()
     (out / guide.ARTIFACT).write_bytes(booklet)
     info = hashlib.sha256(booklet).hexdigest()
-    (out / 'SHA256SUMS.txt').write_bytes(
-        f'{digest}  {ARTIFACT}\n{info}  {guide.ARTIFACT}\n'.encode())
+    checks = f'{digest}  {ARTIFACT}\n{info}  {guide.ARTIFACT}\n'
+    if (ROOT / 'gallery').is_dir():
+        import practice
+        demo = render(gallery=True)
+        (out / practice.NAME).write_bytes(demo)
+        checks += f'{hashlib.sha256(demo).hexdigest()}  {practice.NAME}\n'
+    (out / 'SHA256SUMS.txt').write_bytes(checks.encode())
     return digest
 
 

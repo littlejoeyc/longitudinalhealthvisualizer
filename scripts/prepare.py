@@ -1,0 +1,175 @@
+# SPDX-License-Identifier: 0BSD
+"""Prepare a local intake package. No server, network, directory crawl or in-place edits."""
+import argparse
+import csv
+from hashlib import sha256
+import json
+import os
+from pathlib import Path
+import sys
+
+ROOT = Path(__file__).resolve().parent.parent
+CASES = ('gut', 'move', 'heart')
+KINDS = {'Clinic', 'Therapy', 'Urgent', 'Emergency', 'Admission', 'Surgery',
+         'Follow-up', 'Telehealth', 'Planned admission', 'Other'}
+MAX = 24 * 1024 * 1024
+
+
+def fixture(case, before=False):
+    """Convert the public tables to the documented intake format, never arbitrary paths."""
+    if case not in CASES or (before and case != 'gut'):
+        raise ValueError('Unknown fictional case or stage.')
+
+    def table(name):
+        path = ROOT / 'gallery' / 'data' / f'{case}-{name}.csv'
+        if not path.is_file() or path.is_symlink() or path.resolve().parent != ROOT / 'gallery' / 'data':
+            raise ValueError('Expected the public synthetic tables.')
+        with path.open(encoding='utf-8-sig', newline='') as source:
+            return list(csv.DictReader(source, strict=True))
+
+    def key(row):
+        parts = [row[k] for k in ('source', 'date', 'time', 'test', 'code', 'panel', 'specimen')]
+        return sha256(json.dumps(parts).encode()).hexdigest()[:24]
+
+    patient = 'Patient/Fiction-' + case
+    visits = {v['id']: v for v in table('encounters')}
+    notes, results = [], []
+    for n in table('notes'):
+        note = {k: v for k, v in n.items() if v}
+        if 'review' in note:
+            note['review'] = json.loads(note['review'])
+        if note['id'] in visits:
+            v = visits[note['id']]
+            note['encounterKind'] = v['kind'] if v['kind'] in KINDS else 'Other'
+            if v['end']:
+                note['through'] = v['end']
+        notes.append(note)
+    prior = {key(r): r for r in table('history')}
+    for idx, current in enumerate(table('results'), 1):
+        rid = key(current)
+        r = dict(prior.get(rid, current) if before else current)
+        r['patient'] = patient
+        meta = dict(id=case + '-' + rid, document='Fictional ' + case + ' results',
+                    locator='Observation ' + str(idx), lab=r.pop('_lab') == 'True',
+                    revision='2' if rid in prior and not before else '1')
+        visit = r.pop('_visit')
+        if visit:
+            meta['visitId'] = visit
+        results.append(dict(row=r, meta=meta))
+    data = dict(format='lhv-intake-1', practice=True, patient=patient, issuer='fiction-' + case, results=results,
+                notes=notes, encounters=[dict(id=v['id'], kind=v['kind'], start=v['date'], end=v['end']) for v in visits.values()],
+                warnings=['This is an invented example for practice. Keep it separate from personal records.'])
+
+    # All enhancements live on the fictional path, never on a personal import.
+    if case == 'gut':
+        import gut_case
+        gut_case.transform(data, before)
+        handoff(data)
+    else:
+        import review_dates
+        review_dates.transform(data)
+    import enrich_demo
+    enrich_demo.transform(case, data)
+    return data
+
+
+def handoff(data):
+    """Two authored contacts in one fictional episode. Never infer links from a date."""
+    edge = '2023-05-15T12:05:00-07:00'
+    ed = 'gut-ed-20230515'
+    admission = 'gut-169'
+    episode = 'gut-dehydration-20230515'
+    note = dict(id=ed, date=edge[:10], kind='Episode', encounterKind='Emergency',
+                text='Emergency evaluation for vomiting, diarrhea and dizziness. The teen could not keep fluids down. '
+                     'The emergency team handed care over to inpatient pediatrics at 12:05.',
+                topic='Dehydration', status='Encounter', specialty='Pediatric emergency medicine',
+                source='Hospital', revision=ed+'-v1')
+    for entries, item in [(data['notes'], note), (data['encounters'],
+            dict(id=ed, kind='Emergency', start='2023-05-15T09:20:00-07:00', end=edge, episodeId=episode))]:
+        i = next(i for i, entry in enumerate(entries) if entry['id'] == admission)
+        if entries is data['encounters']:
+            entries[i].update(start=edge, end='2023-05-17T14:20:00-07:00', episodeId=episode)
+        entries.insert(i, item)
+    for result in data['results']:
+        if result['meta'].get('visitId') != admission:
+            continue
+        r = result['row']
+        if r['test'] == 'C-reactive protein' and r['date'] == edge[:10]:
+            r.update(time='', note=(r['note'] + ' Collection time unavailable on the transfer date. '
+                'The report names the admission. Timing relative to the handoff is unknown.').strip())
+        elif r['time']:
+            if len(r['time']) != 5:
+                raise ValueError('Check fictional collection clock.')
+            r['time'] += ':00-07:00'
+
+
+def private_path(path):
+    # Restrict both ends of a conversion. New files are exclusive, owner-readable only.
+    resolved = path.resolve()
+    if path.is_symlink() or ROOT == resolved or ROOT in resolved.parents:
+        raise ValueError('Use an ordinary file outside the software directory.')
+    return resolved
+
+
+def convert(source, kind, issuer, document):
+    src = private_path(source)
+    if not src.is_file() or src.stat().st_size > MAX:
+        raise ValueError('Select one ordinary file up to 24 MiB.')
+    with src.open('rb') as f:
+        raw = f.read(MAX + 1)
+    if not 0 < len(raw) <= MAX:
+        raise ValueError('Select one nonempty file up to 24 MiB.')
+    if kind == 'fhir':
+        import fhir as reader
+    elif kind == 'document':
+        import documents as reader
+    else:
+        raise ValueError('Unknown adapter.')
+    return reader.parse(raw, issuer=issuer, document=document)
+
+
+def save(package, output):
+    data = json.dumps(package, ensure_ascii=False, allow_nan=False, separators=(',', ':')).encode('utf-8')
+    if len(data) > MAX:
+        raise ValueError('Package exceeds 24 MiB. Prepare a smaller export.')
+    dest = private_path(output)
+    fd = os.open(dest, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+    try:
+        with os.fdopen(fd, 'wb') as f:
+            f.write(data)
+    except BaseException:
+        dest.unlink()
+        raise
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    arg = p.add_mutually_exclusive_group(required=True)
+    arg.add_argument('--demo', choices=CASES, help='Prepare one public fictional example.')
+    arg.add_argument('--fhir', type=Path, help='Approved local FHIR R4 export.')
+    arg.add_argument('--document', type=Path, help='Approved XML, XDM or supported ORU file.')
+    p.add_argument('--before-correction', action='store_true', help='Earlier fictional gut result for replay.')
+    p.add_argument('--issuer', help='Stable source namespace for one issuing system.')
+    p.add_argument('--document-id', help='A stable private report label. Avoid names and paths.')
+    p.add_argument('--out', type=Path, required=True, help='New private JSON file outside the software tree.')
+    args = p.parse_args()
+    if args.demo:
+        pkg = fixture(args.demo, args.before_correction)
+    else:
+        if args.before_correction or not args.issuer or not args.document_id:
+            p.error('Provide --issuer and --document-id for an approved local source.')
+        pkg = convert(args.fhir or args.document, 'fhir' if args.fhir else 'document',
+                      args.issuer, args.document_id)
+    save(pkg, args.out)
+    print('Plaintext package prepared. Keep it private. Inspect the preview and warnings before applying.')
+
+
+if __name__ == '__main__':
+    try:
+        main()
+    except FileExistsError:
+        sys.exit('Choose a new output path. Existing files are never overwritten.')
+    except (ValueError, OSError, KeyError, TypeError, OverflowError, RecursionError, csv.Error):
+        sys.exit('Could not prepare input. Check ownership, stable identifiers, supported formats and size limits.')
+    except Exception:
+        sys.exit('Conversion stopped. Check the local format guide. Do not share private input or logs.')

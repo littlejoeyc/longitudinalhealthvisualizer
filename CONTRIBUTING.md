@@ -2,7 +2,7 @@
 
 A helpful change starts with a task someone can try using fictional data. For example, can a reader find both draws from one day, identify the corrected value and keep the earlier copy out of a visit brief?
 
-Use [`main`](https://github.com/littlejoeyc/longitudinalhealthvisualizer/tree/main) for proposed changes. To reproduce the first public release, use the [v0.1.0 tag](https://github.com/littlejoeyc/longitudinalhealthvisualizer/tree/v0.1.0). Work from the source files. The downloadable HTML is generated.
+Use [`main`](https://github.com/littlejoeyc/longitudinalhealthvisualizer/tree/main) for proposed changes. Use the [v0.2.0-preview.2 tag](https://github.com/littlejoeyc/longitudinalhealthvisualizer/tree/v0.2.0-preview.2) to reproduce the [public preview](https://github.com/littlejoeyc/longitudinalhealthvisualizer/releases/tag/v0.2.0-preview.2). Edit the source files. The build generates the downloadable HTML.
 
 ## Keep private work separate
 
@@ -29,19 +29,18 @@ python3 -B scripts/build.py ../viewer-output
 
 The verifier checks the file inventory, screens text for sensitive patterns, runs the synthetic suites and compares two builds. A passing scan still requires human review. To run a single suite while working, try `node tests/notebook.cjs`.
 
-For a complete release, check the [fictional gallery](gallery/README.md) separately. From the source root, use a fresh destination outside the repository to check the files that would be hosted. These commands run locally.
+### Check the public gallery
+
+The [hosted gallery](https://longitudinal-health-visualizer.pages.dev/) serves the read-only `Practice-Gallery.html` from the preview build. From the source root, use a fresh directory outside the repository. These commands run locally and do not deploy the site.
 
 ```sh
-(
-  cd gallery &&
-  python3 -B build.py &&
-  python3 -B pack.py --verify &&
-  python3 -B host.py ../../gallery-output &&
-  python3 -B host.py --check ../../gallery-output
-)
+python3 -B scripts/pages.py ../site
+python3 -B scripts/pages.py --check ../site
 ```
 
-Compare the rebuilt source tree with the reviewed revision. Investigate any extra files or unexpected changes. Keep the hosted gallery separate from the offline viewer and private record workflow.
+Check that `../site` contains only `index.html` and `_headers`. Compare `index.html` byte for byte with `../viewer-output/Practice-Gallery.html`. Never put the viewer, guide, ZIP, practice packages or personal files in the site directory. If the reviewed digest fails, investigate the change. Review the rebuilt gallery, check all three stories and confirm that imports and private record controls are unavailable before updating `REVIEWED_SHA256` in [pages.py](scripts/pages.py).
+
+### Test the offline files
 
 Open the built viewer and `START-HERE.html` from the output directory. Check that the guide matches the source, the prompt copies cleanly and all ten portal routes expand offline. With invented data, check these tasks on desktop and a narrow screen.
 
@@ -51,9 +50,11 @@ Open the built viewer and `START-HERE.html` from the output directory. Check tha
 - Save and reopen a fictional record with a disposable passphrase. Check history, focus and dates. Test a prior supported file and keep the earlier viewer available. Verify that an incorrect passphrase and damaged test file fail to open.
 - Select only a few entries. Inspect the downloaded visit brief, its underlying HTML and the print preview for unselected content. Lock and check that temporary selections clear.
 
-## Refresh the fictional gallery
+## Refresh the fictional source material
 
-When you change a gallery file, follow [the gallery build instructions](gallery/README.md) to rebuild and package it. Review the changes to `gallery/SHA256SUMS.txt`. In `gallery/`, refresh the second inventory, which also covers that checksum file. This step uses only the entries that the gallery packager reviewed.
+The preview uses fictional tables, artwork and scripts from `gallery/`. Its standalone build is for checking those inputs only. Always use [the public gallery steps](#check-the-public-gallery) to stage the site.
+
+When changing files under `gallery/`, follow [the gallery build instructions](gallery/README.md) to rebuild and package the source material. Review the changes to `gallery/SHA256SUMS.txt`. In `gallery/`, refresh the second inventory, which also covers that checksum file. This step uses only the entries that the gallery packager reviewed.
 
 ```sh
 python3 -B - <<'PYTHON'
@@ -74,10 +75,10 @@ Review both inventories before running the checks from the repository root. A ma
 
 ## Review before transfer
 
-Inspect all changed lines, filenames, file metadata, version history, author and committer identities, workflow permissions, licenses and generated outputs. Check the release version and the exact archive contents. The following command creates an allowlisted source ZIP at a new path outside the checkout.
+Inspect all changed lines, filenames, file metadata, version history, author and committer identities, workflow permissions, licenses and generated outputs. Check the release version and the exact archive contents. The following command creates an allowlisted source ZIP at a new path outside the checkout. Keep it distinct from the ready-to-use `LongitudinalHealthVisualizer-v0.2.0-preview.2.zip`.
 
 ```sh
-python3 -B scripts/verify.py --require-gallery --package ../LongitudinalHealthVisualizer-v0.1.0-source.zip
+python3 -B scripts/verify.py --require-gallery --package ../LongitudinalHealthVisualizer-v0.2.0-preview.2-source.zip
 ```
 
 Follow the [release checks](docs/release-checks.md). Ask an independent reviewer to compare the files and checksums. Local verification does not upload anything. Get explicit authorization before publishing. See [privacy and recovery](docs/privacy.md) for release safeguards.

@@ -51,8 +51,14 @@ jobs:
           set -euo pipefail
           python3 -B build.py
           python3 -B pack.py --verify
-          python3 -B host.py "$RUNNER_TEMP/site"
-          python3 -B host.py --check "$RUNNER_TEMP/site"
+          python3 -B host.py "$RUNNER_TEMP/legacy"
+          python3 -B host.py --check "$RUNNER_TEMP/legacy"
+
+      - name: Stage only the reviewed read-only practice gallery and response headers
+        run: |
+          set -euo pipefail
+          python3 -B scripts/pages.py "$RUNNER_TEMP/site"
+          python3 -B scripts/pages.py --check "$RUNNER_TEMP/site"
 
       - name: Require a clean rebuild without printing file contents
         run: |
