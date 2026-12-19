@@ -149,25 +149,150 @@ const Vault = (() => {
     return {question, keys, start, end};
   }
 
+  const identity = r => JSON.stringify([
+    r.patient, r.date, r.time, r.source, r.test, r.code, r.specimen, r.panel
+  ]);
+
+  // References live only inside the authenticated record. Resolve them by
+  // exact value, never by list position, display label or date alone.
+  const noteRef = n => JSON.stringify([n.id,n.revision]);
+  function rowRef(data,r) {
+    const m = data.ledger ? Ledger.meta(data,r) : {};
+    return JSON.stringify([r.patient,r.date,r.time,r.source,r.test,r.code,r.specimen,r.panel,
+      r.value,r.unit,r.low,r.high,r.flag,r.status,m.id || '',m.revision || '',m.qualitative || '']);
+  }
+
+  function treatmentSources(notes, choice) {
+    try {
+      Treatments.checkSources(notes,choice);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function choices(input,data) {
+    fields(input, [], ['brief','visits','treatment','administrations']);
+    check(Object.keys(input).length);
+    const out = {};
+    const notes = new Map(data.notes.filter(n => n.id && n.revision).map(n => [noteRef(n),n]));
+    const list = (values,max,min=0) => {
+      check(Array.isArray(values) && values.length >= min && values.length <= max
+        && Object.keys(values).length === values.length);
+      return Array.from(values);
+    };
+    const unique = (values,max,allowed,min) => {
+      const copy = list(values,max,min);
+      check(new Set(copy).size === copy.length && copy.every(allowed));
+      return copy;
+    };
+    if (own(input,'brief')) {
+      fields(input.brief,['rows','notes']);
+      const current = new Set(data.rows.map(r => rowRef(data,r)));
+      const rows = unique(input.brief.rows,current.size,key => current.has(key));
+      const selected = unique(input.brief.notes,notes.size,key => notes.has(key) && !notes.get(key).review);
+      check(rows.length || selected.length);
+      out.brief = {rows,notes:selected};
+      if (Object.keys(input).length === 1) return out;
+    }
+    // A missing result without units may have moved into a single compatible
+    // series. Only a measurement the picker can display can be restored.
+    const meta = row => data.ledger ? Ledger.meta(data,row) : {};
+    const gaps = typeof Dimensions === 'undefined' ? new Map() : Dimensions.gaps(data.rows,meta).links;
+    const series = new Set(data.rows.filter(r => !gaps.has(r)).map(r => Ledger.series(data,r)));
+    if (own(input,'visits')) {
+      fields(input.visits,['ids','test','days','linked','pairs','stale']);
+      const {test,days,linked,stale} = input.visits;
+      check(typeof stale === 'boolean' && typeof linked === 'boolean' && (series.has(test) || stale && test === ''));
+      check(Number.isInteger(days) && (days >= 1 && days <= 30 || [60,90,180,365,730].includes(days)));
+      const current = new Map(Episodes.visits(data).filter(v => v.note.revision).map(v => [noteRef(v.note),v]));
+      const visit = key => current.has(key);
+      const ids = unique(input.visits.ids,notes.size,visit);
+      const pairs = list(input.visits.pairs,notes.size).map(pair => unique(pair,2,visit,2));
+      check(new Set(pairs.map(pair => pair[0])).size === pairs.length);
+      check(pairs.every(([from,to]) => Episodes.canPair(current.get(from),current.get(to))));
+      out.visits = {ids,test,days,linked,pairs,stale};
+    }
+    if (own(input,'treatment')) {
+      fields(input.treatment,['start','role','end','endRole','test','days']);
+      const {start,role,end,endRole,test,days} = input.treatment;
+      check(series.has(test) && [1,3,7,14,30,60,90,180,365].includes(days)
+        && notes.has(start) && (end === '' ? endRole === '' : notes.has(end)));
+      check(treatmentSources(data.notes,{start:notes.get(start),role,end:notes.get(end),endRole}));
+      out.treatment = {start,role,end,endRole,test,days};
+    }
+    if (own(input,'administrations')) {
+      fields(input.administrations,['ids','keys']);
+      const ids = unique(input.administrations.ids,40,key => notes.has(key) && Treatments.completed(notes.get(key)),1);
+      check(new Set(ids.map(key => Treatments.medicationLabel(notes.get(key)))).size === 1);
+      const keys = unique(input.administrations.keys,2,key => series.has(key),1);
+      out.administrations = {ids,keys};
+    }
+    return out;
+  }
+
+  // A change to collection details must revise a single explicit row. A
+  // package observation can only be revised through its issuing system.
+  function repair(data, previous, replacement) {
+    const pos = data.rows.indexOf(previous);
+    check(pos >= 0 && previous.patient === data.patient && replacement.patient === data.patient);
+    row(replacement);
+    check(!data.ledger || !Ledger.meta(data,previous).id);
+    const before = identity(previous), after = identity(replacement);
+    check(before !== after);
+    if (data.rows.some(r => identity(r) === after))
+      throw Error('Another result already has these collection details. Compare the original reports before correcting this entry.');
+    if (data.history.length >= 10000) throw Error('This correction exceeds the limit of 10,000 earlier results.');
+    const next = {...data, rows:data.rows.slice(), history:[...data.history,previous]};
+    next.rows[pos] = replacement;
+    // Keep every earlier manual revision pointing to the same current draw,
+    // including corrections made before its first change of date or label.
+    const targets = new Map((data.repairs || []).map(r => [r.index,r.key]));
+    const archived = new Set((data.ledger?.archives || []).map(r => r.index));
+    const repairs = [];
+    next.history.forEach((r,index) => {
+      if (archived.has(index)) return;
+      const original = identity(r);
+      const active = targets.get(index) || original;
+      const key = active === before ? after : active;
+      if (key !== original) repairs.push({index,key});
+    });
+    if (repairs.length) next.repairs = repairs;
+    else delete next.repairs;
+    if (data.links) next.links = data.links.filter(l => l.key !== before);
+    if (data.focus) {
+      const keys = new Set(next.rows.map(r => next.ledger
+        ? Ledger.series(next,r) : JSON.stringify([r.test,r.unit,r.source,r.specimen,r.code])));
+      next.focus = {...data.focus,keys:data.focus.keys.filter(k => keys.has(k))};
+    }
+    return next;
+  }
+
   function record(input) {
     const named = input && own(input, 'patient');
     fields(input, named ? ['rows', 'notes', 'history', 'patient'] : ['rows', 'notes', 'history'],
-      named ? ['focus','links','ledger'] : []);
+      named ? ['focus','links','ledger','repairs','choices'] : []);
     check(Array.isArray(input.history) && input.history.length <= 10000);
     const {rows, notes} = selection(input.rows, input.notes, own(input,'ledger'));
     const history = Array.from(input.history, row);
     if (typeof Ledger !== 'undefined' && !own(input,'ledger')) {
       check(!Ledger.practiceAlias(input.patient || rows[0]?.patient));
     }
-    // Only replacements enter history. Every revision needs a current
-    // counterpart, using the same fields as Intake.stage (including patient).
-    const identity = r => JSON.stringify([
-      r.patient, r.date, r.time, r.source, r.test, r.code, r.specimen, r.panel
-    ]);
     const current = new Set(rows.map(identity));
+    const repaired = new Map();
+    if (own(input,'repairs')) {
+      check(Array.isArray(input.repairs) && input.repairs.length > 0 && input.repairs.length <= history.length);
+      for (const entry of input.repairs) {
+        fields(entry,['index','key']);
+        const {index,key} = entry;
+        check(Number.isInteger(index) && index >= 0 && index < history.length && !repaired.has(index));
+        check(history[index].patient === input.patient && current.has(key) && identity(history[index]) !== key);
+        repaired.set(index,key);
+      }
+    }
     // Ledger records also retain prior versions with a corrected collection
     // time, source or label. Validate those against the stable identifier.
-    if (!own(input, 'ledger')) check(history.every(r => current.has(identity(r))));
+    if (!own(input, 'ledger')) check(history.every((r,i) => current.has(identity(r)) || repaired.has(i)));
     // A saved note always belongs to one alias, even before the first result.
     if (!named) {
       check(rows.length || !notes.length);
@@ -176,6 +301,7 @@ const Vault = (() => {
     const {patient} = input;
     check(patient === Intake.patient(patient) && (!rows.length || rows[0].patient === patient));
     const validated = {rows, notes, history, patient};
+    if (repaired.size) validated.repairs = Array.from(repaired, ([index,key]) => ({index,key}));
     if (own(input, 'ledger')) {
       validated.ledger = Ledger.validate(input.ledger, {...validated,links:input.links});
       current.clear();
@@ -195,6 +321,7 @@ const Vault = (() => {
         return {key,visitId,lab};
       });
     }
+    if (own(input,'choices')) validated.choices = choices(input.choices,validated);
     return validated;
   }
 
@@ -262,7 +389,9 @@ const Vault = (() => {
     requireCrypto(password);
     const data = new TextEncoder().encode(JSON.stringify(record(input)));
     try {
-      if (data.length > maxData) throw new Error('The record is too large for an encrypted file.');
+      if (data.length > maxData) throw new Error(input.choices
+        ? 'The record and selections exceed the encrypted file limit. Clear some brief or comparison selections and try again.'
+        : 'The record is too large for an encrypted file.');
       const salt = crypto.getRandomValues(new Uint8Array(16));
       const iv = crypto.getRandomValues(new Uint8Array(12));
       const key = await keyFor(password, salt, 'encrypt');
@@ -401,5 +530,5 @@ ${notes.length ? `<section><h2>Notes (${notes.length})</h2>
 </body></html>`;
   }
 
-  return Object.freeze({seal, open, report, newId, note, record});
+  return Object.freeze({seal, open, report, newId, note, record, repair, rowRef, noteRef, treatmentSources});
 })();

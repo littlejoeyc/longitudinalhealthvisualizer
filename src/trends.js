@@ -270,9 +270,10 @@ const Trends = (() => {
         'Check up to 8 tests to compare. Select a name to view it alone. Test counts cover all dates.'),
       title('Clinical groups', 'h3'),
       el('small', { class: 'muted' }, 'Series cover all dates. Flags count results marked by the source in the 90 days ending on the latest result across all groups (',
-        label(recent), '). Chart filters do not change these counts. Zero flags do not mean every result was normal.'),
-      identifiesLabs && el('strong', {}, labCount ? count(labCount, 'reported lab result') + ' in this window' :
-        'No results marked as labs in this window'), quick);
+        label(recent), '). Chart filters do not change these counts. Zero flags do not mean every result was normal.'));
+    if (identifiesLabs) sidebar.append(el('strong', {}, labCount ? count(labCount, 'reported lab result') + ' in this window' :
+      'No results marked as labs in this window'));
+    sidebar.append(quick);
     root.append(sidebar, main);
 
     function setRange(next, focusId = '', period = '', remember = true) {

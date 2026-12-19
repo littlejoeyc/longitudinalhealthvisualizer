@@ -257,3 +257,200 @@ assert.doesNotMatch(downloaded.content,/Test note|Fictional medicine|Check follo
 assert.equal(dialog,null);
 assert.ok(!Episodes.view({...x,demo:true}).button('Export comparison'));
 console.log('Comparison export scope, consent, escaping and exclusions passed');
+
+// One explicit episode spans emergency care, a stay and a later ambulatory
+// draw. A closer clinic, a different visit and unlinked rows share its dates.
+const makeVisit = (id,type,off,extra={}) => ({id,kind:'Visit',date:iso(off),encounterKind:type,
+  source:'Encounter/'+id,status:'finished',text:'Fictional visit',revision:'v1',...extra});
+const linkedVisits = [
+  makeVisit('ed','Emergency',0),makeVisit('ward','Admission',0,{through:iso(2)}),
+  makeVisit('unknown','Other',3,{text:'ambulatory · finished · Fictional clinic · '+iso(3)}),
+  makeVisit('clinic','Clinic',6,{text:'Unrecognized display label'}),
+  makeVisit('second','Clinic',9),makeVisit('missing','Clinic',4),
+  makeVisit('near','Clinic',1),makeVisit('cancel','Clinic',3,{status:'cancelled'})
+];
+const episodeSource = {id:'shared',kind:'Clinical note',date:iso(0),source:'EpisodeOfCare/Fiction',text:'Example care'};
+const linkedNotes = [...linkedVisits,episodeSource];
+const linkedRows = [
+  row(0,'1.30',{_visit:'ed'}),row(0,'1.10',{_visit:'ed',time:'11:15'}),
+  row(0,'1.08',{_visit:'ward',time:'15:00'}),row(1,'1.00',{_visit:'ward'}),row(2,'0.99',{_visit:'ward'}),
+  row(1,'7',{_visit:'near'}),row(1,'8'),row(3,'5',{_visit:'unknown'}),row(3,'6',{_visit:'cancel'}),
+  row(4,'',{_visit:'missing'}),row(6,'0.95',{_visit:'clinic',status:'corrected'}),
+  row(9,'0.92',{_visit:'second'})
+];
+const data = {notes:linkedNotes,rows:linkedRows,ledger:{results:[],archives:[],
+  notes:linkedNotes.map(n=>n.id),encounters:linkedVisits.map(n=>({id:n.id,kind:n.encounterKind,
+    episodeId:n.id==='near' ? 'another' : 'shared'}))}};
+const items = Episodes.visits(data);
+const find = id => items.find(v=>v.id===id);
+const selectedIds = new Set(['ed','ward']);
+const match = (rows,pairs,visits=items) => Episodes.pairs(visits,rows,selectedIds,new Map(pairs))[0];
+const untouched = JSON.stringify(data);
+const suggestion = match(linkedRows);
+assert.equal(Episodes.pairs(items,linkedRows,selectedIds).length,1);
+assert.equal(suggestion.anchor.id,'ed');
+assert.equal(suggestion.suggested.id,'clinic');
+assert.equal(suggestion.gap,6);
+assert.equal(suggestion.delta,null);
+assert.equal(suggestion.approved,null);
+assert.equal(find('clinic').outpatient,true);
+assert.equal(find('unknown').outpatient,false);
+assert.equal(suggestion.tracks.find(t=>t.visit.id==='ward').direct.length,3);
+assert.equal(suggestion.tracks.find(t=>t.visit.id==='ed').direct.length,2);
+assert.equal(suggestion.tracks.flatMap(t=>t.direct).length,linkedRows.length-2);
+assert.ok(!suggestion.tracks.some(t=>t.visit.id==='near'));
+assert.equal(Episodes.canPair(find('ed'),find('ward')),false);
+assert.equal(Episodes.canPair(find('ed'),find('cancel')),false);
+assert.equal(Episodes.canPair(find('ed'),find('ed')),false);
+assert.equal(Episodes.canPair(find('near'),find('clinic')),false);
+assert.equal(Episodes.canPair(find('ed'),undefined),false);
+assert.equal(match(linkedRows,[['ed','clinic']]).delta,'-0.35');
+assert.equal(match(linkedRows,[['ed','second']]).gap,9);
+assert.equal(match(linkedRows,[['ed','near']]).recorded,'');
+assert.equal(match(linkedRows,[['ed','near']]).approved.id,'near');
+assert.equal(match(linkedRows,[['ed','ward']]).approved,null);
+assert.equal(match([]).suggested,null);
+assert.equal(match([],[['ed','clinic']]).delta,null);
+assert.equal(match(linkedRows.filter(r=>r._visit==='near'||r._visit==='ward')).target,null);
+assert.equal(match(linkedRows.filter(r=>r._visit!=='clinic')).gap,9);
+assert.throws(()=>match([...linkedRows,row(6,'6',{unit:'mm',_visit:'clinic'})]),/comparable/);
+assert.throws(()=>match([...linkedRows,row(6,'6',{patient:'Other',_visit:'clinic'})]),/comparable/);
+const bounded = [row(6,'<1',{_visit:'clinic',time:'06:00'}),...linkedRows];
+assert.equal(match(bounded).gap,6);
+assert.equal(match(bounded,[['ed','clinic']]).delta,null);
+assert.equal(match([row(6,'0.80',{_visit:'clinic',time:''}),...linkedRows]).suggested,null);
+assert.equal(one([row(0,1,{time:'09:00'}),row(0,2,{time:'09:00:20'})]).during.delta,null);
+// An outpatient entry made during a known admission is unsafe to suggest.
+const overlapping = items.map(v=>v.id==='ward'?{...v,through:iso(8)}:v);
+assert.equal(match(linkedRows,[],overlapping).gap,9);
+const timed = {...find('ed'),end:iso(0)+'T12:30Z'};
+const sameDay = {...find('clinic'),date:iso(0)};
+assert.equal(Episodes.canPair(timed,sameDay),false);
+assert.equal(Episodes.canPair(timed,{...sameDay,start:iso(0)+'T12:30:40Z'}),false);
+assert.equal(Episodes.canPair(timed,{...sameDay,start:iso(0)+'T13:30:00+01:00'}),false);
+assert.equal(Episodes.canPair(timed,{...sameDay,start:iso(0)+'T12:31:00Z'}),true);
+const manual = (parent,child) => Episodes.visits({notes:[episode,makeVisit('ed','Urgent',0,parent),
+  makeVisit('clinic','Follow-up',6,child)]});
+// Conflicting source offsets can reverse two readings on consecutive local dates.
+const reversedVisits = Episodes.visits({notes:[makeVisit('ed','Urgent',0),makeVisit('clinic','Clinic',1,{visitId:'ed'})]});
+const reversedRows = [row(0,1,{_visit:'ed',time:'23:00:00-08:00'}),row(1,2,{_visit:'clinic',time:'03:00:00Z'})];
+assert.equal(match(reversedRows,[],reversedVisits).target,null);
+assert.equal(match(reversedRows,[['ed','clinic']],reversedVisits).delta,null);
+assert.equal(match(linkedRows,[],manual({},{})).target,null);
+assert.equal(match(linkedRows,[],manual({},{visitId:'ed'})).recorded,'Direct visit link');
+assert.equal(match(linkedRows,[],manual({visitId:'parent'},{visitId:'parent'})).recorded,'Same episode note');
+
+let changes=0;
+const pairState = {};
+const linkedView = {...x,data,state:pairState,groupRows:()=>[{key:'marker',rows:linkedRows}],
+  rememberVisits:()=>{changes++;}};
+const linkedUI = Episodes.view(linkedView);
+assert.equal(changes,0);
+assert.equal(linkedUI.withClass('ep-episode').length,1);
+assert.equal(linkedUI.withClass('ep-draw').length,linkedRows.length-2);
+assert.match(linkedUI.text,/6 calendar days from start/);
+assert.match(linkedUI.text,/2 nearby results outside these encounters/);
+assert.match(linkedUI.text,/Inpatient/);
+assert.match(linkedUI.text,/Outpatient/);
+linkedUI.button('Open episode note').attrs.onclick();
+assert.equal(source,episodeSource);
+linkedUI.withClass('ep-draw')[0].attrs.onclick();
+assert.equal(detail,linkedRows[0]);
+linkedUI.button('Confirm pair').attrs.onclick();
+assert.equal(pairState.episodes.pairs.get('ed'),'clinic');
+assert.equal(changes,1);
+assert.match(linkedUI.text,/Change between first results -0.35 u/);
+linkedUI.nodes.find(n=>n.attrs.label==='Days on each side').attrs.onchange({target:{value:'1'}});
+assert.match(linkedUI.text,/Family confirmed.*6 calendar days from start/);
+const laterVisit = linkedUI.nodes.find(n=>n.attrs.label?.startsWith('Later visit for '));
+assert.ok(!laterVisit.attrs.items.some(([key])=>key==='ward'||key==='cancel'));
+laterVisit.attrs.onchange({target:{value:'near'}});
+assert.equal(pairState.episodes.pairs.get('ed'),'clinic');
+linkedUI.button('Confirm selected pair').attrs.onclick();
+assert.equal(pairState.episodes.pairs.get('ed'),'near');
+assert.match(linkedUI.text,/Family choice only/);
+linkedUI.button('Undo confirmation').attrs.onclick();
+assert.equal(pairState.episodes.pairs.size,0);
+assert.match(linkedUI.text,/Suggested follow-up/);
+linkedUI.button('Confirm as follow-up').attrs.onclick();
+assert.equal(pairState.episodes.pairs.get('ed'),'unknown');
+assert.match(linkedUI.text,/Family confirmed.*3 calendar days/);
+assert.equal(JSON.stringify(data),untouched);
+const staleState = {episodesStale:true,episodes:{ids:new Set(['ed']),test:'',days:30,linked:true}};
+const staleUI = Episodes.view({...linkedView,state:staleState});
+assert.equal(staleUI.withClass('ep-card').length,0);
+assert.equal(staleUI.withClass('ep-episode').length,0);
+assert.equal(staleState.episodes.test,'');
+staleUI.nodes.find(n=>n.attrs.label==='Measurement').attrs.onchange({target:{value:'marker'}});
+assert.equal(staleUI.withClass('ep-episode').length,1);
+const mixedUI = Episodes.view({...linkedView,state:{},groupRows:()=>[{key:'mixed',
+  rows:[linkedRows[0],row(6,2,{unit:'mm'})]}]});
+assert.match(mixedUI.text,/Choose one comparable series/);
+assert.equal(mixedUI.withClass('ep-episode').length,0);
+console.log('Episode references, outpatient suggestions, separate draws, family overrides and stale choices passed');
+
+// Check both encounter boundaries and actual draws. A family can choose
+// visits for inspection even when the record cannot support a subtraction.
+function chronology({ed={},clinic={},stay,draws=[],edTime='09:00:00Z',clinicTime='11:00:00Z',
+  edStatus='finished',clinicStatus='finished',skipClinic=false,extraClinic=false}={}) {
+  const timedVisit = (id,kind,d,status,meta) => {
+    const item = makeVisit(id,kind,d,{status});
+    if (meta.end) item.through = meta.end.slice(0,10);
+    return item;
+  };
+  const notes = [timedVisit('ed','Emergency',0,edStatus,ed),timedVisit('clinic','Clinic',1,clinicStatus,clinic)];
+  if (stay) notes.push(timedVisit('ward','Admission',stay.day||0,stay.status||'finished',stay));
+  if (extraClinic) notes.push(makeVisit('later','Clinic',4));
+  const visits = Episodes.visits({notes,ledger:{results:[],archives:[],notes:notes.map(n=>n.id),
+    encounters:notes.map(n=>({id:n.id,episodeId:'one',...({ed,clinic,ward:stay})[n.id]}))}});
+  const rows = [row(0,1,{time:edTime,_visit:'ed'}),...draws];
+  if (!skipClinic) rows.push(row(1,9,{time:clinicTime,_visit:'clinic'}));
+  if (extraClinic) rows.push(row(4,3,{time:'12:00:00Z',_visit:'later'}));
+  return {auto:match(rows,[],visits),manual:match(rows,[['ed','clinic']],visits)};
+}
+const cautious = scenario => {
+  const {auto,manual} = chronology(scenario);
+  assert.equal(auto.suggested,null);
+  assert.equal(manual.delta,null);
+  return auto;
+};
+const clinicTimes = {start:iso(1)+'T08:00:00Z',end:iso(1)+'T18:00:00Z'};
+const edTimes = {start:iso(0)+'T08:00:00Z',end:iso(0)+'T18:00:00Z'};
+const undated = row(1,5,{time:'',_visit:'clinic'});
+assert.equal(cautious({clinic:clinicTimes,draws:[undated]}).tracks.find(t=>t.visit.id==='clinic').first,null);
+cautious({ed:edTimes,draws:[row(0,2,{time:'',_visit:'ed'})]});
+cautious({clinic:clinicTimes,draws:[undated],skipClinic:true,extraClinic:true});
+// A genuine missing entry cannot outrank a reported value.
+assert.equal(chronology({clinic:clinicTimes,draws:[row(1,'',{time:'',_visit:'clinic'})]}).manual.delta,'+8');
+const lateEnd = {end:iso(0)+'T23:30:00-08:00'};
+cautious({ed:lateEnd,clinicTime:'03:00:00Z'});
+cautious({stay:lateEnd,clinicTime:'03:00:00Z'});
+cautious({clinic:{start:iso(1)+'T04:00:00Z'},edTime:'23:00:00-08:00'});
+cautious({stay:{end:iso(2)}});
+for (const status of ['in-progress','onleave']) {
+  cautious({stay:{status},draws:[row(3,6,{_visit:'ward'})]});
+  cautious({edStatus:status});
+  cautious({clinicStatus:status});
+}
+assert.equal(chronology({stay:{day:3,end:iso(5)}}).manual.delta,'+8');
+assert.equal(chronology({ed:lateEnd,clinicTime:'08:00:00Z'}).manual.delta,'+8');
+console.log('Uncertain first draws, offsets, overlapping and unfinished visits passed');
+
+// A later (or earlier) untimed draw must never reverse a pair of known instants.
+const lateLocal = row(1,2,{time:'23:30:00-08:00',_visit:'west'});
+const earlyUTC = row(2,3,{time:'03:00:00Z',_visit:'east'});
+const noClock = row(3,4,{time:'',_visit:'unknown-time'});
+const noClockBefore = row(0,1,{time:''});
+const extended = {...visit,through:iso(3)};
+assert.equal(one([lateLocal,earlyUTC,noClock],extended).during.first,earlyUTC);
+assert.equal(one([noClockBefore,lateLocal,earlyUTC],extended).during.last,lateLocal);
+const offsetVisits = Episodes.visits({notes:[makeVisit('ed','Emergency',0),
+  makeVisit('west','Clinic',1,{visitId:'ed'}),makeVisit('east','Clinic',2,{visitId:'ed'}),
+  makeVisit('unknown-time','Clinic',3,{visitId:'ed'})]});
+for (const draws of [[lateLocal,earlyUTC],[lateLocal,earlyUTC,noClock],[noClock,earlyUTC,lateLocal]]) {
+  const picked = match([row(0,1,{_visit:'ed'}),...draws],[],offsetVisits);
+  assert.equal(picked.suggested.id,'east');
+}
+// Unknown and offset clocks cannot jointly establish a unique earliest draw.
+assert.equal(one([lateLocal,earlyUTC,row(1,5,{time:''})],extended).during.first,null);
+console.log('Mixed offset and date-only readings kept independently ordered');

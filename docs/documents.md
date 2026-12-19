@@ -1,6 +1,6 @@
 # Prepare a clinical document on your device
 
-Use this route in **v0.2.0-preview.2** if the practice supplied a structured document. A text-only visit summary or scanned file needs manual review. The converter reads selected structured entries. Compare its output with the original before accepting it, especially if a result appears only in a narrative.
+Use this route in **v0.2.0-preview.4** if the practice supplied a structured document. A text-only visit summary or scanned file needs manual review. The converter reads selected structured entries. Compare its output with the original before accepting it, especially if a result appears only in a narrative.
 
 ## Try the local converter
 

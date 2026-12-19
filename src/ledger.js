@@ -294,7 +294,13 @@ const Ledger = (() => {
       return {index,meta};
     });
     const prior = unique(archives, a => a.index, 'A prior result has two source identities.');
-    check(data.history.every((row,i) => row.patient === data.patient && (rows.has(key(row)) || prior.has(i))));
+    const repaired = new Set();
+    for (const item of data.repairs || []) {
+      check(manual.has(item.key) && !prior.has(item.index) && !repaired.has(item.index));
+      repaired.add(item.index);
+    }
+    check(data.history.every((row,i) => row.patient === data.patient &&
+      (rows.has(key(row)) || prior.has(i) || repaired.has(i))));
     const importedIds = list(input.notes, data.notes.length).map(id => {
       check(id && notes.has(id) && notes.get(id).revision);
       return id;
@@ -372,6 +378,21 @@ const Ledger = (() => {
     }
     return indexes.get(data);
   }
+  // A FHIR episode spans encounters. Its source note is not a visit.
+  // In a combined record, compare the original ID inside the verified
+  // source namespace. An identical ID at another provider must not match.
+  function episodeNote(data,episodeId) {
+    if (!data.ledger || !episodeId) return;
+    const map=index(data);
+    const ref=map.references.get(episodeId);
+    if (data.ledger.origins && !ref) return;
+    return data.notes.find(n=>{
+      if (n.kind!=='Clinical note' || !map.imported.has(n.id) || !/^EpisodeOfCare\/[A-Za-z0-9.-]{1,64}$/.test(n.source)) return false;
+      if (!ref) return n.id === episodeId;
+      const other=map.references.get(n.id);
+      return other && ref.issuer===other.issuer && ref.subject===other.subject && ref.originalId===other.originalId;
+    });
+  }
   const origin = (data,id) => data.ledger && index(data).references.get(id) || {};
   const meta = (data,row) => data.ledger && index(data).sources.get(row) || {};
   const encounter = (data,note) => data.ledger && index(data).visits.get(note.id) || {};
@@ -407,6 +428,16 @@ const Ledger = (() => {
     return fictional;
   }
 
+  // A prepared FHIR package can name the document that a direct import
+  // calls "FHIR export". Compare a second spelling of the saved snapshot
+  // only. Keep its original evidence and review incoming custom labels.
+  function defaultFhirMeta(saved) {
+    if (saved.document && saved.document !== 'FHIR export' &&
+        /^fhir-[a-f0-9]{40}$/.test(saved.id) &&
+        /^Observation\/(?!\.{1,2}(?:\/|$))[A-Za-z0-9.-]{1,64}(?:\/component\/\d+)?$/.test(saved.locator))
+      return {...saved,document:'FHIR export'};
+  }
+
   // Do not sort opaque revision IDs. Recognize actual previous snapshots
   // without assuming that larger identifiers correspond to later releases.
   function preview(data, pkg) {
@@ -439,8 +470,13 @@ const Ledger = (() => {
       }
     }
     const byOrigin = new Map((ledger?.results || []).map(item => [item.meta.id,item]));
-    const seenRows = new Set((ledger?.archives || []).map(a =>
-      JSON.stringify([data.history[a.index],a.meta])));
+    const savedLinks = new Map((data.links || []).map(link=>[link.key,link]));
+    const seenRows = new Set();
+    for (const a of ledger?.archives || []) {
+      const row = data.history[a.index], fallback = defaultFhirMeta(a.meta);
+      seenRows.add(JSON.stringify([row,a.meta]));
+      if (fallback) seenRows.add(JSON.stringify([row,fallback]));
+    }
     const seenNotes = new Set((ledger?.priorNotes || []).map(a =>
       JSON.stringify([currentNote(a.note),a.encounter || {}])));
     const used = new Set();
@@ -466,9 +502,17 @@ const Ledger = (() => {
         row.test==='Hemoglobin' && prior.test===row.test && key(prior)===k;
       const kind = !prior ? 'new'
         : withdrawn ? 'stale'
-        : equal(row,prior) && equal(origin,original.meta) ? 'duplicate'
+        : equal(row,prior) && (equal(origin,original.meta) ||
+          (origin.document === 'FHIR export' && equal(origin,defaultFhirMeta(original.meta)))) ? 'duplicate'
         : seenRows.has(JSON.stringify([row,origin])) ? 'stale' : 'conflict';
-      return {type:'result', kind, row, prior, meta:origin, priorMeta:original?.meta};
+      const entry = {type:'result', kind, row, prior, meta:origin, priorMeta:original?.meta};
+      if (kind === 'conflict') {
+        const link = savedLinks.get(original.key);
+        if (link && !original.meta.visitId && !origin.visitId) entry.localLink = link;
+        else if (link && (link.visitId !== origin.visitId || link.lab !== origin.lab))
+          entry.changedLink = link;
+      }
+      return entry;
     });
     for (const entry of entries) {
       entry.simultaneous = neighbors.get(key(entry.row)).size > 1;
@@ -500,9 +544,11 @@ const Ledger = (() => {
     const encounters = new Map((old?.encounters || []).map(e => [e.id,e]));
     const importedIds = new Set(old?.notes), changedSources = new Set();
     let changed = false;
-    entries.forEach(({kind,type,row,prior,meta:origin,priorMeta}, i) => {
+    entries.forEach(({kind,type,row,prior,meta:origin,priorMeta,localLink}, i) => {
       if (kind === 'conflict') {
-        check(['replace','keep'].includes(choices[i]), 'Choose a decision for each conflict.');
+        if (localLink) check(['replace-linked','replace-unlinked','keep'].includes(choices[i]),
+          'Confirm whether the corrected result still belongs to the linked visit.');
+        else check(['replace','keep'].includes(choices[i]), 'Choose a decision for each conflict.');
         if (choices[i] === 'keep') return;
       } else if (kind !== 'new') return;
       changed = true;
@@ -528,6 +574,8 @@ const Ledger = (() => {
       sources.set(origin.id,{key:k,meta:origin});
       rows.set(k,row);
       if (origin.visitId) links.set(k,{key:k,visitId:origin.visitId,lab:origin.lab});
+      else if (localLink && choices[i] === 'replace-linked')
+        links.set(k,{key:k,visitId:localLink.visitId,lab:localLink.lab});
     });
 
     if (!changed) return data;
@@ -550,6 +598,7 @@ const Ledger = (() => {
       }
     };
     if (fictional) next.ledger.practice = true;
+    if (data.repairs) next.repairs = data.repairs;
     if (roster) next.ledger.origins = roster;
     if (data.focus) {
       const current = new Set(next.rows.map(r => series(next,r)));
@@ -558,6 +607,14 @@ const Ledger = (() => {
     return Vault.record(next);
   }
 
-  return Object.freeze({parse, preview, apply, validate, meta, encounter, imported, series,
-    key:linkKey, stage, printSelection, qualitative, origin, practice, practiceAlias});
+  // Presentation only. The reserved synthetic FHIR namespace uses both
+  // a fictional subject and its matching non-routable test issuer. This
+  // never relaxes review, changes a chart ID or authorizes an import.
+  function trial(patient,issuer) {
+    const pair=/^Patient\/Fiction-([A-Za-z0-9-]{1,55})$/.exec(patient);
+    return !!pair && issuer==='https://'+pair[1].toLowerCase()+'.example.invalid/fhir/R4';
+  }
+  const labeled = data => practice(data) || trial(data.patient,data.ledger?.issuer);
+  return Object.freeze({parse, preview, apply, validate, meta, encounter, imported, series, trial, labeled,
+    key:linkKey, episodeNote, stage, printSelection, qualitative, origin, practice, practiceAlias});
 })();

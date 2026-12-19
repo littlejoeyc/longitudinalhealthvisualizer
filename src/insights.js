@@ -148,9 +148,11 @@ const Insights = (() => {
     return o;
   }
   // Quote every field and neutralize spreadsheet formulas, including after leading whitespace.
+  const formulaLike = s => typeof s==='string' && /^[\s\p{Cf}]*[=+\-@＝＋－＠]/u.test(s) &&
+    !/^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$/.test(s);
   function quote(value) {
     let s=String(value??'');
-    if(typeof value==='string' && /^[\s\p{Cf}]*[=+\-@＝＋－＠]/u.test(s) && !/^[+-]?\d+(?:\.\d+)?$/.test(s)) s="'"+s;
+    if(formulaLike(value)) s="'"+s;
     return '"'+s.replace(/"/g,'""')+'"';
   }
   function csv(data,rules) {
@@ -169,19 +171,73 @@ const Insights = (() => {
     for(const row of data.rows) {
       const obj=flat(row,derived.get(row),visits.get(row._visit),rules);
       if(Ledger.practiceAlias(row.patient)!==practice) throw Error('Keep fictional practice and personal results separate.');
-      if(practice) obj.fictional_practice='Fictional practice';
+      if(Ledger.labeled(data)) obj.fictional_practice='Fictional practice';
       if(!fields) {fields=Object.keys(obj);add(fields.map(quote).join(','));}
       add(fields.map(k=>quote(obj[k])).join(','));
     }
     return out.join('\r\n')+'\r\n';
   }
+  // Detect the wide table by its header alone, even if renamed. Never try to
+  // reconstruct source identities or remove spreadsheet escapes from a CSV.
+  function checkCsvHeader(text) {
+    const header=new Set(text.slice(0,4096).split(/[\r\n]/,1)[0].split(',')
+      .map(name=>name.trim().replace(/^"(\w+)"$/,'$1')));
+    if(['patient','result_kind','source_id','calculation_version','prior_90d_median'].every(k=>header.has(k)))
+      throw Error('This analysis CSV from Export all results cannot be imported. Nothing changed. Choose Open encrypted file for your .lhv. For basic results, use Changes → Export for re-import in the original record. If you only have this CSV, check the original reports or use the original package. Do not delete columns to force an import.');
+  }
+
+  // A package result can look exactly like a basic row. Consult the ledger
+  // even before any of the display-only properties have been attached.
+  const basicRows = data => data.rows.filter(r=>!Ledger.meta(data,r).id && !r._meta?.id);
+  const noBasicRows='No basic results to export. Package results need their source IDs. Use Save encrypted file (.lhv) to keep them, or Package for a verified update.';
+  function resultsCsv(data) {
+    if(Ledger.labeled(data) || data.rows.some(r=>Ledger.practiceAlias(r.patient) || r.patient==='Patient/Demo'))
+      throw Error('Keep fictional examples separate. Use the matching practice package or demo.');
+    const rows=basicRows(data);
+    if(!rows.length) throw Error(noBasicRows);
+    const fields=Intake.template.trim().split(','), out=[Intake.template], encoder=new TextEncoder();
+    let bytes=encoder.encode(Intake.template).length;
+    for(const [i,row] of rows.entries()) {
+      const line=fields.map(name=>{
+        // Prefixing an apostrophe here would silently change a value on import.
+        if(formulaLike(row[name])) throw Error('Basic result '+(i+1)+' has formula-like text in '+name+'. No CSV was created. Save an encrypted file to preserve the original text.');
+        return quote(row[name]);
+      }).join(',')+'\r\n';
+      bytes+=encoder.encode(line).length;
+      if(bytes>4*1024*1024) throw Error('The results CSV would exceed the 4 MiB import limit. No partial file was created. Save an encrypted file instead.');
+      out.push(line);
+    }
+    // Use the real reader and identity checks. Even identical repeated draws
+    // must never collapse into a single result after a round trip.
+    const text=out.join(''), restored=Intake.csv(text);
+    if(restored.length!==rows.length || !Intake.stage(rows,restored).every((entry,i)=>
+      entry.kind==='duplicate' && entry.index===i && fields.every(k=>entry.row[k]===rows[i][k])))
+      throw Error('These results would change on import. No CSV was created. Save an encrypted file instead.');
+    return text;
+  }
+
+  function exportResults(x) {
+    const included=basicRows(x.data).length, excluded=x.data.rows.length-included;
+    if(!included) return x.modal('Export for re-import',x.line(noBasicRows,'notice'));
+    const confirm=x.input('checkbox',{required:true});
+    x.modal('Export for re-import',x.form('Download results CSV',()=>{
+      const text=resultsCsv(x.data);
+      return ()=>{x.download('results-import-'+Vault.newId().slice(0,12)+'.csv',text,'text/csv;charset=utf-8');x.dismiss();};
+    },x.line('This unencrypted CSV includes '+x.count(included,'current basic result')+' across all dates, including the alias, sources, codes and result comments. Keep the download in a private folder outside the project.','notice'),
+    excluded>0 && x.line('Excluded '+x.count(excluded,'package result')+' to protect source IDs. Use Package for updates.','notice'),
+    x.line('Includes manual, CSV and basic FHIR results only. Standalone notes, visit links, history, focus, mappings and calculations stay out. Use Save encrypted file (.lhv) to keep the full record.'),
+    x.line('Choose Start a record or Add data → CSV and review the unedited file. Avoid spreadsheets, which can change dates and IDs. Limit of 5,000 results and 4 MiB. Formula-like text stops the export.'),
+    x.check('I want an unencrypted copy of these basic results.',confirm)));
+  }
   function exportData(x) {
     const confirm=x.input('checkbox',{required:true});
-    x.modal('Export all current results?',x.form('Download private CSV',()=>{
+    x.modal('Export all results for analysis?',x.form('Download private CSV',()=>{
       const result=csv(x.data,x.state.rules);
-      return ()=>{x.download((Ledger.practice(x.data)?'fictional-practice-measurements-':'measurements-')+Vault.newId().slice(0,12)+'.csv',result,'text/csv;charset=utf-8');x.dismiss();};
+      return ()=>{x.download((Ledger.labeled(x.data)?'fictional-practice-measurements-':'measurements-')+Vault.newId().slice(0,12)+'.csv',result,'text/csv;charset=utf-8');x.dismiss();};
     },x.line('This unencrypted file includes every current result, alias, original chart and source identifiers, result comments, mapping evidence, links and calculated columns across all dates. It leaves out note text, review entries and prior versions.','notice'),
-    x.line('Keep it outside the project in a private folder. Import as text in a spreadsheet. Use the encrypted record to save and reopen your work.'),
+    x.line('This analysis CSV cannot be imported. Use Save encrypted file (.lhv) to save and reopen your work.'),
+    !Ledger.labeled(x.data) && x.line('For basic results you can load through CSV, choose Export for re-import instead.'),
+    x.line('Keep it outside the project in a private folder. Import as text in a spreadsheet.'),
     x.check('I want an unencrypted copy of all current results.',confirm)));
   }
   function view(x) {
@@ -213,7 +269,8 @@ const Insights = (() => {
     const warnings=x.data.ledger?.warnings||[];
     const unplaced=x.data.rows.filter(r=>r._uncertainGap).length;
     const section=div('panel stack',div('panel-head',div('',line('All collection dates','eyebrow'),title('How has this changed?')),
-        !x.demo && button('Export all results',()=>exportData(x),'small','download')),
+        !x.demo && div('actions',button('Export all results',()=>exportData(x),'small','download'),
+          !Ledger.labeled(x.data) && button('Export for re-import',()=>exportResults(x),'small','download'))),
       line('Choose one measurement. Each reading is compared with the earlier history in this file, even if Trends shows a shorter period.'),
       div('grid two',field('Find a measurement',filter),field('Measurement',pick)),caption,
       (warnings.length>0||unplaced>0) && el('details',{},el('summary',{},'Source checks · '+(warnings.length+unplaced)),
@@ -256,5 +313,5 @@ const Insights = (() => {
     controls.append(body);
     return controls;
   }
-  return Object.freeze({metrics,flat,csv,view,stories,details});
+  return Object.freeze({metrics,flat,csv,resultsCsv,checkCsvHeader,view,stories,details});
 })();

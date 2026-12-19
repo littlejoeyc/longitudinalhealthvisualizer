@@ -46,4 +46,56 @@ assert.notEqual(Insights.metrics(changed),derived);
 assert.ok(!('previous' in last));
 assert.equal(Dimensions.gaps(data.rows).links.size,1);
 assert.equal(data.rows[4].unit,'');
-console.log('Analytical export, source links, flag-independent arithmetic and private fields checked.');
+
+// The wide analysis table must never enter the basic import path by accident.
+// Renaming a download or changing only the quoting does not change the guidance.
+assert.throws(()=>Intake.csv(exported),/Too many columns/);
+for(const file of [exported,'\uFEFF'+exported,exported.slice(0,4096),exported.split('\r\n')[0].replace(/"/g,'')]) {
+  assert.throws(()=>Insights.checkCsvHeader(file),/analysis CSV.*Open encrypted file.*Export for re-import/);
+}
+assert.doesNotThrow(()=>Insights.checkCsvHeader(Intake.template+exported));
+
+const basic=[
+  measure('2026-01-01','-.70',{time:'07:12:59.125+03:00',status:'corrected',low:'-2.0',high:'+.5',
+    flag:'L',code:'00017',specimen:'Tube A',panel:'Set "A", 01',note:'  A "quoted", multiline\r\nreport · Δ  '}),
+  measure('2026-01-01','<=9.00',{time:'07:13:00+03:00',source:'Suite 1, Room 2'}),
+  measure('2026-01-02','+10.20',{note:"'=verbatim"}),
+  measure('2026-01-03','',{unit:'',status:'missing',low:'',high:''})
+];
+const manual=Vault.record({patient:'Example',rows:basic,notes,history:[{...basic[0],note:'Earlier version'}],
+  focus:{question:'Focus question',keys:[],start:'',end:''},
+  links:[{key:Ledger.key({},basic[0]),visitId:'V1',lab:true}]});
+const before=JSON.stringify(manual), transfer=Insights.resultsCsv(manual);
+assert.equal(transfer.split('\r\n')[0]+'\r\n',Intake.template);
+assert.equal(Intake.template.trim().split(',').length,15);
+assert.doesNotThrow(()=>Insights.checkCsvHeader(transfer));
+assert.doesNotMatch(transfer,/Focus question|Never part|Earlier version|linked_visit|prior_90d_median|source_id/);
+const received=Intake.csv(transfer);
+assert.equal(JSON.stringify(received),JSON.stringify(basic));
+assert.ok(Intake.stage([],received).every(e=>e.kind==='new'));
+assert.ok(Intake.stage(manual.rows,received).every(e=>e.kind==='duplicate'));
+assert.equal(JSON.stringify(manual),before);
+
+// A saved package has ledger bindings even before the UI adds _meta. Include
+// only the independent basic rows and never flatten protected IDs or comments.
+const mixed=Vault.record({...data,rows:[...data.rows,...basic]});
+const original=JSON.stringify(mixed);
+assert.equal(Insights.resultsCsv(mixed),transfer);
+assert.ok(Ledger.stage(mixed,received).every((e,i)=>e.kind==='duplicate' && e.index===i+data.rows.length));
+assert.equal(JSON.stringify(mixed),original);
+assert.throws(()=>Insights.resultsCsv(data),/Package results/);
+assert.throws(()=>Insights.resultsCsv({rows:[]}),/No basic results/);
+for(const patient of ['Patient/Demo','Patient/Fiction-gut'])
+  assert.throws(()=>Insights.resultsCsv({rows:[{...basic[0],patient}]}),/fictional/);
+assert.throws(()=>Insights.resultsCsv({...manual,ledger:{practice:true}}),/fictional/);
+assert.throws(()=>Insights.resultsCsv({rows:[basic[0],basic[0]]}),/repeated result/);
+assert.throws(()=>Insights.resultsCsv({rows:[basic[0],{...basic[1],patient:'Different'}]}),/one patient/);
+for(const extra of [{note:' \n\u200b=SUM(2,3)'},{code:'＋command'},{flag:'@test'},{source:'-name'},{patient:'=name'}])
+  assert.throws(()=>Insights.resultsCsv({rows:[{...basic[0],...extra}]}),/formula-like text/);
+const largeNote='界'.repeat(2000);
+const oversized=Array.from({length:700},(_,i)=>({...basic[0],panel:'Set '+i,note:largeNote}));
+assert.throws(()=>Insights.resultsCsv({rows:oversized}),/4 MiB.*No partial/);
+const limit=Array.from({length:5000},(_,i)=>({...basic[1],panel:'Set '+i}));
+assert.equal(Intake.csv(Insights.resultsCsv({rows:limit})).length,5000);
+assert.throws(()=>Insights.resultsCsv({rows:[...limit,basic[0]]}),/5,000/);
+console.log('Analytical export, safe CSV round trip, recovery, limits, source links and private fields checked.');

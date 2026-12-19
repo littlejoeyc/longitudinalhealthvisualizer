@@ -17,10 +17,17 @@ npm install --prefix ../lhv-tools --ignore-scripts --no-audit --no-fund --save-e
 After reviewing the project and verifying the source, use the following command in a POSIX shell. Adjust the tools directory to match your installation. The temporary directory must be outside the source checkout.
 
 ```sh
-NODE_PATH="$PWD/../lhv-tools/node_modules" node qa/workflow.cjs
+export NODE_PATH="$PWD/../lhv-tools/node_modules"
+node qa/workflow.cjs
+node qa/review.cjs
+node qa/correction.cjs
+node qa/family.cjs
+node qa/full-record.cjs
 ```
 
-The check accepts no paths or records. It builds the viewer and creates fresh fictional intake packages in a private temporary directory. It runs the viewer’s own inline JavaScript in a simulated document. Only run it from a trusted, reviewed checkout. The script intercepts document resource requests and common network APIs, uses Node Web Crypto, captures downloads in memory and removes its temporary directory on normal exit or a handled test failure.
+The full-record test exercises direct FHIR intake with fictional linked visits. The other checks cover duplicate and replay decisions, corrections to the collection details, a question-first start and visit links. The review check exposes test controls in memory only. The others run the built script unchanged. They use invented data and temporary test passphrases.
+
+The main check accepts no paths or records. It builds the viewer and creates fresh fictional intake packages in a private temporary directory. It runs the viewer’s own inline JavaScript in a simulated document. Only run it from a trusted, reviewed checkout. The script intercepts document resource requests and common network APIs, uses Node Web Crypto, captures downloads in memory and removes its temporary directory on normal exit or a handled test failure.
 
 The script tests two different files.
 
@@ -37,7 +44,7 @@ Use only the fictional packages in a clean browser profile for these additional 
 
 1. Open the built viewer offline at desktop and narrow widths. Check both themes, 200% zoom, visible focus and horizontal scrolling inside wide tables.
 2. Tab through package review, search, paging and the correction decision. Verify keyboard focus returns after closing a dialog. Test several readings on the same day.
-3. Choose **Save encrypted file**, verify the actual download, lock the viewer, reload the HTML and open that exact file. Check the saved question, selected tests, visit links and earlier result.
+3. Choose **Save encrypted file**, verify the actual download, lock the viewer, reload the HTML and open that exact file. Check the saved question, selected tests, visit links and earlier result. Save a visit pair, selected brief items and an administration comparison. Reopen the file and verify the selections and the required fresh treatment check. Open a different chart and confirm that none of those choices carried over.
 4. Inspect the exported CSV and the separate print summary. Verify that selective printing excludes unselected records. Keep both unencrypted outputs local.
 5. Check the browser’s network panel while opening, navigating, saving and reopening. Investigate any external request or browser error. Record only reproducible steps with invented data.
 

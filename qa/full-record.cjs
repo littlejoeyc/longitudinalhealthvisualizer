@@ -1,0 +1,136 @@
+// SPDX-License-Identifier: 0BSD
+// Exercise the unmodified offline viewer with an invented R4 collection only.
+'use strict';
+const assert = require('node:assert/strict');
+const {execFileSync} = require('node:child_process');
+const {webcrypto} = require('node:crypto');
+const {pathToFileURL} = require('node:url');
+const {screen} = require('./workflow.cjs');
+
+const issuer='https://fiction.example/fhir', subject={reference:'Patient/Synthetic'};
+const start='2025-01-01', end='2025-02-05';
+function collection() {
+  const resources=[
+    {resourceType:'EpisodeOfCare',id:'arc',status:'finished',patient:subject,period:{start,end}}
+  ];
+  for (const [id,code,date,value] of [['arrival','EMER',start,13],['return','AMB',end,21]]) {
+    resources.push({resourceType:'Encounter',id,subject,status:'finished',period:{start:date,end:date},
+      class:{system:'http://terminology.hl7.org/CodeSystem/v3-ActCode',code},
+      episodeOfCare:[{reference:'EpisodeOfCare/arc'}]},
+    {resourceType:'Observation',id,subject,status:'final',effectiveDateTime:date,
+      encounter:{reference:'Encounter/'+id},performer:[{display:'Fiction Lab'}],
+      category:[{coding:[{system:'http://terminology.hl7.org/CodeSystem/observation-category',code:'laboratory'}]}],
+      code:{text:'Test panel'},component:['Alpha','Beta'].map((text,i)=>({
+        code:{text},valueQuantity:{value:value+i,unit:'g'}
+      }))});
+  }
+  const med={subject,status:'completed',medicationCodeableConcept:{text:'Fictional preparation'}};
+  const encounter={reference:'Encounter/arrival'};
+  resources.push({...med,resourceType:'MedicationRequest',id:'order',intent:'order',authoredOn:start,encounter},
+    {...med,resourceType:'MedicationAdministration',id:'given',effectiveDateTime:start,context:encounter});
+  return JSON.stringify({resourceType:'Bundle',type:'collection',entry:resources.map(resource=>({
+    resource,fullUrl:[issuer,resource.resourceType,resource.id].join('/')
+  }))});
+}
+
+async function run() {
+  const html=execFileSync('python3',['-B','-c','import sys;sys.path.insert(0,"scripts");import build;sys.stdout.buffer.write(build.render())'],
+    {encoding:'utf8',maxBuffer:20e6});
+  const {dom,dash,dialog,event,errors,requests,downloads,one,click,tab,setFile,submit}=
+    screen(html,pathToFileURL('fictional.html').href,1200);
+  const control=name=>one('[aria-label="'+name+'"]',dash);
+  function choose(name,match) {
+    const select=control(name), option=[...select.options].find(o=>match.test(o.textContent));
+    assert(option,name);
+    select.value=option.value;
+    select.dispatchEvent(event('change'));
+  }
+  const selected=()=>one('#visit-count',dash).textContent;
+  function checkLinks(restored) {
+    tab('Results');
+    const rows=[...dash.querySelectorAll('tbody tr')];
+    assert.equal(rows.length,4);
+    for (const [date,id] of [[start,'arrival'],[end,'return']]) {
+      const row=rows.find(r=>r.textContent.includes(date) && r.textContent.includes('Beta'));
+      assert(row,date);
+      const pick=one('.visit-check',row);
+      assert.equal(pick.checked,restored && date===end);
+      if (!restored && date===end) pick.click();
+      click('View linked visit',row);
+      assert(dialog.textContent.includes('Encounter/'+id));
+      click('Close',dialog);
+    }
+    assert.equal(selected(),'1');
+  }
+  function checkPair(restored) {
+    tab('Compare visits');
+    if (!restored) {
+      choose('Measurement',/^Beta/);
+      choose('Days on each side',/^7 days$/);
+      assert.match(one('.ep-gap',dash).textContent,/Suggested follow-up.*35 calendar days/);
+      assert.match(one('.ep-target',dash).textContent,/Outpatient.*Same episode/);
+      click('Open episode note',dash);
+      assert(dialog.textContent.includes('EpisodeOfCare/arc'));
+      click('Close',dialog);
+      click('Confirm pair',dash);
+    }
+    assert.equal(control('Days on each side').value,'7');
+    assert.match(control('Measurement').selectedOptions[0].textContent,/^Beta/);
+    assert.match(one('.ep-episode',dash).textContent,/Family confirmed.*35 calendar days.*Change between first results \+8 g/);
+  }
+  function checkTreatment(restored) {
+    tab('Medications');
+    const batch=one('.treatment-batch',dash);
+    batch.closest('details').open=true;
+    assert(dash.textContent.includes('MedicationRequest/order'));
+    assert(dash.textContent.includes('MedicationAdministration/given'));
+    if (!restored) {
+      choose('Medication label',/^Fictional preparation/);
+      choose('First measurement',/^Beta/);
+    }
+    assert.match(control('First measurement').selectedOptions[0].textContent,/^Beta/);
+    assert.match(batch.textContent,/1 completed administration.*1 other record excluded/);
+    assert.equal(batch.querySelectorAll('.ep-list input:checked').length,1);
+    const consent=control('Confirm administration sources');
+    assert(!consent.checked);
+    click('Compare administrations',batch);
+    assert(!batch.querySelector('.treatment-event'));
+    consent.click();
+    click('Compare administrations',batch);
+    assert.equal(batch.querySelectorAll('.treatment-event').length,1);
+    assert.match(one('.treatment-test',batch).textContent,/Beta.*14 g.*35 days later.*22 g/s);
+  }
+  try {
+    click('Start a record');click('FHIR',dialog);
+    assert.equal(one('select[aria-label="FHIR import type"]',dialog).value,'full');
+    setFile(collection());
+    await submit('Review file',()=>dialog.querySelector('h2')?.textContent==='Review source package');
+    for (const item of [issuer,subject.reference,'4 results','2 visits with details','4 visit links','Episodes of care · 1'])
+      assert(dialog.textContent.includes(item),item);
+    assert(dash.hidden && !one('form',dialog).checkValidity());
+    one('input[type=checkbox][required]',dialog).click();
+    await submit('Apply reviewed package',()=>!dialog.open);
+    checkLinks(false);checkPair(false);checkTreatment(false);
+
+    assert.equal(downloads.length,0);
+    const pass=webcrypto.randomUUID();
+    click('Save encrypted file');
+    for (const input of dialog.querySelectorAll('input[type=password]')) input.value=pass;
+    await submit('Download .lhv',()=>downloads.length===1);
+    const saved=await downloads[0].blob.text();
+    for (const item of [issuer,subject.reference,'Fictional preparation','Encounter/arrival',pass])
+      assert(!(downloads[0].name+saved).includes(item));
+    click('File saved',dialog);click('Lock');click('Lock and close',dialog);
+    assert(dash.hidden && dash.textContent==='');
+    click('Open encrypted file');setFile(saved);
+    one('input[type=password]',dialog).value=pass;
+    await submit('Unlock',()=>!dialog.open);
+    checkLinks(true);checkPair(true);checkTreatment(true);
+    assert.deepEqual(errors,[]);assert.deepEqual(requests,[]);
+    console.log('PASS direct R4 review, linked panels, 35-day follow-up, administration vs order and encrypted selections');
+  } catch (err) {
+    console.error(dialog.querySelector('[role=alert]:not([hidden])')?.textContent);
+    throw err;
+  } finally { dom.window.close(); }
+}
+run().catch(err=>{console.error(err);process.exitCode=1;});

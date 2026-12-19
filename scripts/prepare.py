@@ -169,7 +169,16 @@ if __name__ == '__main__':
         main()
     except FileExistsError:
         sys.exit('Choose a new output path. Existing files are never overwritten.')
-    except (ValueError, OSError, KeyError, TypeError, OverflowError, RecursionError, csv.Error):
+    except ValueError as exc:
+        # Show only fixed guidance. A parser can include private values in its exception.
+        if str(exc) == 'Set issuer to the exact HTTPS FHIR server base, including its path before ResourceType/id.':
+            sys.exit('Check the issuer. It must match the shared HTTPS server and path before ResourceType/id in the fullUrl entries. See docs/fhir.md. No output written.')
+        if str(exc) == 'Use an ordinary file outside the software directory.':
+            sys.exit('Choose regular files outside the source folder for both input and output. Avoid links.')
+        if str(exc) == 'Use a UTF-8 FHIR file up to 16 MiB.':
+            sys.exit('Use a UTF-8 FHIR export up to 16 MiB. Ask the issuer for smaller exports if necessary.')
+        sys.exit('Could not prepare input. Check ownership, stable identifiers, supported formats and size limits.')
+    except (OSError, KeyError, TypeError, OverflowError, RecursionError, csv.Error):
         sys.exit('Could not prepare input. Check ownership, stable identifiers, supported formats and size limits.')
     except Exception:
         sys.exit('Conversion stopped. Check the local format guide. Do not share private input or logs.')

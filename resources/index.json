@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "release": "v0.2.0-preview.2",
+  "release": "v0.2.0-preview.4",
   "reviewed": "2026-12-18",
   "license": "CC0-1.0 for original descriptions and organization only",
   "policy": {
@@ -41,7 +41,7 @@
       "definition": "A clinical observation. The direct viewer and optional local converter support different subsets.",
       "hierarchy": ["Exchange", "FHIR R4", "Observation"],
       "support": "subset",
-      "use": "In the viewer, check a single final or corrected quantity or explicit absence. Use the local FHIR adapter for supported components, methods, qualitative findings and report identifiers.",
+      "use": "Choose Basic results only for a simple final or corrected quantity or explicit absence. Full record and the local adapter can preserve supported components, methods, qualitative findings and report identifiers.",
       "rights": "HL7 publishes the R4 specification under CC0. Separate terms can apply to terminology and trademarks. Only original reader code and fiction ship.",
       "rightsUrl": "https://hl7.org/fhir/R4/license.html",
       "fallback": "Inspect the original for unsupported fields, missing references and uncertain timing. Keep unresolved observations out of numerical comparisons."
@@ -54,7 +54,7 @@
       "definition": "An envelope for a set of resources. Its type determines what the entries mean.",
       "hierarchy": ["Exchange", "FHIR R4", "Bundle", "Patient context", "Resources"],
       "support": "subset",
-      "use": "Direct viewer intake accepts a collection of supported observations. The local adapter can prepare selected resources from collection, document and searchset bundles. Check subject, issuer, encounter references and omissions in the preview.",
+      "use": "In the viewer, Full record reads supported collection, document and searchset bundles. Review linked visits, reports, episodes and medication records. The optional local adapter prepares equivalent packages. Check subject, issuer, encounter references and omissions in the preview.",
       "rights": "HL7 publishes the R4 specification under CC0. Preserve separate third-party terms. No official package, validator or value set ships.",
       "rightsUrl": "https://hl7.org/fhir/R4/license.html",
       "fallback": "Reject mixed charts. Retain source references and check the original export for missing pages, attachments, unsupported records and later corrections."

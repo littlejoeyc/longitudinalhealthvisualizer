@@ -33,7 +33,9 @@ const Journey = (() => {
       v.flags = v.rows.filter(flagged).length;
       v.missing = v.rows.length - v.labs - v.other;
       v.label = v.record.topic && v.record.topic !== v.kind ? v.record.topic : v.record.specialty || v.kind;
-      v.search = [v.kind, date(v.date), v.end, ...[v.record,...v.notes].flatMap(n =>
+      v.episodeId = x.data.ledger ? Ledger.encounter(x.data, v.record).episodeId : '';
+      v.episode = v.episodeId && Ledger.episodeNote(x.data, v.episodeId);
+      v.search = [v.kind, date(v.date), v.end, v.episode?.source, v.episode?.text, ...[v.record,...v.notes].flatMap(n =>
         [n.date, n.kind, n.text, n.specialty, n.author, n.source, n.topic, n.status]),
         ...v.rows.map(testText), ...v.reviews.map(({note}) => note.review.name)
       ].join(' ').toLowerCase();
@@ -148,6 +150,15 @@ const Journey = (() => {
         return control('btn quiet small', {disabled:!target, onclick:() => choose(target.id),
           'aria-label':target && join([label, date(target.date), target.label])}, label);
       }
+      const related = v.episodeId ? items.filter(other=>other.id!==v.id && other.episodeId===v.episodeId)
+        .sort((a,b)=>oldest(a,b)) : [];
+      const episode = (v.episode || related.length>0) && el('details', {class:'jy-episode'},
+        el('summary',{},join(['Episode of care', count(related.length+1,'linked visit')])),
+        div('stack', v.episode ? div('stack',line(v.episode.text,'pre'),
+          div('row',button('Open episode note',()=>x.noteDetail(v.episode),'small','note')))
+          : line('The visits share an episode identifier. No separate episode summary was supplied.'),
+          !!related.length && line('Other visits the source links to this episode'),
+          div('row',related.map(other=>button(join([date(other.date),other.label]),()=>choose(other.id,true),'small')))));
       const body = div('stack jy-records');
       const nav = el('nav', {class:'tabs jy-tabs', 'aria-label':'Visit records'});
       const parts = [
@@ -172,7 +183,7 @@ const Journey = (() => {
           line(join([...new Set([n.specialty, n.source, countRows(v)])]))),
         div('row between', button('Open visit note', () => x.noteDetail(n), 'small', 'note'),
           x.check('Include visit note in summary', x.include(n, join([n.date, v.label])))),
-        nav, body);
+        episode, nav, body);
       show(s.section || (v.notes.length || v.reviews.length ? 'care' : v.rows.length ? 'results' : 'compare'),false);
     }
 
@@ -319,6 +330,7 @@ const Journey = (() => {
           selected.ids.add(v.id);
           selected.test = s.test;
           selected.days = days;
+          x.rememberVisits?.();
           x.go('episodes');
         }
         const first = grouped.get(s.test).find(row => row.unit) || grouped.get(s.test)[0];
@@ -329,8 +341,8 @@ const Journey = (() => {
             button('Add to Compare visits',includeVisit,'small'),button('Open in Trends',plot,'small','chart'))),
           div('jy-phases',phase(before.length > 1 ? 'Before · latest first' : 'Before',before),
             phase('Visit dates',rows.filter(r => r.date >= v.date && r.date <= v.end)),
-            phase('After',rows.filter(r => r.date > v.end))),
-          line('Only records marked “Linked to visit” belong to this visit. Timing alone cannot show what caused a change.'));
+            phase('Later dates',rows.filter(r => r.date > v.end))),
+          line('Later dates can include a hospital stay or another visit. Use Compare visits to check a linked follow-up. Timing alone cannot show what caused a change.'));
       }
       draw();
       return div('stack jy-group',line(v.rows.length

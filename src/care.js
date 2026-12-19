@@ -175,6 +175,23 @@ const Care = (() => {
     const {el, div, line, title, button, join} = x;
     const items = entries(x.data.notes);
     const reviewed = items.filter(item => !item.issue).length;
+    const sourceTypes = new Map([['MedicationAdministration','Administration records'],['MedicationRequest','Orders and requests'],['MedicationStatement','Statements about use']]);
+    const records = [...sourceTypes].map(([name,caption])=>[caption,x.data.notes.filter(n=>
+      !n.review && x.sourced?.(n) && n.source?.startsWith(name+'/'))]).filter(([,group])=>group.length);
+    const sources = !!records.length && div('stack',
+      title('Medication records from the chart','h3'),
+      line('Check the status on each source. Orders include cancelled requests. For completed administrations, open Compare treatment dates above.'),
+      records.map(([caption,group]) => {
+        const body=div('stack');
+        const details=el('details',{},el('summary',{},caption+' ('+group.length+')'),body);
+        details.addEventListener('toggle',()=>{
+          if(!details.open || body.childElementCount) return;
+          const sorted=[...group].sort((a,b)=>b.date.localeCompare(a.date));
+          for (const n of sorted) body.append(button(join([n.date||'Date unclear',n.status||'Status unclear',
+            n.topic || n.text.split('\n')[1] || n.source]),()=>x.noteDetail(n),'small'));
+        });
+        return details;
+      }));
     const fictional = x.demo && items.some(item => item.example);
     const sections = states.map(([id, text]) => [id, text, items.filter(item => item.state === id)]);
     const body = div('stack');
@@ -218,17 +235,18 @@ const Care = (() => {
             button('Add review', () => edit(x), 'primary small'))),
         line('These labels describe what was recorded on each date. An order alone cannot tell you what was taken. Confirm the latest plan with the care team.'),
         fictional && line('These fictional labels and questions come from the example. They do not record your approval. In the editable viewer, compare current entries with their sources before using the questions.'),
+        sources,
         items.length > 0 && div('row between', controls, div('care-search', search, status)),
         items.length > 0 && line(fictional
           ? join([reviewed + ' fictional reviews with matching sources', (items.length - reviewed) + ' unmatched'])
           : join([reviewed + ' linked and compared', (items.length - reviewed) + ' to review', 'Discussion order is yours'])),
         el('details', {}, el('summary', {}, 'What this review covers'),
           div('stack',
-            line('This list includes saved reviews and notes labeled Medication. A note linked to a review appears as its source. Other notes and results are not scanned for treatments.'),
+            line('The review list includes saved reviews and notes labeled Medication. A note linked to a review appears as its source. Chart records and reviews can refer to the same event.'),
             line('Each comparison covers one version of a dated source. New information elsewhere may change the plan. This tool cannot check for interactions, confirm a dose or assess urgency.'),
             line('Entries are sorted by discussion priority, then by review date, newest first. A shared history label groups earlier records.')))),
-      items.length ? body : div('panel empty', title('No medication entries yet', 'h3'),
-        line('Start with a dated note from a visit or a family observation. Link it to a review and leave uncertain details blank.'),
+      items.length ? body : div('panel empty', title('No saved reviews or medication notes yet', 'h3'),
+        line(records.length ? 'Use the dated records above to check what was ordered, reported or given.' : 'Start with a dated note from a visit or a family observation. Link it to a review and leave uncertain details blank.'),
         button('Clinical Notes', () => x.go('notes'), 'small')));
   }
 

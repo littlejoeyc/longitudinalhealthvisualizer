@@ -11,8 +11,7 @@ const root = fs.realpathSync(path.resolve(__dirname,'..'));
 const parent = fs.realpathSync(os.tmpdir());
 assert.ok(parent !== root && !parent.startsWith(root+path.sep), 'Use a temporary directory outside the checkout.');
 assert.ok(fs.existsSync(path.join(root,'gallery','data')), 'Use the full checkout with the public gallery.');
-const temp = fs.mkdtempSync(path.join(parent,'lhv-practice-'));
-const viewerDir = path.join(temp,'viewer');
+let temp;
 
 function python(...args) {
   return execFileSync('python3',['-B',...args],{cwd:root,encoding:'utf8',stdio:['ignore','pipe','pipe']});
@@ -211,7 +210,8 @@ async function practice(html,url) {
      assert(!d.querySelector('input[type=file],input[type=password],[data-action=new],[data-action=open]'));
      assert(![...d.querySelectorAll('button')].some(b=>
        ['My focus','Start a record','Save encrypted file','Add data','Export all results',
-         'Export comparison','Correct result','Add note'].includes(b.textContent.trim())));
+         'Export for re-import','Export comparison','Correct result','Add note','Edit note','Add a visit question',
+         'Link to a visit','Change visit link','Choose mapping file'].includes(b.textContent.trim())));
    };
    // Revisit the first case in the same document to detect stale search and selection state.
    for(const button of [...cases,cases[0]]){
@@ -254,8 +254,17 @@ async function practice(html,url) {
      tab('History');
      assert(dash.textContent.includes(id==='gut'?'Replaced results':'No replaced results'));
      if(id==='gut')history();
-     medication(id,true);
-     await brief(id,true);
+     medication(id,true);isolated();
+     for(const label of ['Clinical Notes','Calculations','About this site','Results']) {
+       tab(label);isolated();
+     }
+     // Read-only result details and linked visits must never expose editing.
+     one('tbody tr td:nth-child(2) button',dash).click();
+     assert.equal(one('h2',dialog).textContent,'Result details');
+     isolated();click('Done',dialog);
+     click('View linked visit',dash);
+     assert(dialog.open);isolated();click('Done',dialog);
+     await brief(id,true);isolated();
      scatter(id);
      assert(dash.textContent.includes(question));
      isolated();
@@ -433,7 +442,10 @@ assert any(r['phase_change']==sys.argv[1] for r in rows)`,{gut:'+6',move:'-38',h
    throw e;
  } finally{dom.window.close()}
 }
-(async()=>{
+module.exports = {screen};
+if (require.main === module) (async()=>{
+ temp = fs.mkdtempSync(path.join(parent,'lhv-practice-'));
+ const viewerDir = path.join(temp,'viewer');
  try{
    console.log(python('scripts/build.py',viewerDir).trim());
    const gallery=path.join(viewerDir,'Practice-Gallery.html');

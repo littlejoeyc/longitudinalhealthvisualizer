@@ -115,7 +115,7 @@ const Client = (() => {
     const h = el('h2', { id: 'dialog-title', tabindex: '-1' }, heading);
     dialog.replaceChildren(div('dialog-body stack',
       div('dialog-head row between', h, iconButton('Close', dismiss, 'close')),
-      !demo && Ledger.practice(data) && line('Fictional practice · Use invented details only. Keep personal data out of this record.', 'notice'),
+      !demo && Ledger.labeled(data) && line('Fictional practice · Use invented details only. Keep personal data out of this record.', 'notice'),
       body));
     if (!dialog.open) dialog.showModal();
     dialog.scrollTop = 0;
@@ -216,7 +216,7 @@ const Client = (() => {
     }
     modal('Lock and close?', div('stack',
       line(dirty ? 'Unsaved changes will be lost.' : 'Check that your latest .lhv file is saved before closing.', 'notice'),
-      line('Lock clears the open record and visit selections from this page. To return, open a saved .lhv file with its passphrase.'),
+      line('Lock clears this page. Reopen a saved .lhv file to restore the record and saved selections. Visit-only questions will be lost.'),
       div('actions', button('Cancel', dismiss, 'quiet'), button('Save first', saveFile, '', 'save'),
         button('Lock and close', exit, 'danger', 'lock'))));
   }
@@ -228,15 +228,93 @@ const Client = (() => {
   });
   window.addEventListener('pagehide', reset);
 
+  // Keep presentation choices out of the clinical record while editing.
+  // Only explicit actions count. A suggested comparison, search, visit-only
+  // question or treatment checkbox must stay out of the encrypted file.
+  function markDirty() {
+    if (active && !demo && !dirty) {
+      dirty = true;
+      renderHeader();
+    }
+  }
+  function rememberVisits() {
+    state.keepVisits = true;
+    state.episodesStale = !state.episodes.test;
+    markDirty();
+  }
+  function rememberTreatment(choice) {
+    const was = state.treatment;
+    state.treatment = choice && {start:choice.start,role:choice.role,end:choice.end || null,
+      endRole:choice.endRole || '',test:choice.test,days:choice.days};
+    state.treatmentStale = false;
+    if (JSON.stringify(was || null) !== JSON.stringify(state.treatment)) markDirty();
+  }
+  function rememberAdministrations(choice) {
+    const was = state.administrations;
+    state.administrations = choice && {ids:[...choice.ids],keys:[...choice.keys]};
+    state.administrationsStale = false;
+    if (JSON.stringify(was || null) !== JSON.stringify(state.administrations)) markDirty();
+  }
+  function resetViews() {
+    const {keepVisits,episodes,episodesStale,treatment,treatmentStale,administrations,administrationsStale} = state;
+    state = {keepVisits,episodes,episodesStale,treatment,treatmentStale,administrations,administrationsStale};
+  }
+  function recordForSave() {
+    const record = {...data,patient:alias()}, choices = {};
+    if (picked.size) choices.brief = {
+      rows:data.rows.filter(r => picked.has(r)).map(r => Vault.rowRef(data,r)),
+      notes:data.notes.filter(n => picked.has(n)).map(Vault.noteRef)
+    };
+    const refs = new Map(data.notes.map(n => [n.id,Vault.noteRef(n)]));
+    const ref = id => refs.get(id);
+    if (state.keepVisits) {
+      const {ids,test,days,linked,pairs} = state.episodes;
+      choices.visits = {ids:Array.from(ids,ref),test,days,linked,
+        pairs:Array.from(pairs || [],pair => pair.map(ref)),stale:!!state.episodesStale};
+    }
+    if (state.treatment) {
+      const {start,role,end,endRole,test,days} = state.treatment;
+      choices.treatment = {start:Vault.noteRef(start),role,end:end ? Vault.noteRef(end) : '',endRole,test,days};
+    }
+    if (state.administrations) {
+      const {ids,keys} = state.administrations;
+      choices.administrations = {ids:ids.map(ref),keys:[...keys]};
+    }
+    if (Object.keys(choices).length) record.choices = choices;
+    return record;
+  }
+  function restoreChoices({brief,visits,treatment,administrations}) {
+    const notes = new Map(data.notes.map(n => [Vault.noteRef(n),n]));
+    const id = key => notes.get(key).id;
+    if (brief) {
+      const rows = new Set(brief.rows);
+      for (const r of data.rows) if (rows.has(Vault.rowRef(data,r))) picked.add(r);
+      for (const key of brief.notes) picked.add(notes.get(key));
+    }
+    if (visits) {
+      const {ids,test,days,linked,pairs,stale} = visits;
+      state.keepVisits = true;
+      state.episodesStale = stale;
+      state.episodes = {ids:new Set(ids.map(id)),test,days,linked,pairs:new Map(pairs.map(pair => pair.map(id)))};
+    }
+    if (treatment) {
+      const {start,role,end,endRole,test,days} = treatment;
+      state.treatment = {start:notes.get(start),role,end:notes.get(end) || null,endRole,test,days};
+    }
+    if (administrations) state.administrations = {ids:administrations.ids.map(id),keys:[...administrations.keys]};
+  }
+
   function start(record, isDemo, practice=null) {
     reset();
+    const {choices,...clinical} = record;
     // Add random link targets only after authenticating the original version.
-    data = { ...record, patient: record.patient || record.rows[0]?.patient, notes: record.notes.map(n => ({
+    data = { ...clinical, patient: record.patient || record.rows[0]?.patient, notes: record.notes.map(n => ({
       ...n, id: n.id || Vault.newId(), revision: n.revision || Vault.newId()
     })) };
     demo = isDemo;
     active = true;
     applyLinks();
+    if (choices && !demo) restoreChoices(choices);
     if (data.focus) restoreFocus();
     if (!data.rows.length) view = 'notes';
     if (practice) {
@@ -274,7 +352,7 @@ const Client = (() => {
     modal('Save encrypted file', form('Download .lhv', async () => {
       try {
         if (pass.value !== repeat.value) throw Error('Passphrases do not match.');
-        const sealed = await Vault.seal({ ...data, patient: alias() }, pass.value);
+        const sealed = await Vault.seal(recordForSave(), pass.value);
         return () => {
           // Some browsers append a counter after the extension on collisions.
           // Use a new opaque name for each download, including retries.
@@ -282,7 +360,7 @@ const Client = (() => {
           const retry = () => {
             const bytes = crypto.getRandomValues(new Uint8Array(6));
             const suffix = Array.from(bytes, n => n.toString(16).padStart(2, '0')).join('');
-            const name = (Ledger.practice(data) ? 'fictional-practice-record-' : 'record-') + suffix + '.lhv';
+            const name = (Ledger.labeled(data) ? 'fictional-practice-record-' : 'record-') + suffix + '.lhv';
             filename.textContent = 'Look for ' + name + ' in your downloads.';
             download(name, sealed, 'application/octet-stream');
           };
@@ -302,7 +380,8 @@ const Client = (() => {
       } finally {
         pass.value = repeat.value = '';
       }
-    }, line('Save a fresh copy after each change. The file includes all results, notes and correction history. Visit selections are temporary.'),
+    }, line('The file includes all results, notes, correction history and My focus. It keeps your visit comparisons, confirmed visit pairs, completed treatment comparison choices and the results and notes selected for your brief.'),
+    line('Visit-only questions and source confirmations for treatment comparisons stay out of the file.'),
     field('New passphrase · at least 12 characters', pass), field('Repeat passphrase', repeat),
     line('Use a long, unique passphrase. A lost passphrase cannot be recovered.', 'notice')));
   }
@@ -375,9 +454,71 @@ const Client = (() => {
     if (!visits.length) return div('panel stack',title('Add a visit to start your timeline'),
       line('In Clinical Notes, choose Visit or Episode and enter its exact date. Keep approximate dates as notes.'),
       !demo && button('Add an entry',()=>addData('note'),'primary'));
-    return div('stack',line('Use a result’s detail window to link it to a documented visit. The comparison view also shows nearby dates.'),
+    return div('stack',line(demo ? 'The comparison view also shows nearby dates.' :
+      'In Results, choose Link to a visit under the collection date when the source confirms a connection. Compare visits also shows nearby results.'),
       Journey.view(context(),{key:'session',question:data.focus?.question || 'Care timeline',visits,stories:state.practice?.stories || Insights.stories(data,visits),
       focus:groupRows().filter(g=>state.trendKeys?.includes(g.key)).map(g=>g.test)}));
+  }
+  // Package validation rebuilds even unchanged objects. Rebind only exact
+  // copies, including source metadata. An issuer might reuse an old revision
+  // string for a corrected note or a different encounter interval.
+  function refreshChoices(previous) {
+    if (!state.keepVisits) delete state.episodes;
+    if (!picked.size && !state.keepVisits && !state.treatment && !state.administrations) return '';
+    const same = (a,b) => a === b || JSON.stringify(a) === JSON.stringify(b);
+    const notes = new Map(data.notes.map(n => [n.id,n]));
+    const unchanged = new Map();
+    for (const n of previous.notes) {
+      const copy = notes.get(n.id);
+      if (copy && same(n,copy) && same(Ledger.encounter(previous,n),Ledger.encounter(data,copy)))
+        unchanged.set(n.id,copy);
+    }
+    const before = picked.size;
+    if (before) {
+      const rows = new Map(data.rows.map(r => [Ledger.key(data,r),r]));
+      const keep = new Set();
+      for (const n of previous.notes) if (picked.has(n) && unchanged.has(n.id)) keep.add(unchanged.get(n.id));
+      for (const r of previous.rows) if (picked.has(r)) {
+        const copy = rows.get(Ledger.key(previous,r));
+        if (copy && same(r,copy) && same(Ledger.meta(previous,r),Ledger.meta(data,copy))) keep.add(copy);
+      }
+      picked = keep;
+    }
+    const removed = before - picked.size;
+    let message = removed ? ' ' + removed + ' removed from visit summary.' : '';
+    const series = new Set(data.rows.map(seriesKey));
+    if (state.keepVisits) {
+      const s = state.episodes;
+      let changed = false;
+      for (const id of s.ids) if (!unchanged.has(id)) { s.ids.delete(id); changed = true; }
+      for (const [id,follow] of s.pairs || []) if (!unchanged.has(id) || !unchanged.has(follow)) {
+        s.pairs.delete(id);
+        changed = true;
+      }
+      if (s.test && !series.has(s.test)) { s.test = ''; changed = true; }
+      if (changed) {
+        state.episodesStale = true;
+        message += ' Recheck changed selections in Compare visits.';
+      }
+    }
+    const t = state.treatment;
+    if (t) {
+      const start = unchanged.get(t.start.id), end = t.end && unchanged.get(t.end.id);
+      if (start && (!t.end || end) && series.has(t.test) && Vault.treatmentSources(data.notes,{...t,start,end}))
+        state.treatment = {...t,start,end};
+      else {
+        state.treatment = null;
+        state.treatmentStale = true;
+        message += ' Choose treatment dates again.';
+      }
+    }
+    const a = state.administrations;
+    if (a && (a.ids.some(id => !unchanged.has(id)) || a.keys.some(key => !series.has(key)))) {
+      state.administrations = null;
+      state.administrationsStale = true;
+      message += ' Choose administrations again.';
+    }
+    return message;
   }
   function commit(next, target, message, selected) {
     if (demo) return;
@@ -400,12 +541,11 @@ const Client = (() => {
       if (invalidated) message += ' Recheck the current medication entries against the updated record.';
     }
     dismiss();
+    const previous = data;
     data = retainLinks(next);
     applyLinks();
     dirty = active = true;
-    for (const item of picked) {
-      if (!data.rows.includes(item) && !data.notes.includes(item)) picked.delete(item);
-    }
+    message += refreshChoices(previous);
     if (drafts.size) {
       drafts.clear();
       message += ' Review visit questions again after this change.';
@@ -490,10 +630,17 @@ const Client = (() => {
   function noteDetail(n) {
     if (n.review) { dismiss(); go('meds'); return; }
     const visit = n.visitId && data.notes.find(v => v.id === n.visitId && ['Visit','Episode'].includes(v.kind));
+    const linkedEpisode=Ledger.episodeNote(data, Ledger.encounter(data,n).episodeId);
+    const related = sourced(n) && n.source?.startsWith('EpisodeOfCare/')
+      ? data.ledger.encounters.filter(e=>Ledger.episodeNote(data,e.episodeId)===n)
+        .map(e=>data.notes.find(item=>item.id===e.id)).filter(Boolean).sort((a,b)=>a.date.localeCompare(b.date)) : [];
     modal(n.kind, div('stack', line(join([n.date || 'Date unclear', n.status, n.topic])),
       line(n.text,'pre'), line(join([n.source, n.author, n.specialty]) || 'No source details recorded.'),
       data.ledger?.origins && sourced(n) && line(join([Ledger.origin(data,n.id)?.issuer, Ledger.origin(data,n.id)?.originalId])),
       n.visitId && (visit ? button('Open linked ' + visit.kind.toLowerCase(), () => noteDetail(visit)) : line('Linked visit unavailable.')),
+      linkedEpisode && button('Open episode of care',()=>noteDetail(linkedEpisode),'small'),
+      !!related.length && div('stack', title('Visits in this episode','h3'),
+        related.map(item=>button(join([item.date,Ledger.encounter(data,item).kind,item.topic]),()=>noteDetail(item),'small'))),
       check('Include the note text in my visit summary', include(n, n.kind)),
       sourced(n) && line(protectedMessage),
       div('actions', !demo && !sourced(n) && button('Edit note', () => editNote(n), '', 'edit'),
@@ -510,18 +657,81 @@ const Client = (() => {
         else reset();
       }, 'danger', 'trash'))));
   }
+  // A changed collection key would look like a new draw in the import review.
+  // Correct only the selected row, retaining its former details in History.
+  function reviewCorrection(previous, row, back) {
+    const original = data;
+    const next = Vault.repair(original, previous, row);
+    const before = visitKey(previous);
+    const link = original.links?.find(l => l.key === before);
+    const visit = link && original.notes.find(n => n.id === link.visitId && isEncounter(n));
+    if (link && !visit) throw Error('Recheck the missing visit link before correcting this result.');
+    const decision = link && select('Documented visit link', [['', 'Choose what to do with this link'],
+      ['keep', 'Keep the link and lab setting'], ['remove', 'Remove the link and lab setting']], '');
+    if (decision) decision.required = true;
+    const changed = {
+      date:'Collection date', time:'Time', source:'Source or lab', test:'Test name',
+      specimen:'Specimen', panel:'Panel', code:'Code', status:'Reported status', value:'Result',
+      unit:'Unit', low:'Reference low', high:'Reference high', flag:'Reported flag', note:'Report note'
+    };
+    const value = text => text ? div('pre', text) : el('em', {}, 'Blank');
+    const changes = Object.entries(changed).filter(([key]) => previous[key] !== row[key])
+      .map(([key,label]) => el('tr', {}, el('th', {scope:'row'}, label),
+        cell(value(previous[key])), cell(value(row[key]))));
+    const entry = {kind:'new', row, index:-1};
+    // An earlier version can match at the same time as a different current draw.
+    const matches = [{rows:original.rows.filter(r => r !== previous), history:[]},
+      {rows:[], history:original.history}].map(set => Intake.analyze(set, [entry]).get(entry))
+      .filter(Boolean).map(match => ({...match, verified:input('checkbox', {required:true})}));
+    const confirm = input('checkbox', {required:true});
+    const lost = original.focus && next.focus.keys.length < original.focus.keys.length;
+    const outside = original.focus?.start && (row.date < original.focus.start || row.date > original.focus.end);
+    modal('Review correction', form('Apply correction', () => {
+      if (data !== original) throw Error('The open record changed. Reopen the result and check it again.');
+      if (!confirm.checked || matches.some(m => !m.verified.checked))
+        throw Error('Verify the correction against the original report.');
+      if (link && !['keep','remove'].includes(decision.value)) throw Error('Review the visit link before applying.');
+      const keep = decision?.value === 'keep';
+      const reviewed = keep ? {...next, links:[...next.links, {...link, key:visitKey(row)}]} : next;
+      validateSize(reviewed);
+      Vault.record(reviewed);
+      const outcome = link ? (keep ? ' Visit link kept.' : ' Visit link removed.') : '';
+      return () => commit(reviewed, 'trends',
+        'One result corrected. The previous version is in History.' + outcome + ' Save a new encrypted copy.', row);
+    }, div('row between', line('Record · ' + row.patient, 'eyebrow'),
+      button('Back to entry', back, 'small quiet', 'back')),
+    table('Changes to this result', ['Field', 'Current', 'Proposed'], changes),
+    div('panel stack', line('After correction', 'eyebrow'), summaryOf(row)),
+    previous.status === 'corrected' && row.status !== 'corrected' &&
+      line('The current report is marked corrected. Check that you have the latest version.', 'notice'),
+    matches.map(match => div('panel stack', tag(match.from === 'history' ? 'Check an earlier version' : 'Check another current result', true),
+      line(match.reason), summaryOf(match.row),
+      check(match.from === 'history' ? 'I verified this correction against the latest report.'
+        : 'I verified that the other result is a separate measurement.', match.verified))),
+    line('This replaces one result. The previous version moves to History and stays out of charts and visit summaries.', 'notice'),
+    visit && div('panel stack', title('Current visit link', 'h3'),
+      line(join([visit.date, visit.through, visit.encounterKind || visit.kind, visit.topic, visit.source,
+        link.lab ? 'Marked as a lab result' : 'No lab designation'])),
+      el('details', {}, el('summary', {}, 'Visit note'), line(visit.text, 'pre')),
+      line('Keep this link only if the report connects this measurement to this visit.'),
+      field('Documented visit link', decision)),
+    picked.has(previous) && line('Select the corrected result again to include it in your visit summary.'),
+    lost && line('The previous test will leave My focus because no matching results remain. Check your saved tests.'),
+    outside && line('The corrected date falls outside the dates saved in My focus.'),
+    check('I checked the report and confirmed this is the same measurement for the same child.', confirm)), true);
+  }
   function manualForm(previous, back) {
     const controls = {};
-    const textField = (key, name, max, options = {}, fixed = false) => {
+    const textField = (key, name, max, options = {}) => {
       const control = input('text', { maxlength: max, value: previous?.[key] || '', ...options,
-        readonly: (fixed && previous != null) || (key === 'patient' && !!alias()) });
+        readonly: key === 'patient' && !!alias() });
       controls[key] = control;
       return field(name, control);
     };
     const tests = [...new Set([...Catalog.examples, ...data.rows.map(row => row.test)])];
     const required = { required: true };
     controls.status = select('Result status', [['final', 'Final'], ['corrected', 'Corrected'], ['missing', 'Missing']],
-      previous ? (previous.status === 'missing' ? 'missing' : 'corrected') : 'final', toggleMissing);
+      previous?.status || 'final', toggleMissing);
     controls.note = el('textarea', { maxlength: 2000, rows: 2 }, previous?.note || '');
     function toggleMissing() {
       const missing = controls.status.value === 'missing';
@@ -533,46 +743,101 @@ const Client = (() => {
       for (const [key, control] of Object.entries(controls)) {
         raw[key] = key === 'value' && controls.status.value === 'missing' ? '' : control.value;
       }
+      // A textarea normalizes line endings. Keep an untouched report note exact.
+      if (previous && raw.note === previous.note.replace(/\r\n?/g, '\n')) raw.note = previous.note;
       const row = Intake.row(raw);
       checkAlias(row.patient);
+      if (previous && (!data.rows.includes(previous) || sourceInfo(previous).id))
+        throw Error('Reopen an editable result before making a correction.');
+      if (previous && visitKey(previous) !== visitKey(row))
+        return () => reviewCorrection(previous, row, back);
       const stage = data.ledger ? Ledger.stage(data,[row]) : Intake.stage(data.rows, [row]);
-      if (previous && stage[0].index !== data.rows.indexOf(previous))
-        throw Error('The patient, collection details and source must stay the same for a correction.');
       return () => review(stage, back);
-    }, line(previous ? 'Check the replacement against the original report. Collection details stay fixed.'
+    }, line(previous ? 'Check the collection details and status against the original report. For a separate draw, cancel and choose Add data.'
         : 'Copy one reported result exactly. Use a note for an estimate or a value you remember.'),
     div('grid two',
-      textField('patient', 'Record alias *', 80, { ...required, value: alias(), placeholder: 'One alias per child' }, true),
-      textField('source', 'Source or lab *', 160, required, true)),
-    div('grid two', textField('date', 'Collection date *', 10, { ...required, type: 'date' }, true),
-      textField('time', 'Time (24-hour clock)', 24, { placeholder: 'HH:MM' }, true)),
-    div('grid two', textField('test', 'Test name *', 160, { ...required, list: 'test-names' }, true),
+      textField('patient', 'Record alias *', 80, { ...required, value: alias(), placeholder: 'One alias per child' }),
+      textField('source', 'Source or lab *', 160, required)),
+    div('grid two', textField('date', 'Collection date *', 10, { ...required, type: 'date' }),
+      textField('time', 'Time (24-hour clock)', 24, { placeholder: 'HH:MM' })),
+    div('grid two', textField('test', 'Test name *', 160, { ...required, list: 'test-names' }),
       field('Result status *', controls.status)),
     el('datalist', { id: 'test-names' }, tests.map(value => el('option', { value }))),
     div('grid three', textField('value', 'Result *', 32, { placeholder: 'Include < or > if shown' }),
       textField('unit', 'Unit *', 48), textField('flag', 'Reported flag', 80)),
     div('grid two', textField('low', 'Reference low', 32), textField('high', 'Reference high', 32)),
     el('details', { open: !!previous }, el('summary', {}, 'Specimen, panel, code and report note'),
-      div('stack', div('grid three', textField('specimen', 'Specimen', 160, {}, true),
-        textField('panel', 'Panel', 160, {}, true), textField('code', 'Code', 160, {}, true)),
+      div('stack', div('grid three', textField('specimen', 'Specimen', 160),
+        textField('panel', 'Panel', 160), textField('code', 'Code', 160)),
       field('Report note (private)', controls.note))),
     line('Use the same alias and source spelling each time. Include the time to distinguish separate draws. Missing results need no value or unit.'));
     toggleMissing();
     return f;
   }
   function editResult(row) {
-    if (demo) return;
+    if (demo || !data.rows.includes(row)) return;
+    if (sourceInfo(row).id) return notify(protectedMessage);
     const show = () => modal('Correct result', draft, true);
     const draft = manualForm(row, show);
     show();
   }
-  function importForm(fhir, back) {
+  function importForm(fhir, back, packageContext) {
+    const system = fhir && input('text', {maxlength:256,autocapitalize:'off',placeholder:'Usually detected from the export'});
+    const label = fhir && input('text', {maxlength:512,placeholder:'FHIR export'});
+    const source = fhir && el('details', {}, el('summary', {}, 'Source details if needed'),
+      div('stack',line('The viewer reads the issuing system from the file when possible. If the file only uses local identifiers, verify the system with the provider and use the same label for every update.'),
+        field('Issuing system',system),field('Document label',label),
+        line('You can usually leave the document label blank. Reuse a custom label when repeating the same export. Leave out names and sign-in links.')));
+    const hint = fhir && line('Import supported results, visits, reports, episodes and medication records together. Nothing is added until you check the source and confirm.');
+    const mode = fhir && select('FHIR import type', [['full','Full record · FHIR R4'],['basic','Basic results only']], 'full',()=>{
+      const basic=mode.value==='basic';
+      source.hidden=basic;
+      hint.textContent=basic ? 'Use a single Observation or a collection of simple results up to 4 MiB. Visit links, panels and medication records require Full record.'
+        : 'Review supported entries from one FHIR R4 export up to 16 MiB. Confirm the person and source before applying.';
+    });
     const file = input('file', { accept: fhir ? '.json,application/json' : '.csv,text/csv', required: true });
     return form('Review file', async current => {
       if (Ledger.practice(data)) throw Error('Use a matching fictional package for updates to this practice record.');
+      // The analysis export can exceed the intake limit. Inspect only its
+      // header in that case, without raising the limit or parsing a partial file.
+      const selected = file.files[0];
+      if (fhir && mode.value==='full') {
+        const raw = await readFile(file,16);
+        if (!current()) return;
+        if (!globalThis.crypto?.subtle) throw Error('Use a full browser with Web Crypto to check and save this record.');
+        if (/^[\s\uFEFF]*\{\s*"format"\s*:\s*"lhv-intake-1"/.test(raw))
+          throw Error('This is a prepared package. Choose Package and select this file again.');
+        const issuer=system.value.trim();
+        if (issuer && (/[?#@]/.test(issuer) || /^(?!https:)[a-z][a-z0-9.+-]*:\/\//i.test(issuer))) {
+          source.open=true;
+          throw Error('Use a verified system label or an HTTPS service base without sign-in details, parameters or fragments.');
+        }
+        let pkg;
+        try {
+          pkg=await Fhir.parse(raw,{issuer,document:label.value.trim()||'FHIR export'});
+        } catch (err) {
+          if (!current()) return;
+          if (/issuer|system label|server base|namespace/i.test(err.message)) source.open=true;
+          throw Error(err.message+' No changes were made. Check Source details if needed. For a single simple Observation, choose Basic results only.');
+        }
+        if (!current()) return;
+        return PackageReview.stage(packageContext,pkg);
+      }
+      if (!fhir && selected?.size > 4 * 1024 * 1024) {
+        const prefix = await selected.slice(0, 4096).text().catch(() => '');
+        if (!current()) return;
+        Insights.checkCsvHeader(prefix);
+      }
       const text = await readFile(file, 4);
       if (!current()) return;
-      const rows = fhir ? Intake.fhir(text) : Intake.csv(text);
+      if (!fhir) Insights.checkCsvHeader(text);
+      let rows;
+      if (fhir) {
+        try { rows = Intake.fhir(text); }
+        catch (err) {
+          throw Error(err.message + ' For visits, panels or reports, choose Full record on this tab. Keep the original file intact.');
+        }
+      } else rows = Intake.csv(text);
       if (!rows.length) throw Error('No results found in this file.');
       if (rows[0].patient === demoAlias && active)
         throw Error('Patient/Demo is reserved. Save and lock this record before previewing the supplied examples.');
@@ -590,30 +855,34 @@ const Client = (() => {
       const stage = data.ledger ? Ledger.stage(data,rows) : Intake.stage(data.rows, rows);
       return () => review(stage, back, fhir);
     }, title(fhir ? 'FHIR JSON' : 'CSV results', 'h3'),
-    fhir ? line('Choose one Observation or a collection Bundle of Observations for one Patient/local-id. Use final or corrected quantities. Component panels and unsupported fields may require manual entry.')
-         : div('stack', line('Use the template headers. Include patient, date (YYYY-MM-DD), test, value and source. Numeric results need a unit. For a missing result, leave value blank and use status missing.'),
+    fhir ? div('stack',
+      field('Import type',mode),hint,source)
+         : div('stack', line('Choose a completed template or the CSV from Changes → Export for re-import. Export all results creates a separate analysis file. To reopen a record, choose Open encrypted file for your .lhv.'),
+           line('Use the template headers. Include patient, date (YYYY-MM-DD), test, value and source. Numeric results need a unit. For a missing result, leave value blank and use status missing.'),
            div('row', button('Download CSV template', () => download('results-template.csv', Intake.template, 'text/csv;charset=utf-8'), 'small', 'download'))),
     fhir && line('Different providers may use the same patient ID for different children. Check the source and child before importing.', 'notice'),
     alias() && line('The ' + (fhir ? 'subject reference' : 'patient column') + ' must match ' + alias() + '.', 'notice'),
     field(fhir ? 'FHIR file (.json)' : 'Results file (.csv)', file),
-    line('One child per record. UTF-8 files up to 4 MiB. A record can hold up to 5,000 current results. Review entries before adding them.'));
+    line(fhir ? 'One person per file. Full records can be up to 16 MiB, with at most 5,000 current results and 1,000 clinical entries per record. Use JSON, not a ZIP.'
+      : 'One child per record. UTF-8 files up to 4 MiB. A record can hold up to 5,000 current results. Review entries before adding them.'));
   }
   function addData(initial = 'manual') {
     if (demo) return;
     const drafts = new Map();
     function show(mode) {
       const back = () => show(mode);
-      if (!drafts.has(mode)) drafts.set(mode, mode === 'manual' ? manualForm(null, back)
-        : mode === 'package' ? PackageReview.inputForm({...context(),readFile,pager,checkAlias,validateSize,
+      const packageContext={...context(),readFile,pager,checkAlias,validateSize,
           accept: next => {
             if (next === data) {dismiss(); notify('The current record is unchanged.'); return;}
             const lost = (data.focus?.keys.length||0) - (next.focus?.keys.length||0);
-            state = {}; dayRange = null;
+            resetViews(); dayRange = null;
             commit(next,next.rows.length ? 'changes' : 'notes',
               'Package applied. Save an encrypted copy.' + (lost ? ' Recheck your saved tests.' : ''));
             if (data.focus) restoreFocus();
-          }})
-        : mode === 'note' ? noteForm() : importForm(mode === 'fhir', back));
+          }};
+      if (!drafts.has(mode)) drafts.set(mode, mode === 'manual' ? manualForm(null, back)
+        : mode === 'package' ? PackageReview.inputForm(packageContext)
+        : mode === 'note' ? noteForm() : importForm(mode === 'fhir', back, packageContext));
       const tabs = div('tabs', [['manual', 'Manual'], ['csv', 'CSV'], ['fhir', 'FHIR'], ['package', 'Package'], ['note', 'Note']]
         .filter(([id]) => !Ledger.practice(data) || !['csv','fhir'].includes(id)).map(([id, name]) =>
         el('button', { type: 'button', 'aria-current': String(mode === id), 'aria-pressed': String(mode === id),
@@ -642,29 +911,118 @@ const Client = (() => {
     return div('row between', prev, line('Page ' + (page + 1) + ' of ' + Math.ceil(total / size)), next);
   }
   function review(entries, back, fhir = false) {
+    const original = data;
+    const alerts = Intake.analyze(data, entries);
     const conflicts = entries.filter(e => e.kind === 'conflict');
-    const fresh = entries.filter(e => e.kind === 'new');
+    const possible = entries.filter(e => e.kind === 'new' && alerts.has(e));
+    const fresh = entries.filter(e => e.kind === 'new' && !alerts.has(e));
     const duplicates = entries.filter(e => e.kind === 'duplicate');
-    const ordered = [...conflicts, ...fresh, ...duplicates];
-    const pickedActions = new Map();
+    const decisions = [...conflicts, ...possible];
+    const ordered = [...decisions, ...fresh, ...duplicates];
+    const numbers = new Map(entries.map((e, i) => [e, i + 1]));
+    const links = new Map((data.links || []).map(l => [l.key, l]));
+    const visits = new Map(data.notes.filter(isEncounter).map(n => [n.id, n]));
+    // On a replay after a corrected collection time or label, compare against
+    // the current result using only the stored repair or source identity.
+    const successors = new Map();
+    if (possible.some(e => alerts.get(e).kind === 'replay')) {
+      const byKey = new Map(data.rows.map(r => [visitKey(r), r]));
+      for (const r of data.repairs || []) successors.set(r.index, byKey.get(r.key));
+      const byId = new Map((data.ledger?.results || []).map(r => [r.meta.id, data.rows[r.index]]));
+      for (const r of data.ledger?.archives || []) successors.set(r.index, byId.get(r.meta.id));
+    }
+    // Keep choices across pages. Nothing in the record changes during preview.
+    const choices = new Map(decisions.map(e => {
+      const current = e.kind === 'conflict' && data.rows[e.index];
+      const link = current && links.get(visitKey(current));
+      const alert = alerts.get(e);
+      return [e, { current, link, alert, protectedRow: current && !!sourceInfo(current).id,
+        older: alert?.kind === 'replay' || alert?.kind === 'reverse',
+        action: '', visit: '', verified: false }];
+    }));
     const pageSize = 10;
     const listing = div('stack');
+    const progress = el('p', { class: 'notice', role: 'status' });
     const confirm = input('checkbox', { required: true });
-    const changes = !!(fresh.length + conflicts.length);
+    function resolved(e) {
+      const c = choices.get(e);
+      if (c.action === (c.current ? 'keep' : 'skip')) return true;
+      if (c.older && !c.verified) return false;
+      if (!c.current) return c.action === 'add';
+      return c.action === 'replace' && !c.protectedRow && (!c.link || ['keep','remove'].includes(c.visit));
+    }
+    function update() {
+      const done = decisions.filter(resolved);
+      const added = fresh.length + done.filter(e => choices.get(e).action === 'add').length;
+      const replaced = done.filter(e => choices.get(e).action === 'replace').length;
+      const skipped = duplicates.length + fresh.length + done.length - added - replaced;
+      progress.textContent = join([decisions.length - done.length + ' to resolve', added + ' to add',
+        replaced + ' to replace', skipped + ' to skip across all pages']);
+    }
+    function decide(e) {
+      const {row} = e, c = choices.get(e);
+      const {current, alert, link, protectedRow, older} = c;
+      const corrected = alert?.kind === 'replay' && !current && successors.get(alert.index);
+      const other = current || corrected || alert.row;
+      const label = corrected ? 'Current result after correction' : current ? 'Current result' : alert.from === 'batch' ? 'Incoming #' + (alert.index + 1)
+        : alert.from === 'history' ? 'Earlier result in History' : 'Current result';
+      const caption = alert?.kind === 'replay' ? 'Previously replaced result' : older ? 'Could undo a correction'
+        : current ? 'Same collection details' : 'Possible duplicate';
+      const changes = Object.keys(row).filter(k => row[k] !== other[k]).map(k => {
+        // Optional collection fields otherwise appear without labels in the summary.
+        if (['time', 'code', 'specimen', 'panel'].includes(k)) return k + ' (' + (other[k] || 'blank') + ' → ' + (row[k] || 'blank') + ')';
+        return k;
+      });
+      const name = row.test + ' ' + when(row) + ' · #' + numbers.get(e);
+      const options = current ? [['keep', 'Keep existing result']] :
+        [['skip', 'Skip this entry'], ['add', 'Add as a separate result']];
+      if (current && !protectedRow) options.push(['replace', 'Replace and retain prior result']);
+      const followup = div('stack');
+      function showChecks() {
+        const replacing = c.action === 'replace';
+        const checks = [];
+        if (older && (replacing || c.action === 'add')) {
+          checks.push(check(replacing
+            ? 'I checked the original report and intend to replace the current result with this version.'
+            : 'I checked the original report and confirmed a separate draw despite the match in History.',
+          input('checkbox', {checked: c.verified, onchange: event => { c.verified = event.target.checked; update(); }})));
+        }
+        if (replacing && link) {
+          checks.push(field('Documented visit link', select('Visit link for ' + name,
+            [['', 'Choose what to do with this link'], ['keep', 'Keep the link and lab setting'],
+              ['remove', 'Remove the link and lab setting']], c.visit, event => { c.visit = event.target.value; update(); })));
+        }
+        followup.replaceChildren(...checks);
+        followup.hidden = !checks.length;
+      }
+      const action = select('Decision for ' + name, [['', 'Choose how to resolve'], ...options], c.action, event => {
+        c.action = event.target.value;
+        c.visit = '';
+        c.verified = false;
+        showChecks();
+        update();
+      });
+      showChecks();
+      const visit = link && visits.get(link.visitId);
+      return div('panel stack', tag(caption, true),
+        alert && line(alert.reason, 'notice'),
+        div('grid two', div('stack', line(label, 'eyebrow'), summaryOf(other)),
+          div('stack', line('Incoming #' + numbers.get(e), 'eyebrow'), summaryOf(row))),
+        !!changes.length && line('Different fields · ' + changes.join(', ')),
+        visit && div('stack', line('Current visit link', 'eyebrow'),
+          line(join([visit.date, visit.through, visit.encounterKind || visit.kind, visit.topic, visit.source,
+            link.lab ? 'Marked as a lab result' : 'No lab designation'])),
+          el('details', {}, el('summary', {}, 'Visit note'), line(visit.text, 'pre')),
+          !protectedRow && line('Keep this link only if the report connects this measurement to this visit.')),
+        protectedRow && line(protectedMessage, 'notice'),
+        field(current ? 'Which version should stay current?' : 'Only add a separately documented result', action), followup);
+    }
     function draw(page) {
       const cards = ordered.slice(page * pageSize, (page + 1) * pageSize).map(e => {
+        if (choices.has(e)) return decide(e);
         const row = e.row;
-        if (e.kind === 'conflict') {
-          const action = select('Decision for ' + row.test + ' ' + when(row),
-            [['', 'Choose how to resolve'], ['keep', 'Keep existing result'], ['replace', 'Replace and retain prior result']],
-            pickedActions.get(e) || '', event => pickedActions.set(e, event.target.value));
-          return div('panel stack', tag('Needs review', true),
-            div('grid two', div('stack', line('Existing', 'eyebrow'), summaryOf(data.rows[e.index])),
-              div('stack', line('Incoming', 'eyebrow'), summaryOf(row))),
-            field('Same test and collection details', action));
-        }
         return el('details', { class: 'list-item', open: ordered.length === 1 },
-          el('summary', {}, join([e.kind === 'duplicate' ? 'Duplicate · skip' : 'New', when(row), row.test, valueOf(row)])),
+          el('summary', {}, join([e.kind === 'duplicate' ? 'Exact repeat · skip' : 'New', when(row), row.test, valueOf(row)])),
           summaryOf(row));
       });
       listing.replaceChildren(...cards);
@@ -673,55 +1031,72 @@ const Client = (() => {
     }
     function changePage(page) {
       draw(page);
+      listing.querySelector('select, summary')?.focus({ preventScroll: true });
       listing.scrollIntoView({ block: 'start' });
     }
     draw(0);
+    update();
     const preface = div('stack', div('row between', line('Record · ' + ordered[0].row.patient, 'eyebrow'),
       button('Back to entry', back, 'small quiet', 'back')),
-      line(fresh.length + ' new · ' + conflicts.length + ' to resolve · ' + duplicates.length + ' duplicates skipped'),
+      line(join([fresh.length + ' new', decisions.length + ' for review', count(duplicates.length, 'exact repeat') + ' skipped'])),
       fhir && line('The same ID can refer to different children at different providers. Confirm the original source and child for every entry.', 'notice'),
-      conflicts.length > 0 && line('For separate draws, go back and specify the correct collection times. A replacement moves the earlier result to History and clears its visit link and summary selection. Review that link again.', 'notice'),
+      !!possible.length && line('Skip repeats and uncertain matches. To fix collection details, skip this copy and choose Correct result on the saved entry. For a package result, use a revised package.', 'notice'),
+      !!conflicts.length && line('For separate draws, go back and check the collection details. A replacement moves the prior result to History and removes it from your visit summary. Select the replacement again if needed.', 'notice'),
       listing);
-    const content = changes ? form('Apply reviewed results', () => {
-      const unresolved = conflicts.findIndex(e => !pickedActions.get(e));
-      if (unresolved !== -1) {
-        draw(Math.floor(unresolved / pageSize));
-        throw Error('Choose an action for every conflicting result on the review pages.');
+    const content = fresh.length || decisions.length ? form('Apply reviewed results', () => {
+      if (data !== original) throw Error('The open record changed. Review the entries again.');
+      if (!confirm.checked) throw Error('Check the entries and confirm the child before applying.');
+      const unfinished = decisions.findIndex(e => !resolved(e));
+      if (unfinished !== -1) {
+        draw(Math.floor(unfinished / pageSize));
+        throw Error('Complete the decision and any extra checks for incoming #' + numbers.get(decisions[unfinished]) + ' on this page.');
       }
       const rows = [...data.rows], history = [...data.history];
-      let replacements = 0, chosen;
+      const removed = new Set();
+      let replacements = 0, kept = 0, chosen;
       for (const e of conflicts) {
-        if (pickedActions.get(e) !== 'replace') continue;
-        if (sourceInfo(rows[e.index]).id) throw Error(protectedMessage);
-        history.push(rows[e.index]);
+        const c = choices.get(e);
+        if (c.action !== 'replace') continue;
+        const prior = rows[e.index];
+        if (sourceInfo(prior).id) throw Error(protectedMessage);
+        if (c.link) {
+          if (c.link.key !== visitKey(e.row)) throw Error('Collection details changed. Review the visit link again.');
+          if (c.visit === 'keep') kept++;
+          else removed.add(c.link.key);
+        }
+        history.push(prior);
         rows[e.index] = e.row;
         chosen ||= e.row;
         replacements++;
       }
-      for (const e of fresh) rows.push(e.row);
-      if (!fresh.length && !replacements) return () => { dismiss(); notify('No changes applied.'); };
-      const next = { rows, notes: data.notes, history, patient: rows[0].patient };
-      if (data.ledger) next.ledger=data.ledger;
-      if (data.links) next.links = data.links.filter(l=>!conflicts.some(e=>rows[e.index]!==data.rows[e.index] && l.key===visitKey(data.rows[e.index])));
+      const additions = entries.filter(e => e.kind === 'new' && (!choices.has(e) || choices.get(e).action === 'add'));
+      const skipped = entries.length - additions.length - replacements;
+      if (!additions.length && !replacements) return () => { dismiss(); notify('No changes applied. ' + skipped + ' skipped.'); };
+      for (const e of additions) rows.push(e.row);
+      const next = { ...data, rows, history, patient: rows[0].patient };
+      if (data.links) next.links = data.links.filter(l => !removed.has(l.key));
       let lost = 0;
       if (data.focus) {
-        const series = new Set(rows.map(seriesKey));
+        const series = new Set(rows.map(r => Ledger.series(next, r)));
         const keys = data.focus.keys.filter(k => series.has(k));
         lost = data.focus.keys.length - keys.length;
         next.focus = {...data.focus, keys};
       }
       validateSize(next);
-      return () => commit(next, 'trends',
-        fresh.length + ' added · ' + replacements + ' replaced · ' + duplicates.length + ' duplicates skipped.' + (lost ? ' A saved test changed. Check My focus.' : ''),
-        chosen || fresh[0].row);
-    }, preface, check('I checked the entries and confirmed they belong to the same child as this record.', confirm))
-      : div('stack', preface, line('No new results. For a distinct draw, include its collection time.', 'notice'),
+      Vault.record(next);
+      const summary = join([additions.length + ' added', replacements + ' replaced', skipped + ' skipped',
+        kept && count(kept, 'visit link') + ' kept', removed.size && count(removed.size, 'visit link') + ' removed']);
+      return () => commit(next, 'trends', summary + '. Save an encrypted copy.' + (lost ? ' A saved test changed. Check My focus.' : ''),
+        chosen || additions[0].row);
+    }, preface, decisions.length > 0 && progress,
+      check('I checked the entries and confirmed they belong to the same child as this record.', confirm))
+      : div('stack', preface, line('No new results. For a distinct draw, check its collection details.', 'notice'),
         div('actions', button('Done', dismiss, 'primary')));
     modal('Review results', content, true);
   }
 
-  // Selection uses object identity. Corrected values and edited notes always
-  // require a fresh decision, even when the displayed label stays the same.
+  // Use object identity while a record is open. refreshChoices checks exact
+  // copies after imports. A changed entry requires a fresh decision.
   const selections = new WeakMap();
   function updateCount() {
     const n = byId('visit-count');
@@ -736,8 +1111,10 @@ const Client = (() => {
     const checkbox = input('checkbox', { checked: picked.has(item), class: 'visit-check',
       'aria-label': 'Include in visit summary · ' + label,
       onchange: () => {
+        if (!data.notes.includes(item) && !data.rows.includes(item)) return;
         if (checkbox.checked) picked.add(item);
         else picked.delete(item);
+        markDirty();
         for (const twin of document.querySelectorAll('.visit-check')) {
           if (selections.get(twin) === item) twin.checked = checkbox.checked;
         }
@@ -747,11 +1124,15 @@ const Client = (() => {
     return checkbox;
   }
   const pickRow = row => include(row, join([row.test, when(row), valueOf(row), row.panel]));
+  function visitLinkButton(row, hasVisits) {
+    return !demo && !row._meta?.visitId && hasVisits &&
+      button(row._visit ? 'Change visit link' : 'Link to a visit', () => visitLink(row), 'small');
+  }
   function detail(row, previous = false) {
     modal(previous ? 'Prior result' : 'Result details', div('stack',
       summaryOf(row),
       Insights.details(context(),row,previous),
-      !demo && !previous && !row._meta?.visitId && data.notes.some(isEncounter) && button(row._visit?'Change visit link':'Link to a visit',()=>visitLink(row),'small'),
+      !previous && visitLinkButton(row, data.notes.some(isEncounter)),
       !previous && !!row._visit && button('Open linked encounter',()=>noteDetail(data.notes.find(n=>n.id===row._visit)),'small'),
       previous ? line('This version was replaced. It stays out of charts and visit summaries.', 'notice')
         : check('Include in visit summary', pickRow(row)),
@@ -827,18 +1208,29 @@ const Client = (() => {
   function resultsTable(rows) {
     const box = div('panel stack');
     const pageSize = 20;
+    const hasVisits = data.notes.some(isEncounter);
+    function link(row) {
+      const edit = visitLinkButton(row, hasVisits);
+      if (edit) return div('', edit);
+      if (row._visit) return div('', button('View linked visit',
+        () => noteDetail(data.notes.find(n => n.id === row._visit)), 'small'));
+    }
     function draw(page) {
       const batch = rows.slice(page * pageSize, (page + 1) * pageSize);
       const nav = pager(page, rows.length, pageSize, draw);
       box.replaceChildren(div('panel-head', title('Results'), line(count(rows.length,'result'))),
-        table('Result details and visit selection', ['Visit', 'Collected', 'Test', 'Result', 'Reference', 'Report'],
+        div('row', line('Check Summary to include a result in Prepare for Visit.' +
+          (demo ? '' : hasVisits ? ' Link a result to a visit only when the source confirms it.' :
+            ' To link a result, first add a Visit or Episode note with an exact date.')),
+          !demo && !hasVisits && button('Add note', () => addData('note'), 'small')),
+        table('Result details and visit summary selection', ['Summary', 'Collected', 'Test', 'Result', 'Reference', 'Report'],
           batch.map(row => el('tr', {},
             cell(pickRow(row)),
-            cell(button(row.date, () => detail(row), 'quiet small'), row.time && div('muted', row.time)),
+            cell(button(row.date, () => detail(row), 'quiet small'), row.time && div('muted', row.time), link(row)),
             cell(button(row.test, () => { dismiss(); focusTest({key:seriesKey(row)}); }, 'quiet small'), div('muted', row.specimen)),
             cell(el('strong', {}, valueOf(row)), row.flag && div('row', tag(row.flag, Trends.flag(row) === 'flagged'))),
             cell(interval(row)), cell(row.source, div('muted', join([row.panel,row._meta?.qualitative?'Qualitative':row.status])))))),
-        line('Select a date for details or a test to see the trend. Check Visit to include a result in your summary. Flags and reference limits come from the report.'));
+        line('Select a date for details or a test to see the trend. Flags and reference limits come from the report.'));
       if (nav) box.append(nav);
     }
     draw(0);
@@ -914,10 +1306,16 @@ const Client = (() => {
       line('When you replace a result during review, the earlier version appears here.'));
     const box = div('panel stack');
     const rows = [...data.history].reverse();
+    const repairs = new Map();
+    if (data.repairs) {
+      const current = new Map(data.rows.map(r => [visitKey(r), r]));
+      for (const item of data.repairs) repairs.set(data.history[item.index], current.get(item.key));
+    }
     function draw(page) {
       const cards = rows.slice(page * 20, (page + 1) * 20).map(row =>
         div('list-item row between', div('', title(join([row.test, valueOf(row)]), 'h3'),
-          line(join([when(row), row.source, row.specimen]))),
+          line(join([when(row), row.source, row.specimen])),
+          repairs.has(row) && button('View corrected collection · ' + when(repairs.get(row)), () => detail(repairs.get(row)), 'small')),
         button('View prior result', () => detail(row, true), 'small', 'clock')));
       box.replaceChildren(summary,title('Replaced results'),
         line('Latest replacements first. The dates are collection dates. Prior versions stay out of charts and visit summaries.'),
@@ -941,18 +1339,18 @@ const Client = (() => {
       }, line('Included in your print selection only. This question clears on record changes or lock.'), field('Question', q)));
     }
     if (!picked.size && !drafts.size) return div('panel empty', title('Choose what to bring'),
-      line('Check Visit next to any result, or include a note. You can prepare a summary with questions and missing reports alone.'),
+      line('Check Summary next to a result in Results, or include a note in Clinical Notes. You can prepare a summary with questions and missing reports alone.'),
       div('row', !demo && button('Add a visit question', newQuestion, 'primary'), data.rows.length > 0 && button('Choose results', () => go('results'), '', 'flask'),
         data.notes.length > 0 ? button('Choose notes', () => go('notes'), '', 'note')
           : !demo && button('Add a question', () => addData('note'), '', 'plus')));
     function remove(item) {
       if (item.key) setDraft(item.key, '');
-      else picked.delete(item);
+      else if (picked.delete(item)) markDirty();
       render();
     }
     function confirmExport() {
       if (selectedNotes.length > 1000) { notify('Select no more than 1,000 notes and questions.'); return; }
-      const practice = Ledger.practice(data);
+      const practice = Ledger.labeled(data);
       const prefix = demo ? 'fictional-demo-' : practice ? 'fictional-practice-' : '';
       const filename = prefix + 'visit-summary-' + Vault.newId().slice(0,12) + '.html';
       modal('Download visit summary?', div('stack',
@@ -967,8 +1365,11 @@ const Client = (() => {
           notify('Open ' + filename + ' to view or print your summary.');
         }, 'primary', 'download'))));
     }
-    return div('panel stack', div('panel-head', title(demo ? 'Fictional visit summary' : Ledger.practice(data) ? 'Fictional practice · Visit summary' : 'Visit summary'),
-      div('actions', !demo && button('Add a visit question', newQuestion, 'small'), button('Clear selection', () => { picked.clear(); drafts.clear(); render(); }, 'quiet small'),
+    return div('panel stack', div('panel-head', title(demo ? 'Fictional visit summary' : Ledger.labeled(data) ? 'Fictional practice · Visit summary' : 'Visit summary'),
+      div('actions', !demo && button('Add a visit question', newQuestion, 'small'), button('Clear selection', () => {
+        if (picked.size) markDirty();
+        picked.clear(); drafts.clear(); render();
+      }, 'quiet small'),
         button('Print brief', confirmExport, 'primary', 'download'))),
       line('This unencrypted copy includes the details below. The record alias field, private result comments and history are omitted. Check selected text for identifying details.', 'notice'),
       !!rows.length && title(count(rows.length, 'result'), 'h3'),
@@ -982,12 +1383,13 @@ const Client = (() => {
       !!selectedNotes.length && div('compact-list', selectedNotes.map(n => div('list-item stack',
         div('row between', title(join([n.kind, n.date || 'Undated']), 'h3'),
           iconButton('Remove note from summary', () => remove(n), 'close')), line(n.text, 'pre')))),
-      line('Selections clear on lock. Visit-only questions also clear when you change the record. Save lasting questions in Clinical Notes.'));
+      line(demo ? 'Selections clear when you leave the demo.' :
+        'Save an encrypted file to keep selected results and notes. Visit-only questions clear on record changes or lock. Save lasting questions in Clinical Notes.'));
   }
   function renderHeader() {
     header.hidden = false;
     if (demo) header.replaceChildren(tag('Fictional demo'), button(state.practice?'Back to gallery':'Exit demo', lock, 'small', 'close'));
-    else header.replaceChildren(...(Ledger.practice(data) ? [tag('Fictional practice',true)] : []),
+    else header.replaceChildren(...(Ledger.labeled(data) ? [tag('Fictional practice',true)] : []),
       line(dirty ? 'Unsaved changes' : 'No new changes'),
       button('Save encrypted file', saveFile, 'small', 'save'), button('Lock', lock, 'small', 'lock'));
   }
@@ -1001,10 +1403,11 @@ const Client = (() => {
     dashboard.hidden = false;
     renderHeader();
     const heading = el('h1', { tabindex: '-1' }, demo ? (state.practice?.title || 'Fictional record') : alias() || 'My notes');
-    const head = div('record-head', div('', line(demo ? 'Read-only demo' : Ledger.practice(data) ? 'Fictional practice · Invented details only' : 'Open record', 'eyebrow'),
+    const head = div('record-head', div('', line(demo ? 'Read-only demo' : Ledger.labeled(data) ? 'Fictional practice · Invented details only' : 'Open record', 'eyebrow'),
       heading, line(join([count(data.rows.length, 'result'), count(data.notes.filter(n => !n.review).length, 'note'), data.notes.some(n => n.review) && count(data.notes.filter(n => n.review).length, 'review')]))),
       div('actions', !demo && button('My focus', focusForm, 'small'),
-        !demo && button(view === 'notes' ? 'Add note' : 'Add data', () => addData(view === 'notes' ? 'note' : 'manual'), 'primary', 'plus'),
+        !demo && view === 'notes' && data.notes.some(n => !n.review) && button('Add note', () => addData('note'), 'small', 'note'),
+        !demo && button('Add data', () => addData('manual'), 'primary', 'plus'),
         view === 'trends' && data.rows.length > 0 && button('Review flags by test', () => tour(0), '', 'chart')));
     const sections = [
       ['trends', 'Trends', () => Trends.view(context())], ['changes','Changes',()=>Insights.view(context())],
@@ -1038,12 +1441,25 @@ const Client = (() => {
     const f = data.focus;
     const q = el('textarea', {rows:3, maxlength:600,
       placeholder:'For example, how have my results changed around visits?'}, f?.question || '');
+    const questions = data.notes.filter(n => !n.review && n.kind === 'Question').reverse();
+    let reuse;
+    if (questions.length) {
+      const picker = select('Saved question', questions.map((n, i) => [String(i),
+        join([n.date, n.text.length > 100 ? n.text.slice(0, 100) + '…' : n.text])]), '0');
+      const copy = button('Copy to focus', () => {
+        q.value = questions[Number(picker.value)].text;
+        q.focus();
+      }, 'small');
+      reuse = div('stack', field('Saved question', picker), div('row', copy,
+        line('This replaces the text below. The original note and your visit summary stay the same.')));
+    }
     const groups = groupRows();
     const keys = (state.trendKeys || []).filter(key => groups.some(g => g.key === key));
     const pin = input('checkbox', {checked: !!keys.length, disabled: !keys.length});
     const window = input('checkbox', {checked: !!(dayRange && f?.start === dayRange[0] && f.end === dayRange[1]), disabled: !dayRange});
     modal('My focus', form('Use this view', () => {
       const question = q.value.trim();
+      if (question.length > 600) throw Error('Shorten the focus question to 600 characters or fewer. Your original note stays intact.');
       const next = {...data};
       if (question || (pin.checked && keys.length) || window.checked) {
         next.focus = {question, keys: pin.checked ? keys : [],
@@ -1060,7 +1476,7 @@ const Client = (() => {
         go(data.rows.length ? 'trends' : 'notes');
         notify('Save an encrypted file to keep this change.');
       };
-    }, field('What do you want to understand?', q),
+    }, reuse, field('What do you want to understand? (up to 600 characters)', q),
     check('Open with the tests currently selected in Trends', pin),
     keys.length ? el('ul', {}, keys.map(key => {
       const row = groups.find(g => g.key === key).rows[0];
@@ -1073,7 +1489,8 @@ const Client = (() => {
   function context() {
     return { get data(){return data;}, demo, state, el, div, line, title, tag, button, input, select, field, check,
       count, join, when, valueOf, interval, notify, modal, dismiss, form, detail, include, go, render, addData, editNote, sourced, table, scrollTable, cell, pager, download, focusTest, readFile,
-      removeNote, noteDetail, groupRows, resultsTable, chart, saveNote, get alias(){return alias();}, get dayRange(){return dayRange;},
+      removeNote, noteDetail, groupRows, resultsTable, chart, saveNote, rememberVisits, rememberTreatment, rememberAdministrations,
+      get alias(){return alias();}, get dayRange(){return dayRange;},
       setDayRange(value){
         dayRange = value && [...value];
         const hint = byId('range-hint');
@@ -1127,7 +1544,7 @@ const Client = (() => {
       line('The flag review checks every draw on the latest date for each series in this window. Only recognized source flags count. For ties, check each draw in Results.'),
       line('Check original records for corrections. A date or correlation cannot show why a result changed. A review can only reflect the sources someone selected.'),
       line('Care timeline shows documented connections. Explicit visit links stay in your encrypted record. Recheck links after replacing a result.'),
-      line('A saved record contains the notes and review wording you entered. My focus saves your chosen question, tests and optional dates with the encrypted record. Lock clears visit selections, visit-only questions and search filters.'),
+      line('An encrypted file keeps notes, review wording, My focus, visit and treatment comparison choices, and the results and notes selected for your visit brief. Lock clears this page. Visit-only questions and search filters stay out of the file.'),
       button('About the offline viewer', about, 'small')),
       div('panel stack', title('Test groups in this file'),
         line('Groups and search terms help you find entries. Similar names may represent different measurements.'),
@@ -1146,7 +1563,7 @@ const Client = (() => {
       return;
     }
     modal('About this tool', div('stack',
-      line('Longitudinal Health Visualizer · v0.2.0-preview.2', 'eyebrow'),
+      line('Longitudinal Health Visualizer · v0.2.0-preview.4', 'eyebrow'),
       title('One local file per child', 'h3'),
       line('No account or portal connection is needed. Only open records on a trusted device. Save an encrypted .lhv copy after changes. Lock closes the record and clears this page.'),
       title('Reading the charts', 'h3'),

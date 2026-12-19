@@ -42,3 +42,30 @@
   .ep-cell, .ep-result { padding: .58rem; }
   .ep-pair { grid-template-columns: repeat(auto-fit,minmax(min(10rem,100%),1fr)); }
 }
+
+/* Visit links are separate from the date-window cards and their CSV. */
+.ep-episodes > .row:empty { display: none; }
+.ep-episodes, .ep-episode, .ep-tracks, .ep-track, .ep-draw, .ep-draws { display: grid; gap: .65rem; }
+.ep-episode { grid-template-columns: minmax(0,1fr); border-top: 1px solid var(--edge); padding-top: 1.1rem; }
+.ep-track {
+  grid-template-columns: minmax(12rem, 1fr) minmax(0, 2.2fr);
+  gap: .85rem; align-items: center; padding: .75rem;
+  background: var(--faint); border: 1px solid var(--line); border-radius: .75rem;
+}
+.ep-target { border-color: var(--teal); background: var(--tint); }
+.ep-track .ep-heading { gap: .2rem; min-width: 0; }
+.ep-source { text-align: start; text-decoration: underline; text-underline-offset: .16em; color: var(--teal); font-size: .9rem; }
+.ep-draws { grid-template-columns: repeat(auto-fit,minmax(min(12rem,100%),1fr)); gap: .45rem; }
+.ep-draw {
+  grid-template-columns: minmax(0,1fr); align-content: start; gap: .15rem;
+  min-width: 0; padding: .65rem; border-radius: .6rem; text-align: start;
+  font-variant-numeric: tabular-nums; color: var(--teal); background: var(--surface);
+  border: 1px solid var(--edge);
+}
+.ep-draw:hover { border-color: var(--teal); box-shadow: inset 0 0 0 1px var(--teal); }
+.ep-gap { color: var(--deep); font-size: .95rem; }
+.ep-episode details { font-size: .92rem; }
+@media (max-width: 46rem) {
+  .ep-track { grid-template-columns: minmax(0,1fr); gap: .55rem; }
+  .ep-episode .ep-confirm { width: 100%; }
+}
