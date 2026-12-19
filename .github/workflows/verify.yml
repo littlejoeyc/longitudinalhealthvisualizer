@@ -51,14 +51,24 @@ jobs:
           set -euo pipefail
           python3 -B build.py
           python3 -B pack.py --verify
-          python3 -B host.py "$RUNNER_TEMP/legacy"
-          python3 -B host.py --check "$RUNNER_TEMP/legacy"
-
       - name: Stage only the reviewed read-only practice gallery and response headers
         run: |
           set -euo pipefail
           python3 -B scripts/pages.py "$RUNNER_TEMP/site"
           python3 -B scripts/pages.py --check "$RUNNER_TEMP/site"
+
+      - name: Exercise all six interaction suites with locked test dependencies
+        run: |
+          set -euo pipefail
+          tools="$RUNNER_TEMP/dom-tools"
+          mkdir "$tools"
+          cp qa/deps/package*.json "$tools/"
+          npm ci --ignore-scripts --no-fund --no-audit --prefix "$tools"
+          export NODE_PATH="$tools/node_modules"
+          for suite in workflow review correction family full-record mobile; do
+            node "qa/$suite.cjs"
+          done
+          python3 -B -c 'import sys; sys.path.insert(0,"scripts"); import kit; kit.scenarios()'
 
       - name: Require a clean rebuild without printing file contents
         run: |

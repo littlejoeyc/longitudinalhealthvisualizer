@@ -6,6 +6,7 @@ const Analysis = (() => {
   // used as a measured number. Preserve the original rows for source links.
   function exact(row) {
     return (row.status === 'final' || row.status === 'corrected') && !!row.unit
+      && !!row.source && !/^FHIR import$/i.test(row.source)
       && !row._meta?.qualitative && !Dimensions.conflict(row) && typeof row.value === 'string' && /^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$/.test(row.value)
       && Number.isFinite(+row.value);
   }
@@ -118,6 +119,10 @@ const Analysis = (() => {
         skip('Different or unknown sources'); continue;
       }
       if (!x.time || x.time !== y.time) { skip('Different or unknown times'); continue; }
+      if ([x,y].some(r => r._meta?.collected && r._meta.collected !== (r._meta.effective || r.date + 'T' + r.time)) ||
+          ['collected','effective','bodySite'].some(k => (x._meta?.[k] || '') !== (y._meta?.[k] || ''))) {
+        skip('Different timing details or body sites'); continue;
+      }
       if (x.test === y.test && (x._meta?.method || '') !== (y._meta?.method || '')) {
         skip('Different methods for one test'); continue;
       }
@@ -151,7 +156,7 @@ const Analysis = (() => {
   const concise = value => String(+value.toPrecision(6));
   const rLabel = r => r === null ? '—' : (Math.round(r * 1000) / 1000).toFixed(3);
   const name = (x, s) => x.join([s.first.test, s.first.unit || 'No unit']);
-  const source = (x, s) => x.join([s.first.source, s.first.specimen, s.first.code, s.first._meta?.method, s.first._meta?.issuer,
+  const source = (x, s) => x.join([s.first.source, s.first.specimen, s.first.code, s.first._meta?.method, s.first._meta?.bodySite, s.first._meta?.issuer,
     s.first._meta?.unitCode && s.first._meta.unitCode !== s.first.unit && 'Check unit code ' + s.first._meta.unitCode]);
   function svg(tag, attrs, ...children) {
     const n = document.createElementNS('http://www.w3.org/2000/svg', tag);
@@ -210,7 +215,7 @@ const Analysis = (() => {
 
   function pairsTable(x, a, b, pairs) {
     const {el} = x;
-    return paged(x, pairs, batch => table(x, 'Paired readings', ['Collected', heading(x, a), heading(x, b)],
+    return paged(x, pairs, batch => table(x, 'Paired readings', ['Observed / collected', heading(x, a), heading(x, b)],
       batch.map(([left, right]) => el('tr', {},
         el('th', {scope:'row'}, left.date, el('small', {}, left.time)),
         el('td', {}, reading(x, left)), el('td', {}, reading(x, right))))));
@@ -375,7 +380,7 @@ const Analysis = (() => {
     return div('stack an-panel', div('row between', title('Readings by date', 'h3'),
       line(n + ' shaded · ' + skipped + ' unshaded')),
       line('Stronger shading means a higher reading within that column and date range. Color carries no clinical judgment.'),
-      line('A dash means no entry. Text, missing values, bounds and code conflicts stay unshaded. Choose a reading to see the report details.'),
+      line('A dash means no entry. Text, missing values, bounds, unknown sources and code conflicts stay unshaded. Choose a reading to see the report details.'),
       paged(x, dates, batch => table(x, 'Readings by date', ['Date', ...items.map(s => heading(x, s))],
         batch.map(date => el('tr', {}, el('th', {scope:'row'}, date), items.map((s, i) => cell(s, i, date)))))));
   }
@@ -415,12 +420,12 @@ const Analysis = (() => {
     if (!items.some(s => s.rows.length)) return line('No results for these tests in this window. Try All or change the dates.');
     if (mode === 'heatmap') return heatmap(x, items);
     if (mode === 'distribution') return div('stack an-panel', title('Frequency of readings', 'h3'),
-      line('Each exact result counts once. Text, missing results, bounds and code conflicts are skipped. Bar lengths compare counts within a test. Choose a bar to see dates and values.'),
+      line('Each exact result counts once. Text, missing results, bounds, unknown sources and code conflicts are skipped. Bar lengths compare counts within a test. Choose a bar to see dates and values.'),
       div('an-dists', items.map((s, i) => histogram(x, s, i))));
     if (items.length < 2) return line('Choose Compare and select at least two tests for paired readings.');
     return div('stack an-panel', mode === 'correlation' ? correlation(x, items) : scatter(x, items),
-      line('A pair requires one entry per test on the same date, two exact readings, identical recorded times and matching sources and issuers. Methods for the same test must agree. Unknown times and the generic “FHIR import” source are excluded.'),
-      line('Pearson r describes a straight-line relationship. It requires at least three pairs and variation in both tests. Few pairs or shared time trends can be misleading. A correlation cannot establish cause.'));
+      line('A pair requires one entry per test on the same date, two exact readings, identical recorded times and matching sources and issuers. Timing details and body sites must agree, as must methods for the same test. Matching timestamps alone cannot prove a shared draw. Unknown times and the generic “FHIR import” source are excluded.'),
+      line('Pearson r describes a straight-line relationship. This viewer shows r only for at least three pairs with variation in both tests. Two varying pairs always give +1 or −1. Few pairs or shared time trends can be misleading. A correlation cannot establish cause.'));
   }
   return Object.freeze({view, series, compare, distribution, example, focusLabels});
 })();

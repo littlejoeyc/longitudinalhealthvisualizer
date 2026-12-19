@@ -1,6 +1,6 @@
 # Getting records into the dashboard
 
-**v0.2.0-preview.8** checks original FHIR R4 JSON exports, prepared JSON packages or one compatible results CSV in **EHR files**. It works offline with one or several files for the same person. Open your latest verified encrypted record before adding more files. Keep each person’s original documents in a separate private location.
+**v0.2.0-preview.9** checks original FHIR R4 JSON exports, prepared JSON packages or one compatible results CSV in **EHR files**. It works offline with one or several files for the same person. Open your latest verified encrypted record before adding more files. Keep each person’s original documents in a separate private location.
 
 ## Choose the safest available route
 

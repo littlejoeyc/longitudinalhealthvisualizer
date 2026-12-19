@@ -1,12 +1,12 @@
 # Your health dashboard, offline
 
-Longitudinal Health Visualizer · v0.2.0-preview.8 · Offline guide
+Longitudinal Health Visualizer · v0.2.0-preview.9 · Offline guide
 
-Ask your AI to use [this open-source GitHub project](https://github.com/littlejoeyc/longitudinalhealthvisualizer) to turn your electronic health record (EHR) exports into **one password-protected HTML dashboard per person**. Download it and open it offline in your browser.
+Create one password-protected HTML dashboard per person from supported health exports. Use a full desktop browser. No AI account is required. If you want help, ask an assistant for directions only. Keep records and passwords off chat.
 
 ## Explore three fictional dashboards
 
-If you only have the GitHub link, choose **Code** → **Download ZIP**. Extract the ZIP and open the **offline** folder. In the complete kit you can start in its top folder. Open `LongitudinalHealthVisualizer-v0.2.0-preview.8.html` in a full browser. Click any illustrated case or choose **Open dashboard**. Try following a lab correction in Crohn’s disease, comparing school and therapy visits in cerebral palsy or finding a heart scan after surgery. Choose **Back to gallery** to switch cases.
+If you only have the GitHub link, choose **Code** → **Download ZIP**. Extract the ZIP and open the **offline** folder. In the complete kit you can start in its top folder. Open `LongitudinalHealthVisualizer-v0.2.0-preview.9.html` in a full browser. Click any illustrated case or choose **Open dashboard**. Try following a lab correction in Crohn’s disease, comparing school and therapy visits in cerebral palsy or finding a heart scan after surgery. Choose **Back to gallery** to switch cases.
 
 The complete kit also has a separate `Practice-Gallery.html` to browse all three cases offline. The gallery is read-only. Keep personal information out of it. See section 10.1 of the [LOINC notice](https://loinc.org/kb/license) for identifiers used in the examples.
 
@@ -19,7 +19,7 @@ Use Longitudinal Health Visualizer, the open-source project at
 https://github.com/littlejoeyc/longitudinalhealthvisualizer
 to turn my EHR exports into one downloadable, password-protected
 HTML dashboard per person that opens offline. Follow START-HERE.md
-and AGENTS.md for v0.2.0-preview.8. If unavailable, ask only for the
+and AGENTS.md for v0.2.0-preview.9. If unavailable, ask only for the
 public guide.
 
 Explain what your service sees. If online or unsure, give directions
@@ -111,6 +111,8 @@ Use the practice’s usual app or website. Sign in privately and check the pract
 
 **I’m not sure.** Look for the app name or the practice’s portal name. When unsure, ask the office which system it uses. These examples come from public guides reviewed December 18, 2026. We did not test live accounts. Local menus can differ.
 
+**Choose the right file.** Supported FHIR R4 JSON and prepared packages open under **EHR files**. For the viewer’s CSV template use the results CSV option. A trusted local helper can prepare supported CDA XML, XDM ZIP or HL7 ORU files. Read a PDF or photo alongside the viewer and enter only clear results manually. Do not rename a file to change its format.
+
 **1. Epic MyChart** Under Test Results, select a test, compare its trends and download the PDF. For visits, try Menu → Document Center → Visit Records, then check Requested Records. [Vendor guide](https://www.mychart.org/l/en-us/help/download-results/) · [Practice example](https://www.austinregionalclinic.com/patient-guide/mychart-tips/download-visit-and-health-summaries)
 
 **2. MEDITECH MHealth** Choose the facility. On its website, try Health Record → Health Summary → Download Health Summary. A protected ZIP may hold an HTML summary. Keep the password private. [Vendor guide](https://ehr.meditech.com/support/meditech-mhealth) · [Practice example](https://www.wkhs.com/docs/willisknightonhealthlibraries/patient-portal/quick-tips/health-summary.pdf)
@@ -150,3 +152,12 @@ Earlier CSV or basic FHIR results lack the source identifiers used by **EHR file
 ## More help for this version
 
 In the kit’s source folder, see [portal instructions](docs/portals.md), [supported imports](docs/imports.md), [references and definitions](resources/INDEX.md), [privacy and recovery](docs/privacy.md) and the [assistant workflow](docs/agent-workflow.md).
+
+
+## Before you close the viewer
+
+Check what was imported, held or skipped. A successful download check covers the saved copy only. Keep the verified copy ID with your private file log and record which copy replaces which. An older file cannot tell that you saved a newer one. Verify the ID after reopening. No private record is saved automatically.
+
+Check where your browser saves files and whether folders sync. Keep the password separate from all copies. CSV and HTML summaries are readable without a password. Review their scope before downloading. Preserve temporary visit questions as notes before editing or closing. Phone file previews can display controls that do not work.
+
+[LOINC copyright notice and license, section 10.1](https://loinc.org/kb/license#:~:text=This%20material%20contains%20content%20from%20LOINC)

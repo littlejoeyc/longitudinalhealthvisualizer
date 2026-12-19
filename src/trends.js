@@ -40,6 +40,13 @@ const Trends = (() => {
   function flag(row) {
     if (row.status === 'missing' && !row._meta?.qualitative) return 'missing';
     const f = (row.flag || '').trim();
+    const coding = row._meta?.interpretation;
+    if (coding) {
+      const [system, code] = coding.split('|');
+      if (system !== 'http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation') return 'unclassified';
+      if (code === 'N') return 'normal';
+      return ['H','L','HH','LL','A','AA'].includes(code) ? 'flagged' : 'unclassified';
+    }
     if (/^(?:N|normal)$/i.test(f)) return 'normal';
     return /^(?:H|L|A|HH|LL|AA|high|low|abnormal|critical(?: high| low)?)$/i.test(f)
       ? 'flagged' : 'unclassified';
@@ -205,7 +212,7 @@ const Trends = (() => {
     }
     const description = g => {
       const r = g.rows.find(row=>row.unit) || g.rows[0];
-      return join([r.unit || 'No unit', r.source, r.specimen, r.code, r._meta?.method, r._meta?.issuer,
+      return join([r.unit || 'No unit', r.source, r.specimen, r._meta?.bodySite, r.code, r._meta?.method, r._meta?.issuer,
         r._meta?.unitCode && r._meta.unitCode !== r.unit && 'Check unit code ' + r._meta.unitCode]);
     };
     function clear() {
@@ -379,7 +386,7 @@ const Trends = (() => {
         el('small', { class: 'muted' }, join(['Latest', latest.date,
           matches.length === 1 && latest.status === 'corrected' && 'Corrected',
           matches.length === 1 && latest._meta?.qualitative && 'Text result',
-          latest._meta?.method])));
+          latest._meta?.bodySite, latest._meta?.method])));
       return el('section', { class: 'panel tr-card plot-color-' + i },
         div('row between tr-card-head', title([el('span', { class: 'tr-dot', 'aria-hidden': 'true' },
           ['●', '◆', '■', '▲'][i % 4]), g.test], 'h3'),
@@ -403,8 +410,8 @@ const Trends = (() => {
       const text = join([c.flagged + ' flagged', c.normal + ' marked normal',
         c.unclassified + ' unclassified', c.missing + ' missing']);
       return el('details', { class: 'tr-flags' }, el('summary', {}, text),
-        line('These counts cover the selected tests and dates. Only explicit high, low, abnormal or critical labels count as flagged.'),
-        line('Normal requires a normal label. Blank and unfamiliar flags stay unclassified. Counts do not rank clinical urgency.'),
+        line('These counts cover the selected tests and dates. Only recognized high, low, abnormal or critical flags count. A supplied FHIR coding takes precedence over its display text.'),
+        line('Normal requires a recognized normal code or label. Blank and unfamiliar flags stay unclassified. Counts do not rank clinical urgency.'),
         button('Review results', () => {
           x.state.results = { query: '', filter: '', order: 'desc', limit: true };
           x.go('results');

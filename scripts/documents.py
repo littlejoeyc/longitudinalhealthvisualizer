@@ -20,6 +20,16 @@ XSI = '{http://www.w3.org/2001/XMLSchema-instance}type'
 NS = {'c': 'urn:hl7-org:v3'}
 
 
+class ORUWithdrawal(ValueError):
+    """A previous result might be invalid. This adapter cannot retire it."""
+    guidance = ('ORU deletion or wrong-result notice (OBX-11 D/W). No output written. '
+                'Earlier saved results are unchanged. Set aside affected results and summaries. '
+                'Ask the issuer for a definitive export and reconcile before reuse.')
+
+    def __init__(self):
+        super().__init__(self.guidance)
+
+
 def require(condition, reason):
     if not condition:
         raise ValueError(reason)
@@ -224,13 +234,14 @@ class _Batch:
 
     def result(self, uid, when, test, locator, *, value='', unit='', qualitative='', missing='',
                code='', system='', flag='', panel='', low='', high='', issued='', revision='',
-               specimen='', method='', visit='', accession='', lab=True, status='final', comment='', unit_code=None):
-        require(test and when, 'A test label and collection date are required.')
+               specimen='', method='', visit='', accession='', lab=True, status='final', comment='', unit_code=None,
+               body_site='', effective='', filler_order=''):
+        require(test and when, 'A test label and observation date are required.')
         day, time = _timestamp(when)
         notes = []
         if len(when) > 8 and not time:
-            notes.append('Original collection timestamp ' + when)
-            self.warn('Some collection times remain in comments. Review their precision before pairing.')
+            notes.append('Original observation timestamp ' + when)
+            self.warn('Some observation times remain in comments. Review their precision before pairing.')
         if comment:
             notes.append(comment)
         if qualitative or missing:
@@ -254,13 +265,19 @@ class _Batch:
         meta = dict(id=uid, document=self.document, locator=locator, issued=_iso(issued),
                     accession=accession, method=method, qualitative=qualitative, system=system,
                     unitCode=unit if unit_code is None else unit_code, revision=revision, visitId=visit, lab=lab)
+        if body_site:
+            meta['bodySite'] = body_site
+        if effective:
+            meta['effective'] = _iso(effective)
+        if filler_order:
+            meta['fillerOrder'] = filler_order
         for field, text in meta.items():
             if field != 'lab':
-                _bound(text, 160)
+                _bound(text, 512 if field in ('bodySite', 'fillerOrder') else 160)
         if uid in self.results:
             other = self.results[uid]
-            require(other['row'] == row and all(other['meta'][k] == v for k, v in meta.items()
-                    if k != 'locator'),
+            require(other['row'] == row and other['meta'].keys() == meta.keys()
+                    and all(other['meta'][k] == v for k, v in meta.items() if k != 'locator'),
                     'Conflicting versions of one observation. Ask the local agent to use separate source exports.')
             self.warn('Repeated source identifiers with matching content were counted once.')
             return
@@ -409,15 +426,24 @@ def _oru_lines(data):
             'Review unsupported HL7 control characters.')
     require(len(lines) <= 20000 and lines[0].startswith('MSH|^~\\&|'), 'Check HL7 message framing.')
     header = lines[0].split('|')
-    require(_field(header, 8).split('^')[:2] == ['ORU', 'R01'] and _field(header, 11).startswith('2.'),
+    require(_field(header, 8).split('^')[:2] == ['ORU', 'R01'] and
+            re.fullmatch(r'2\.[0-9]{1,2}(?:\.[0-9]{1,2})?', _field(header, 11).split('^')[0]),
             'Only a single ORU R01 version 2 message is supported.')
+    # Preflight even before requesting an issuer. Do not let an unsupported
+    # segment or a neighboring final result conceal an explicit invalidation.
+    # The existing withdrawal ledger is specific to FHIR Observation paths.
+    for line in lines[1:]:
+        if line.startswith('OBX|') and _field(line.split('|', 12), 11) in ('D', 'W'):
+            raise ORUWithdrawal()
     require(_field(header, 9), 'Check message control identifier.')
     return lines
 
 
 def _oru(out, data, identifier_types):
     lines = _oru_lines(data)
-    doc = digest('oru-message', out.issuer, lines[0].split('|')[9])
+    header = lines[0].split('|')
+    minor = int(_field(header, 11).split('^')[0].split('.')[1])
+    doc = digest('oru-message', out.issuer, header[9])
     order = []
     visit = ''
     for line_number, line in enumerate(lines[1:], 2):
@@ -432,6 +458,8 @@ def _oru(out, data, identifier_types):
             # Do not collapse a different identifier namespace into it.
             identifier_type = person[4] if len(person) > 4 else ''
             require(identifier_type in ('', 'MR'), 'Review the ORU patient identifier type separately.')
+            require(_field(person, 0) not in ('', '""') and _field(person, 3) not in ('', '""'),
+                    'Verify both patient identifier and assigning authority.')
             out.identity('oru', _field(person, 3), person[0])
             if identifier_types is not None:
                 require(identifier_types.setdefault(out.patient, identifier_type) == identifier_type,
@@ -444,7 +472,8 @@ def _oru(out, data, identifier_types):
             visit = out.visit(digest(out.issuer, 'oru-visit', key), _field(parts, 2),
                               _field(parts, 44), _field(parts, 45))
         elif tag == 'OBR':
-            require(out.patient and _field(parts, 3), 'Check the patient and order identifiers.')
+            require(out.patient and _field(parts, 3).split('^')[0].strip() not in ('', '""'),
+                    'Check the patient and order identifiers.')
             order = parts
         elif tag == 'OBX':
             require(order, 'A result is missing its order context.')
@@ -455,7 +484,7 @@ def _oru(out, data, identifier_types):
             typ = _field(parts, 2)
             test, units, panel = (_field(parts, 3).split('^'), _field(parts, 6).split('^'),
                                   _field(order, 4).split('^'))
-            require(test[0] and _field(parts, 5), 'Review incomplete ORU results.')
+            require(test[0].strip() not in ('', '""') and _field(parts, 5), 'Review incomplete ORU results.')
             value = _field(parts, 5)
             system = _field(test, 2)
             if system == 'LN':
@@ -476,17 +505,27 @@ def _oru(out, data, identifier_types):
                     low, high = match.groups()
                 else:
                     comment = 'Reported interval · ' + interval
-            discriminator = _field(parts, 21)
+            body_site, discriminator = _field(parts, 20), _field(parts, 21)
+            require(minor >= 6 or not (body_site or discriminator),
+                    'Review OBX-20 and OBX-21 with the sender for versions before 2.6.')
             if discriminator:
+                require(_field(discriminator.split('^'), 0) not in ('', '""'),
+                        'Review the ORU observation instance identifier.')
+                out.warn('Verify the sender uses OBX-21 as a persistent observation identifier.')
                 uid = digest(out.issuer, 'oru-result', discriminator)
             else:
                 uid = digest(out.issuer, 'oru-order-result', order[3], test[0], system, _field(parts, 4))
                 require(uid not in out.results, 'Check separate draws with the same order and code.')
-            out.result(uid, _field(parts, 14) or _field(order, 7), _field(test, 1) or test[0],
+            observed, ordered_time = _field(parts, 14), _field(order, 7)
+            if observed and ordered_time and observed != ordered_time:
+                out.warn('OBX and OBR observation times differ. Verify the original observation and collection times.')
+                comment = ' · '.join(filter(None, (comment, 'OBR-7 observation time ' + ordered_time)))
+            out.result(uid, observed or ordered_time, _field(test, 1) or test[0],
                        doc + '/OBX/' + str(line_number), value=value, unit=units[0], qualitative=qualitative,
                        unit_code=units[0] if _field(units, 2) == 'UCUM' else '', code=test[0], system=system,
                        panel=_field(panel, 1) or panel[0], flag=_field(parts, 8), low=low, high=high,
-                       accession=order[3], method=_field(parts, 17), issued=_field(order, 22), visit=visit,
+                       body_site=body_site, effective=observed or ordered_time, filler_order=order[3],
+                       method=_field(parts, 17), issued=_field(order, 22), visit=visit,
                        status='corrected' if status == 'C' else 'final', comment=comment,
                        lab=_field(order, 24) == 'LAB')
         elif tag == 'NTE':

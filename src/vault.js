@@ -475,6 +475,10 @@ const Vault = (() => {
     // and keep the original data and numeric eligibility unchanged.
     if (typeof Ledger !== 'undefined') rows.forEach((r,i) => {
       r.source = Ledger.displaySource(selectedRows[i]);
+      const meta = selectedRows[i]._meta || {};
+      if (meta.bodySite) r.test += ' · ' + meta.bodySite;
+      if (meta.collected && meta.effective && meta.collected !== meta.effective)
+        r.test += ' · Specimen collected ' + meta.collected;
       const value = Ledger.qualitative(selectedRows[i]);
       if (value) {
         r.value = value;
@@ -528,7 +532,7 @@ ${label ? '<p><strong>Invented example. Do not use for patient care.</strong></p
 <p>Selected results and notes only. This copy is unencrypted.</p></header>
 ${rows.length ? `<section><h2 id="results">Results (${rows.length})</h2>
 <div role="region" aria-labelledby="results" tabindex="0"><table aria-labelledby="results">
-<thead><tr><th scope="col">Collected</th><th scope="col">Test</th><th scope="col">Result</th><th scope="col">Reference</th><th scope="col">Source and status${label ? '<small>' + label + '</small>' : ''}</th></tr></thead>
+<thead><tr><th scope="col">Observed / collected</th><th scope="col">Test</th><th scope="col">Result</th><th scope="col">Reference</th><th scope="col">Source and status${label ? '<small>' + label + '</small>' : ''}</th></tr></thead>
 <tbody>${rows.map(r => resultLine(r,label)).join('')}</tbody></table></div></section>` : ''}
 ${notes.length ? `<section><h2>Notes (${notes.length})</h2>
 <p>Note dates may be approximate.</p>${notes.map(n => noteBlock(n,label)).join('')}</section>` : ''}

@@ -33,14 +33,18 @@ const Agent = (() => {
       value[k].trim() && value[k].trim()===value[k] &&
       !/[\x00-\x1f\x7f-\x9f\ud800-\udfff\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/u.test(value[k]));
   }
-  function grounded(row,a) {
+  function grounded(row,a,legacy=false) {
     if (!row || a.test!==row.test || key(a.test)!==key(a.evidence)) return false;
     const specimen = (row.specimen || '').trim().toLowerCase();
     if (!specimens.includes(specimen)) return false;
     const term = key(a.test).split(' ');
     if ((specimen==='serum' && term.includes('plasma')) || (specimen==='plasma' && term.includes('serum')) ||
         (specimen==='venous blood' && term.includes('arterial'))) return false;
-    const entry = Catalog.lookup({test:a.evidence,specimen});
+    // Previously saved PT hints must round-trip exactly for Vault validation.
+    // Permit their original spelling only for reading, never for display or reuse.
+    const oldPT = legacy && key(a.test)==='pt' && a.evidence==='PT' &&
+      !['urine','stool'].includes(specimen);
+    const entry = Catalog.lookup({test:oldPT ? 'Prothrombin time' : a.evidence,specimen,unit:row.unit});
     // A spelling that is already known must never move to a different concept.
     const known = Catalog.lookup(row);
     return !!entry && entry.aliases.includes(a.evidence) && entry.aliases[0]===a.label &&
@@ -62,7 +66,7 @@ const Agent = (() => {
     const {package:pkg,engine,labels} = wrapper;
     check(pkg?.format==='lhv-intake-1' && Array.isArray(pkg.results) && pkg.results.length<=15000 &&
       Array.isArray(labels) && labels.length<=pkg.results.length);
-    const rows = new Map(), refs = new Map(), output = new Map();
+    const rows = new Map(), refs = new Map(), output = new Map(), seen = new Set();
     if (pkg.origins) for (const item of pkg.origins.entries) {
       check(!refs.has(item.id));
       refs.set(item.id,item.originalId);
@@ -72,12 +76,13 @@ const Agent = (() => {
       rows.set(meta.id,row);
     }
     for (const item of labels) {
-      check(strings(item,rawFields) && grounded(rows.get(item.id),item));
+      check(strings(item,rawFields) && grounded(rows.get(item.id),item,true));
       const origin = pkg.origins ? pkg.origins.sources[+item.id.slice(0,2)] : pkg;
       const a = {...item,id:pkg.origins ? refs.get(item.id) : item.id,
         engine,issuer:origin?.issuer,patient:origin?.patient};
-      check(strings(a,fields) && !output.has(address(a)));
-      output.set(address(a),Object.freeze(a));
+      check(strings(a,fields) && !seen.has(address(a)));
+      seen.add(address(a));
+      if (grounded(rows.get(item.id),item)) output.set(address(a),Object.freeze(a));
     }
     return finish(output);
   }
@@ -91,7 +96,7 @@ const Agent = (() => {
     for (const a of labels) {
       check(strings(a,fields) && engines.includes(a.engine));
       const id = address(a);
-      if (output.has(id) || !grounded(current.get(id),a)) {
+      if (output.has(id) || !grounded(current.get(id),a,!prune)) {
         check(prune);
         continue;
       }

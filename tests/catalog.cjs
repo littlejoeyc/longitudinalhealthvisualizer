@@ -13,6 +13,20 @@ assert.deepEqual([...Catalog.available(rows)], ['Kidney function', 'Electrolytes
 assert.deepEqual([...Catalog.available([])], []);
 assert.deepEqual([...Catalog.available([...rows, ...rows])], [...Catalog.available(rows)]);
 const all = Catalog.examples.map(test => ({test}));
+// A therapy duration can carry the same local abbreviation as a clotting test.
+for (const row of [
+  {test:'PT', unit:'min', panel:'Physical therapy duration'},
+  {test:'pt', unit:'s'}, {test:'PT', specimen:'Plasma', unit:'min'},
+  {test:'PT', specimen:'Plasma'}, {test:'PT', specimen:'Serum', unit:'s'},
+  {test:'Sodium', specimen:'serum and plasma'}, {test:'Sodium', specimen:'Serum/Plasma'},
+  {test:'Hemoglobin', specimen:'arterial and venous blood'}
+]) {
+  assert.equal(Catalog.lookup(row),undefined);
+  assert.equal(Catalog.group(row),'Other');
+  assert.ok(Catalog.search(row).includes(row.test));
+}
+assert.equal(Catalog.lookup({test:'PT', unit:'s', specimen:'Plasma'}).aliases[0],'Prothrombin time');
+assert.equal(Catalog.lookup({test:'Prothrombin time'}).group,'Blood clotting');
 assert.deepEqual([...Catalog.available(all), 'Other'], [...Catalog.groups]);
 assert.equal(new Set(Catalog.examples).size, all.length);
 for (const [test, specimen, group, keyword] of [

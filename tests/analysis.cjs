@@ -138,6 +138,19 @@ assert.equal(JSON.stringify(demo), snapshot);
 assert.match(view('scatter', [right]).text, /at least two/);
 assert.match(view('scatter', [left, limits]).text, /No paired readings/);
 assert.match(view('distribution', [limits]).text, /No exact readings/);
+assert.match(view('scatter',[ambiguous,right]).text,/This viewer shows r only for at least three pairs/);
+assert.equal(analyze(fallback(left)).numbers.length,0);
+assert.match(view('distribution',[fallback(left)]).text,/0 · 4 skipped/);
+assert.match(view('heatmap',[fallback(left)]).text,/0 shaded · 4 unshaded/);
+for(const field of ['bodySite','collected','effective']) {
+  const tagged=(g,value)=>group(g.rows.map(r=>({...r,_meta:{[field]:value}})));
+  assert.equal(compare(tagged(left,'A'),tagged(right,'B')).pairs.length,0);
+  assert.equal(compare(tagged(left,'A'),right).pairs.length,0);
+  assert.equal(compare(tagged(left,'A'),tagged(right,'A')).pairs.length,field==='collected'?0:4);
+}
+const stampGroup=(g,shift)=>group(g.rows.map(r=>({...r,_meta:{effective:r.date+'T'+r.time,collected:r.date+'T'+(shift?'07:15':r.time)}})));
+for (const shift of [true,false])
+  assert.equal(compare(stampGroup(left,shift),stampGroup(right,shift)).pairs.length,shift?0:4);
 const scatter = view('scatter');
 const points = scatter.find('an-point');
 assert.equal(points.length, 4);

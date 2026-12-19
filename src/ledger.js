@@ -109,7 +109,8 @@ const Ledger = (() => {
   const isVisit = n => n && ['Visit','Episode'].includes(n.kind) && Intake.calendar(n.date);
   const metaLimits = {
     id:256, document:512, issued:48, updated:48, sourceStatus:32, revision:512, accession:512, method:512,
-    qualitative:512, system:512, unitCode:512, locator:512, visitId:80
+    qualitative:512, system:512, unitCode:512, locator:512, visitId:80,
+    bodySite:512, effective:48, collected:48, interpretation:512, fillerOrder:512
   };
   const visitLimits = {id:80, kind:160, start:48, end:48, episodeId:256};
 
@@ -131,6 +132,8 @@ const Ledger = (() => {
   function metadata(input, row) {
     const out = textFields(input, metaLimits, ['lab']);
     timestamp(out.issued);
+    timestamp(out.effective);
+    timestamp(out.collected);
     if (out.sourceStatus) check(['final','corrected','amended'].includes(out.sourceStatus) &&
       (row.status==='missing' || row.status === (out.sourceStatus==='final' ? 'final' : 'corrected')));
     if (out.updated) Withdraw.updated(out.updated);

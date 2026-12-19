@@ -1,6 +1,6 @@
 # Download a copy of your records
 
-v0.2.0-preview.8 · Public instructions reviewed 2026-12-18 · No live accounts tested
+v0.2.0-preview.9 · Public instructions reviewed 2026-12-18 · No live accounts tested
 
 Use your provider’s usual app or website. The links below lead to public help outside the viewer. Sign in privately, check the organization and choose the correct person. If you need proxy access, ask the practice how to set it up.
 
@@ -9,6 +9,8 @@ Use your provider’s usual app or website. The links below lead to public help 
 Choose a copy for yourself. If an address, recipient or transfer appears, back out. A menu called Send may contain a download option. Use it only if the next action clearly saves a local copy. Choose a private destination and check whether it syncs elsewhere.
 
 For an assistant, this guide grants no access to a portal or file. Give one instruction at a time. Ask only for menu labels. Never request a login, code, screenshot, passphrase, invitation or private link. Leave sign-in, requests and sending to the person. Stop after two unsuccessful attempts and refer them to official help.
+
+**Choose the right file.** Supported FHIR R4 JSON and prepared packages open under **EHR files**. For the viewer’s CSV template use the results CSV option. A trusted local helper can prepare supported CDA XML, XDM ZIP or HL7 ORU files. Read a PDF or photo alongside the viewer and enter only clear results manually. Do not rename a file to change its format.
 
 ## Find the name you see
 

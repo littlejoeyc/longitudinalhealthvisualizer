@@ -12,8 +12,10 @@ def collect(key):
     if (ROOT/'tests'/f'{key}.py').exists():
         importlib.import_module('tests.'+key).check(c)
     return c
-from compiler import FIELDS, render, dump
-import hashlib, subprocess, io
+FIELDS = list(KEYS) + ['_visit', '_lab']
+def dump(value):
+    return json.dumps(value,ensure_ascii=False,separators=(',',':')).replace('<','\\u003c').replace(chr(8232),'\\u2028').replace(chr(8233),'\\u2029')
+import subprocess, io
 TITLES = {
     'gut':('Does less pain mean my bowel has healed?',
            'Compare pain at home with blood and stool tests through flare-ups and years of treatment.',
@@ -58,11 +60,7 @@ def build():
     profiles=[profile(c) for c in courses]
     for c in courses:data_files(c)
     subprocess.run(['node',str(ROOT/'tests'/'cases.cjs')],cwd=ROOT,input=dump([FIELDS,profiles]).encode(),check=True)
-    page=render(profiles)
-    (ROOT/'dist').mkdir(exist_ok=True)
-    (ROOT/'dist'/'Family_Health_Demos_V4.html').write_bytes(page)
     (ROOT/'data'/'coverage.json').write_text(json.dumps({c.key:c.stats() for c in courses},indent=2)+'\n')
-    print('Gallery',len(page),'bytes',hashlib.sha256(page).hexdigest())
 if __name__=='__main__':
     if not __debug__: raise SystemExit('Run with assertions enabled')
     if sys.argv[1:2]==['--check']:

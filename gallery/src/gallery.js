@@ -11,7 +11,7 @@ const Gallery = (() => {
       el('p', {},
         el('strong', {}, 'Fictional examples only. Keep personal information out of searches. '),
         'This gallery does not send your choices or searches. When you visit the hosted site, Cloudflare processes connection details including your IP address. Browser history, downloads and printouts may remain.'),
-      repository(el, 'Project on GitHub'));
+      repository(el, 'Project on GitHub'), el('a',{href:'https://loinc.org/kb/license#:~:text=This%20material%20contains%20content%20from%20LOINC',rel:'noreferrer',target:'_blank'},'Terms of use · LOINC notice'));
   }
 
   // Only the public, build-time prompt is copied. Never read the clipboard.
@@ -60,11 +60,11 @@ const Gallery = (() => {
         el('h1', {id:'welcome-title'}, 'Your medical records, ', el('em', {}, 'one offline dashboard.'))),
       div('gallery-start',
         el('p', {}, 'Ask your AI assistant to use this open-source GitHub project to organize visits, lab results and notes. ',
-          'Create one password-protected HTML file per person. This file contains the data you include in encrypted form. You choose where to save it. Synced folders and automatic backups may create extra copies. This is health data, so treat it accordingly. You are responsible for keeping every copy safe. The guide recommends AES-256 encryption, but depending on when you’re reading this, you may need to upgrade it.'),
+          'Create one password-protected HTML file per person. The viewer encrypts the saved record with AES-256-GCM. Check where your browser saves downloads. Synced folders and automatic backups may create extra copies. Keep every copy private and store the password separately. Original exports and visit summaries need their own protection. Check for updated guidance before making a new file.'),
         div('row', copy, button('View prompt', () => showPrompt(x, prompt)),
           privateActions && el('a', {class:'gallery-jump', href:'#offline-viewer'},
             'Use your files', el('span', {'aria-hidden':'true'}, ' ↓'))),
-        el('p', {class:'muted'}, 'Use online AI for directions only. Keep records and passwords out of chat.')));
+        el('p', {class:'muted'}, privateActions ? 'Use a full desktop browser. ' : 'This site shows fictional cases only. Use the offline viewer in a full desktop browser for your own files. ', 'Use online AI for directions only. Keep records and passwords out of chat.')));
   }
 
   function guide({el, div}, privateActions) {

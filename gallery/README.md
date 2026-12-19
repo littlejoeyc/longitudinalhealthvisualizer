@@ -1,8 +1,6 @@
-# Family health examples · V4
+# Fictional practice cases
 
-Ask your AI to use the [open-source project](https://github.com/littlejoeyc/longitudinalhealthvisualizer) to make one downloadable, password-protected HTML dashboard per person. Explore the [fictional gallery](https://longitudinal-health-visualizer.pages.dev/) first. This folder also contains the older standalone demonstration, **dist/Family_Health_Demos_V4.html**. The gallery is the starting point. Choose any of the three families. Nothing needs to be installed to explore the examples. Use **Gallery** to switch cases and clear your selections.
-
-The stories are fictional. Each shows a family with a long, unusually involved care history. A useful dashboard can start with one report or a single question. No particular test count, course of illness, treatment choice or outcome is implied.
+[Explore three cases](https://longitudinal-health-visualizer.pages.dev/) or open Practice-Gallery.html from a matching kit. Use Back to gallery to change cases. Keep private records out of these examples.
 
 ## Three places to start
 
@@ -30,38 +28,10 @@ Visits include documented therapy, school, remote and hospital encounters. A mul
 
 The code generates internally related values. For example, red cell indices share inputs. A numerical correlation can be built into the examples. Neither the size of a dataset nor a sequence of events establishes a cause. Assignment of labels, medication status and clinical decisions belongs to these stories alone. No clinician has validated these records.
 
-## Files and privacy
+## Build and verify the fictional inputs
 
-The hosted and offline galleries display fictional records only. Opening the hosted site sends ordinary connection details to the hosting service. Keep real data out of its search fields, GitHub, public examples and issue reports. The prompt is copied only if you choose it. The assistant is a separate service. Use a hosted assistant for directions only. A downloaded visit brief or results CSV is unencrypted and contains fictional material only. The CSV button exports all tests in the date window, independently of search and test filters.
+From the repository root run `python3 -B gallery/build.py` to regenerate the fixture tables and exercise the current viewer schema. Run `python3 -B gallery/pack.py --verify` to check the closed inventory. A maintainer can refresh reviewed fixture hashes with `python3 -B gallery/pack.py --refresh`. Check every changed file before accepting its hash.
 
-- **data/** contains current results, encounters, notes including medication review fields, and prior results for each case. The two empty history files have headers. The link from a result to an encounter is the exact identifier in the _visit field. The _lab field distinguishes laboratory components from other measurements. Missing components remain identifiable.
-- **anchors/** contains the shorter fictional source tables for the three stories. These are regression fixtures. Do not append them to the new data tables.
-- **shared/** holds an offline viewer source snapshot. The compiler uses a read-only subset. **src/** holds the gallery, care timeline and illustrations. The private viewer and the gallery use the same timeline and chart modules.
-- **generator/** contains the three scenarios and panel builder. Changes to a file in data/ alone will be overwritten on rebuild. **docs/** documents the principles, sources and limitations. See [notices](THIRD_PARTY_NOTICES.md) and [licensing](LICENSE).
+## Publish only the reviewed gallery
 
-## Reproduce the result
-
-Use a clean copy, Python 3.9 or newer and Node.js 20 or newer. Only standard libraries are required. The build regenerates the data and HTML in this source tree. Run these commands from the extracted directory, with assertions enabled.
-
-```sh
-python3 -B build.py --check
-python3 -B build.py
-python3 -B pack.py --verify
-```
-
-To refresh the checksums and create a new source archive after a reviewed change, run `python3 -B pack.py --package ../../Family_Health_Demos_V4_Source.zip` from the repository’s gallery directory. Choose an unused path outside the source tree. Run the verification again.
-
-The checks cover age-profile and panel consistency, chart series, links to encounters, every observation against the viewer schema, correction history, status, prompts and source attribution. **tests/browser.js** is a supplementary browser-runner script for an isolated fictional page, with its findings in window.results. It does not run as part of the viewer. Recheck actual devices before promising support.
-
-## Prepare the public gallery
-
-After the checks above, run these commands from the repository’s `gallery/` directory. Use a fresh output folder outside the repository. Both steps run locally.
-
-```sh
-python3 -B host.py ../../gallery-output
-python3 -B host.py --check ../../gallery-output
-```
-
-The folder must contain exactly two files. `index.html` is the verified fictional gallery. Cloudflare Pages reads [`_headers`](https://developers.cloudflare.com/pages/configuration/headers/) to set response headers. The check compares both files with a fresh build and rejects extra files.
-
-With explicit authorization, use [Cloudflare Pages Direct Upload](https://developers.cloudflare.com/pages/get-started/direct-upload/) to upload only that checked folder. Keep the source archive, offline record viewer and personal files out of the upload. Leave Web Analytics, script injection and HTML rewriting disabled. After deployment, compare the served HTML with `index.html`, verify the response headers and try each story. See [hosting terms and privacy](THIRD_PARTY_NOTICES.md#optional-hosting).
+Use [the single production recipe](../CONTRIBUTING.md#check-the-public-gallery). Only scripts/pages.py can stage the public site. Never upload this directory or the editable viewer. The earlier V4 renderer and host command remain in the archived revision. See [hosting terms](THIRD_PARTY_NOTICES.md#optional-hosting).

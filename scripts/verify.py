@@ -23,7 +23,7 @@ examples/synthetic/example.csv examples/synthetic/observation.json
 scripts/gut_case.py tests/test_gut_case.py docs/gut-case.md
 scripts/review_dates.py scripts/enrich_demo.py docs/fictional-reports.md
 scripts/pages.py scripts/prepare.py scripts/documents.py scripts/fhir.py scripts/practice.py src/practice.js
-qa/workflow.cjs qa/full-record.cjs qa/review.cjs qa/correction.cjs qa/family.cjs docs/browser-checks.md
+qa/deps/package.json qa/deps/package-lock.json qa/workflow.cjs qa/full-record.cjs qa/review.cjs qa/correction.cjs qa/family.cjs docs/browser-checks.md
 src/withdraw.js tests/withdraw.cjs src/combine.js tests/combine.cjs tests/automatic.cjs
 src/mobile.js src/mobile.css qa/mobile.cjs src/brief.js tests/brief.cjs src/intake.css
 src/agent.js scripts/agent.py tests/test_agent.py docs/local-agent.md
@@ -36,8 +36,8 @@ src/estimates.js src/insights.js src/insights.css
 tests/ledger.cjs tests/dimensions.cjs tests/metrics.cjs tests/episodes.cjs tests/estimates.cjs
 tests/handoff.cjs tests/roundtrip.cjs tests/insights.cjs
 docs/documents.md docs/fhir.md docs/metrics.md docs/episodes.md docs/dimensions.md docs/intake.md docs/estimates.md docs/enrichment.md
-scripts/build.py scripts/verify.py scripts/portals.py scripts/guide.py
-src/index.html src/style.css src/landscape.svg src/import.js src/fhir.js tests/fhir.cjs src/catalog.js
+scripts/build.py scripts/kit.py docs/preview.md docs/pilot.md examples/two-providers/1-North.json examples/two-providers/1-South.json examples/two-providers/2-North-update.json scripts/verify.py scripts/portals.py scripts/guide.py
+src/index.html src/style.css src/import.js src/fhir.js tests/fhir.cjs src/catalog.js
 src/app.js src/protect.js src/portable.js tests/protect.cjs tests/portable.cjs src/chart.js src/vault.js
 src/plot.js src/plot.css src/trends.js src/trends.css src/analysis.js src/analysis.css
 src/care.js src/care.css src/journey.js src/journey.css src/notebook.js src/notebook.css
@@ -101,7 +101,7 @@ def gallery_inventory(required):
     entries = parse_gallery_entries(text)
     require({'gallery/README.md', 'gallery/LICENSE', 'gallery/THIRD_PARTY_NOTICES.md',
              'gallery/LICENSES/0BSD.txt', 'gallery/LICENSES/CC0-1.0.txt', 'gallery/shared/PROMPT.txt',
-             'gallery/build.py', 'gallery/compiler.py', 'gallery/host.py', 'gallery/pack.py'} <= entries.keys(),
+             'gallery/build.py', 'gallery/tests/cases.cjs', 'gallery/pack.py'} <= entries.keys(),
             'incomplete gallery manifest')
     entries[GALLERY_MANIFEST] = hashlib.sha256(raw).hexdigest()
     return entries

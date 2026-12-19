@@ -77,6 +77,8 @@ const Dimensions = (() => {
     if (m.issuer || extraSystem || mismatch) fields.push(m.issuer || '');
     if (extraSystem || mismatch) fields.push(m.system || '');
     if (mismatch) fields.push(m.unitCode);
+    // A tagged tuple cannot collide with any optional string field in legacy keys.
+    if (m.bodySite) fields.push(['bodySite', m.bodySite]);
     return JSON.stringify(fields);
   }
 
@@ -107,7 +109,7 @@ const Dimensions = (() => {
       const m = getMeta(row);
       if (m.qualitative) continue;
       const family = JSON.stringify([row.patient, row.test, row.source, row.specimen, row.code,
-        m.method || '', m.issuer || '', coding(row, m).codingSystem]);
+        m.method || '', m.issuer || '', coding(row, m).codingSystem, m.bodySite || '']);
       if (row.status === 'missing') {
         if (!row.unit) candidates.push([row, family, m]);
       } else if (row.unit && row.value && (!m.unitCode || m.unitCode === row.unit) && !coding(row, m).conflict) {
@@ -128,7 +130,7 @@ const Dimensions = (() => {
   // A rule must match exactly and changes only a suggested display label or rescaled copy.
   const maps = new WeakMap();
   const scope = (row, m) => JSON.stringify([m.issuer || '', row.source, row.test, row.code,
-    m.system || '', row.unit, row.specimen, m.method || '', row.panel || '']);
+    m.system || '', row.unit, row.specimen, m.method || '', row.panel || '', m.bodySite || '']);
   const required = ['issuer','source','test','code','system','unit','specimen','method','panel','label','version','evidence'];
   function reviewed(rules) {
     if (!Array.isArray(rules) || rules.length > 5000) throw Error('Use a list of at most 5,000 reviewed rules.');
@@ -174,8 +176,8 @@ const Dimensions = (() => {
       supplied.code && !rule && 'Code retained without local verification.'
     ].filter(Boolean).join(' ');
     const terms = [label, group, specialty, ...secondary, system, ...topics, supplied.vocabulary,
-      supplied.codingSystem, supplied.identifier, m.method, m.issuer, ...Catalog.aliases(row, entry)].filter(Boolean).join(' ');
-    return {...supplied, group, specialty, secondary, system, subgroup, topics, label, method:m.method || '',
+      supplied.codingSystem, supplied.identifier, m.method, m.bodySite, m.issuer, ...Catalog.aliases(row, entry)].filter(Boolean).join(' ');
+    return {...supplied, group, specialty, secondary, system, subgroup, topics, label, bodySite:m.bodySite || '', method:m.method || '',
       originalLabel:row.test, unit:row.unit, basis, review, terms, version:rule?.version || hint?.engine || '', evidence:rule?.evidence || hint?.evidence || ''};
   }
 

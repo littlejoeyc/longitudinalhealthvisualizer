@@ -1,6 +1,6 @@
 # Origins and reference sources
 
-The original gallery artwork and selected measurements in the six anchor tables come from the earlier fictional family examples. The gallery uses a snapshot of the independently authored Longitudinal Health Visualizer modules in the [v0.1.0 source tree](https://github.com/littlejoeyc/longitudinalhealthvisualizer/tree/v0.1.0/gallery/shared). [License scope](LICENSE) and the [0BSD](LICENSES/0BSD.txt) and [CC0-1.0](LICENSES/CC0-1.0.txt) texts accompany this copy. No personal history, private dashboard, proprietary clinical mappings, third-party component library, remote font, external chart code, analytic service or portal connection is required.
+The original gallery artwork and selected measurements in the six anchor tables come from the earlier fictional family examples. The gallery now uses the current viewer modules. The archived V4 build used an adapted copy of the earlier viewer. [License scope](LICENSE) and the [0BSD](LICENSES/0BSD.txt) and [CC0-1.0](LICENSES/CC0-1.0.txt) texts accompany this copy. No personal history, private dashboard, proprietary clinical mappings, third-party component library, remote font, external chart code, analytic service or portal connection is required.
 
 The [Crohn’s disease](docs/gut.md), [cerebral palsy](docs/move.md) and [repaired tetralogy of Fallot](docs/heart.md) guides give background sources and explain choices. The [earlier reading list](docs/earlier-sources.md) documents the original examples. Original plots, synthetic values and narrative are authored for the examples. No clinical table, article text, patient file, source image or official terminology database is bundled. Sources, product names and standards retain their own terms. No endorsement is implied.
 
@@ -10,7 +10,7 @@ The following links provide background for the synthetic panel code. They do not
 - University of Iowa references illustrate [age variation](https://www.healthcare.uiowa.edu/path_handbook/appendix/heme/pediatric_normals.html) and [INR](https://www.healthcare.uiowa.edu/path_handbook/Appendix/Heme/INR.html).
 - NCBI Bookshelf covers [red cell indices](https://www.ncbi.nlm.nih.gov/books/NBK260/) and [serum total carbon dioxide](https://www.ncbi.nlm.nih.gov/books/NBK308/). A [blood gas methods article](https://pmc.ncbi.nlm.nih.gov/articles/PMC9596322/) gives context for calculated bicarbonate.
 
-Python and Node.js standard libraries are used only in local generation and verification. The browser provides native graphics and optional clipboard support. The source snapshot contains the original viewer modules so maintainers can reproduce the display. The compiler selects a read-only subset. Its packaged site does not import personal files, read patient accounts or call an assistant. A user who opens an external reading link separately contacts its publisher.
+Python and Node.js standard libraries are used only in local generation and verification. The browser provides native graphics and optional clipboard support. The current build runs in a dedicated read-only mode. Its packaged site does not import personal files, read patient accounts or call an assistant. A user who opens an external reading link separately contacts its publisher.
 
 ## Optional hosting
 

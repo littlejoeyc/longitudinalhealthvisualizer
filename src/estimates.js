@@ -2,7 +2,7 @@
 // Optional local arithmetic. These outputs are never inserted into the record.
 const Estimates = (() => {
   'use strict';
-  const version = 'review-1';
+  const version = 'review-2';
   const modes = new Map([
     ['cr', ['CKiD U25 · Creatinine', ['cr','height']]],
     ['cys', ['CKiD U25 · Cystatin C', ['cys']]],
@@ -18,14 +18,24 @@ const Estimates = (() => {
     if (!ok) throw Error(message);
   }
   const metadata = row => row._meta || {};
+  // Only the six LOINC identifiers already listed in THIRD_PARTY_NOTICES.md.
+  // Never infer a code from a label or a coding system from a bare identifier.
+  const known = new Map([['2951-2','Sodium'], ['2823-3','Potassium'], ['2345-7','Glucose'],
+    ['1988-5','C-reactive protein'], ['718-7','Hemoglobin'], ['777-3','Platelet count']]);
+  function knownLabel(row, m) {
+    const coding = Dimensions.coding(row,m);
+    return coding.vocabulary === 'LOINC' ? known.get(coding.identifier) : undefined;
+  }
   function eligible(key, row, m) {
     const [label, unit] = inputs[key];
     return !!row && !!row.patient && !!row.source && !/^FHIR import$/i.test(row.source)
       && Intake.calendar(row.date) && ['final','corrected'].includes(row.status)
+      && (!m.collected || m.collected === (m.effective || row.date + 'T' + row.time))
       && !m.qualitative && !Dimensions.coding(row,m).conflict
       && (!m.unitCode || m.unitCode === unit) && row.unit === unit
       && /^\+?(?:\d+(?:\.\d+)?|\.\d+)$/.test(row.value) && +row.value > 0
       && Catalog.lookup(row)?.aliases[0] === label
+      && (knownLabel(row,m) ?? label) === label
       && (key === 'height' || (/^serum$/i.test(row.specimen) && !!row.time));
   }
 
@@ -54,9 +64,9 @@ const Estimates = (() => {
         const a = metaFor(first), b = metaFor(row);
         requireInput(first.source === row.source && first.time === row.time &&
           first.specimen === row.specimen && (a.issuer || '') === (b.issuer || '') &&
-          (a.accession || '') === (b.accession || '') &&
+          ['accession','collected','effective','bodySite'].every(k => (a[k] || '') === (b[k] || '')) &&
           (a.accession || (row.panel && first.panel === row.panel)),
-        'Use one serum collection with the same lab, time, specimen and accession or matching named panel.');
+        'Use one serum collection with the same lab, timing details, body site, specimen and accession or matching named panel.');
       }
     }
     requireInput(ctx.confirmed === true,
@@ -252,16 +262,17 @@ const Estimates = (() => {
         const [label, unit] = inputs[k];
         const options = rows.map((r,i)=>({r,i,m:source(r)})).filter(o=>eligible(k,o.r,o.m))
           .sort((a,b)=>when(b.r).localeCompare(when(a.r))).map(({r,i,m})=>[String(i),join([
-            when(r), r.test, r.value+' '+r.unit, r.source, r.panel, r.code, m.method, m.accession, m.id
+            when(r), r.test, r.value+' '+r.unit, r.source, r.panel, r.code, m.method, m.accession, m.collected && 'Collected '+m.collected, m.effective && 'Observed '+m.effective, m.bodySite, m.id,
+            !knownLabel(r,m) && 'Test identity unverified'
           ])]);
         if (!options.length) absent.push(label+' ('+unit+')');
         picks[k] = select(label,[['','Choose a reported value'],...options],'',reset);
         fields.push(field(label+' ('+unit+')',picks[k]));
       }
-      pane.append(line('Use current, exact, positive serum results with a collection time and named source. ' +
+      pane.append(line('Use exact positive serum results with a verified draw time and named source. Conflicting observation and specimen times are excluded. ' +
         (keys.includes('height') ? 'Use measured height in cm from that date. ' : '') +
         (keys.filter(k=>k!=='height').length > 1 ? 'Select one draw with matching accession or named panel. ' : '') +
-        'A familiar test name alone cannot verify the measurement.'));
+        'Check each test against the original report. Only six known LOINC identifiers are checked for label conflicts. Other codes and labels alone cannot verify test identity.'));
       if (absent.length) {
         pane.append(line('No eligible entry for '+absent.join(', ')+'. Check the original report. Leave missing inputs blank.', 'notice'));
         return;

@@ -20,6 +20,10 @@ The table keeps each eligible draw and counts distinct days separately. It shows
 
 The menus require recognized whole labels, exact positive results, the specified units and a named source. Qualified, missing and qualitative results, entries with conflicting code systems or unit codes and the generic FHIR source are excluded. A label match is only a way to find potential inputs. Confirm the identity of each measurement on its report.
 
+The viewer rejects a conflicting label when the supplied coding system identifies LOINC and the code is one of the [six listed laboratory identifiers](../THIRD_PARTY_NOTICES.md#loinc). This narrow check does not verify the source report. Other codes, bare identifiers and label-only results can still appear as unverified candidates. Never infer a code from a familiar label.
+
+For FHIR results, the recorded time describes observation. Confirm the actual draw on the original report. A separately recorded specimen timestamp that differs from the observation timestamp excludes the row from these calculations, even if different representations describe the same instant. Multiple serum inputs must match on any additional observation and collection timestamps and body site. Missing detail on only one input prevents combining them.
+
 For these calculations the project deliberately supports a narrow set of records.
 
 - Choose serum measurements with a collection time. Use only results from one draw. When there are multiple serum inputs, the recorded person, calendar date, time, specimen, laboratory and issuer must match. Check the matching accession in the original. When all accession fields are empty, the viewer requires a matching named panel and your confirmation of the draw. Do not combine reports based on a time or panel alone.
@@ -49,7 +53,7 @@ Neither calculation assigns a reference interval or clinical interpretation. Res
 
 ## Methods and public references
 
-Formula version `review-1` uses an [original implementation](../src/estimates.js). The [fictional arithmetic tests](../tests/estimates.cjs) include age-boundary checks, independent expected values, mixed-source exclusions and input changes. These tests do not establish clinical validation.
+Formula version `review-2` uses an [original implementation](../src/estimates.js). The [fictional arithmetic tests](../tests/estimates.cjs) include age-boundary checks, independent expected values, mixed-source exclusions and input changes. These tests do not establish clinical validation.
 
 - NIDDK, [eGFR equations for children, adolescents and young adults](https://www.niddk.nih.gov/research-funding/research-programs/kidney-clinical-research-epidemiology/laboratory/glomerular-filtration-rate-equations/children-adolescents-young-adults), CKiD U25 tables 1 and 2 and combined equation.
 - NIDDK, [clinical measurements and eGFR accuracy](https://www.niddk.nih.gov/research-funding/research-programs/kidney-clinical-research-epidemiology/laboratory/factors-affecting-egfr-accuracy/clinical-measurements), limitations of filtration markers.

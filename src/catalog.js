@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: 0BSD AND CC0-1.0
 // 0BSD for software. CC0-1.0 for the original groupings and synthetic data.
 const Catalog = (() => {
-  // Each list starts with a suggested name. These labels affect only navigation.
+  // Each list starts with a suggested name. Direct lookup also gates calculator
+  // inputs in estimates.js. Agent suggestions and local mappings do not.
   const sections = {
     'Kidney function': [
       ['Creatinine', 'Serum creatinine', 'Creatinine serum', 'SCr', 'Blood creatinine'],
@@ -274,15 +275,21 @@ const Catalog = (() => {
   }
   Object.freeze(examples);
 
-  // Only the test label and explicit specimen words affect the group. A
-  // missing specimen remains missing. Unfamiliar or mixed samples stay visible.
+  // Explicit context is required for ambiguous abbreviations. This literal is
+  // also consumed by the local Python classifier. Never infer a missing unit.
+  const secondUnits = ['s','sec','secs','second','seconds'];
   const noSample = new Set(['Growth & pressure', 'Mobility & therapy', 'Symptom logs']);
   const heartLabs = new Set(['B-type natriuretic peptide', 'NT-proBNP', 'High-sensitivity troponin I', 'Troponin I', 'Troponin T']);
   function lookup(row) {
     const test = key(row.test);
     const entry = byName.get(test);
     const specimen = key(row.specimen);
-    if (!specimen) return entry;
+    if (test === 'pt' && ((row.specimen || '').trim().toLowerCase() !== 'plasma'
+        || !secondUnits.includes(row.unit))) return;
+    if (!specimen) return row.specimen ? undefined : entry;
+    // Serum and plasma are distinct specimens even though both are blood-derived.
+    if (new Set(specimen.match(/\b(?:serum|plasma|blood)\b/g)).size > 1 ||
+        (/\barterial\b/.test(specimen) && /\bvenous\b/.test(specimen))) return;
     if ((/\b(?:arterial|venous)\b/.test(test) && /\b(?:plasma|serum)\b/.test(specimen)) ||
         (/\bserum\b/.test(test) && /\b(plasma|whole blood|arterial blood|venous blood)\b/.test(specimen)) ||
         (/\bplasma\b/.test(test) && /\b(serum|whole blood|arterial blood|venous blood)\b/.test(specimen)) ||

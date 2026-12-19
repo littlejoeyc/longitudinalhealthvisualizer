@@ -33,6 +33,7 @@ WORDS = table('agent.js', 'words')
 MODIFIERS = table('agent.js', 'modifiers')
 SPECIMENS = table('agent.js', 'specimens')
 SECTIONS = table('catalog.js', 'sections')
+SECOND_UNITS = table('catalog.js', 'secondUnits')
 ROW_LIMITS = table('import.js', 'limits', limits=True)
 META_LIMITS = table('ledger.js', 'metaLimits', limits=True)
 VISIT_LIMITS = table('ledger.js', 'visitLimits', limits=True)
@@ -124,8 +125,10 @@ class Classifier:
                 break
         return list(choices.values())
 
-    def classify(self, test, sample, choose=None):
+    def classify(self, test, sample, choose=None, *, unit=''):
         term = key(test)
+        if term == 'pt' and (sample != 'plasma' or unit not in SECOND_UNITS):
+            return None
         supported = self.evidence.get(term, set())
         if len(supported) != 1 or sample not in SPECIMENS:
             return None
@@ -267,6 +270,10 @@ def _note(note):
     return key
 
 
+def _pt_unit(test, unit):
+    return 's' if key(test) == 'pt' and unit in SECOND_UNITS else ''
+
+
 def enrich(package, choose=None, *, classifier=None):
     """A local agent may supply a callable taking a JSON task and returning one digit."""
     required = {'format', 'issuer', 'patient', 'results', 'notes', 'warnings', 'encounters'}
@@ -309,13 +316,14 @@ def enrich(package, choose=None, *, classifier=None):
         specimen = row.get('specimen', '')
         if specimen != '':
             combine.label(specimen, 160)
-        inputs.append((rid, test, specimen.lower()))
+        # Check ambiguous units locally. Never include the unit in model input.
+        inputs.append((rid, test, specimen.lower(), _pt_unit(test, row.get('unit', ''))))
     classifier = classifier or Classifier()
     cache, labels = {}, []
-    for rid, test, specimen in inputs:
-        context = (test, specimen)
+    for rid, test, specimen, unit in inputs:
+        context = (test, specimen, unit)
         if context not in cache:
-            cache[context] = classifier.classify(test, specimen, choose)
+            cache[context] = classifier.classify(test, specimen, choose, unit=unit)
         if cache[context]:
             labels.append(dict(id=rid, test=test, **cache[context]))
     return dict(format='lhv-agent-1', engine='catalog-knn-1' if choose is None else 'local-model-1',
@@ -441,6 +449,8 @@ def batch(paths, sources=(), output=None):
                 files.append(data)
             info.update(status='checked', results=len(package['results']), notes=len(package['notes']),
                         labels=len(handoff['labels']), warnings=len(package['warnings']))
+        except documents.ORUWithdrawal:
+            info.update(status='review-withdrawal', guidance=documents.ORUWithdrawal.guidance)
         except fhir.IssuerRequired:
             info.update(status='needs-source', option=f'--source {i} ISSUER')
         except _Stop as exc:
@@ -509,5 +519,7 @@ if __name__ == '__main__':
         main()
     except FileExistsError:
         sys.exit('Select a fresh output path. Existing files are never overwritten.')
+    except documents.ORUWithdrawal:
+        sys.exit(documents.ORUWithdrawal.guidance)
     except Exception:
         sys.exit('No handoff prepared. Check the local input, identity, size, model and destination.')

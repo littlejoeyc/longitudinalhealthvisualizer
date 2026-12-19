@@ -6,13 +6,19 @@ For example, two exact readings of 2 and 8 on Monday give that day a median of 5
 
 ## What counts
 
-The [local calculations](../src/metrics.js) use formula version `daily-1`. Run `Metrics.compute(currentRows)` on the full set of current observations. Look up a result with the original row object in the returned map. The optional second argument is a function returning that row's source metadata. Supply current rows after review. Earlier versions stay in history. The calculations describe the current corrected record by collection date. They cannot show exactly what information a person had at an earlier appointment.
+The [local calculations](../src/metrics.js) use formula version `daily-2`. Run `Metrics.compute(currentRows)` on the full set of current observations. Look up a result with the original row object in the returned map. The optional second argument is a function returning that row's source metadata. Supply current rows after review. Earlier versions stay in history. The calculations describe the current corrected record by collection date. They cannot show exactly what information a person had at an earlier appointment.
 
 - An eligible reading is an exact decimal with a unit and an identified source, marked final or corrected. The generic FHIR source, bounds, qualitative results, missing values and conflicting unit or coding metadata do not count as measurements. An unassigned unit on a missing result can mark a gap when only one otherwise matching series exists. No value or unit is filled in.
 - Comparisons require the same patient, original test label, unit, source, specimen, code and applicable coding system, method and issuer. These are [strict series keys](../src/dimensions.js). A shared panel or a spelling suggestion cannot combine series. Unknown method on both records does not establish equivalence. Check the reports.
 - Calendar fields use the recorded date, including its ISO week and week-year. Only an explicit offset permits conversion to UTC. Date-only records have no inferred hour. A change in offset can put a reading from an earlier calendar day after the current instant. Comparisons are withheld if the recorded times establish that conflict.
 - A daily summary covers the complete recorded day, including later draws on that date. It is retrospective. The previous-day comparison and all prior windows exclude that whole day, including earlier draws. The separate previous-reading comparison can use a clearly ordered earlier draw that day. Ambiguous clocks or a tie for the preceding reading leave this comparison blank.
 - A missing number means unavailable or inapplicable. Zero is a value. Counts describe the available records only.
+
+## Timestamps and comparisons
+
+The recorded date is the observation date for FHIR results. It can differ from specimen collection. Daily summaries and windows follow the recorded date. For consecutive days with explicit offsets, the previous reading follows the latest uniquely earlier instant. For example, 23:00 at UTC−07 is one hour later than 01:00 at UTC−04 on the next local date. A subsequent reading can therefore have different predecessors by calendar day and by instant.
+
+Histograms and heatmap shading exclude the generic FHIR source. The unshaded readings remain available. Paired analysis requires matching recorded times, sources, issuer details, body sites and any separate observation and collection timestamps. A discrepancy between observation and specimen time prevents pairing. Matching timestamps do not establish one draw. Two nonconstant pairs always produce a correlation of +1 or −1, so this viewer requires at least three pairs and variation in each series before displaying Pearson r.
 
 ## Check a baseline
 

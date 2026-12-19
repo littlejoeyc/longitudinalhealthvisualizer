@@ -1,6 +1,6 @@
 # How a report becomes a timeline
 
-**Local preview v0.2.0-preview.8**
+**Local preview v0.2.0-preview.9**
 
 The viewer prepares a table in memory on import. Each row combines one current result with its source, linked visit, navigation labels and calculated comparisons. This is called denormalization. The [local agent](local-agent.md) and viewer do it automatically. No spreadsheet, code mapping or analysis question is needed.
 
@@ -48,7 +48,7 @@ The full export stops above 64 MiB. It does not create a partial file. Import CS
 
 ## Field guide for the results CSV
 
-The **Export all results** table has 153 fields. The fictional practice export, including test charts where Patient/Fiction-Name is paired with the matching name.example.invalid FHIR issuer, appends a 154th field named `fictional_practice` to every row. Practice comparisons carry the same marker after the 36 standard fields. Keep the marker when working with extracts.
+The **Export all results** table has 158 fields. The fictional practice export, including test charts where Patient/Fiction-Name is paired with the matching name.example.invalid FHIR issuer, appends a 159th field named `fictional_practice` to every row. Practice comparisons carry the same marker after the 36 standard fields. Keep the marker when working with extracts.
 
 These groups describe the header produced by [the exporter](../src/insights.js). Some fields require a package or a reviewed mapping. Empty fields can mean unknown, unavailable or inapplicable. Inspect the record before assigning meaning to a blank.
 
@@ -71,6 +71,7 @@ These groups describe the header produced by [the exporter](../src/insights.js).
 | 151 | `updated` | Source update instant when supplied. Keep this separate from issue and collection times. |
 | 152 | `source_status` | Original source status when available. It can differ from the result status used by the viewer. |
 | 153 | `original_source_visit` | Original source visit reference when available. The combined record may use a separate local identifier. |
+| 154–158 | `body_site`, `interpretation_code`, `specimen_collected`, `observation_effective`, `filler_order` | Optional source evidence. A filler order alone does not establish a specimen accession. For FHIR the main date is the effective observation date. |
 
 Each prior window has 14 fields. `n` counts contributing days. `excluded` counts excluded rows. `min`, `max`, `median`, `mean`, `sd` and `mad` describe the earlier daily medians. `first` and `last` are the actual contributing dates. `slope` estimates change per calendar day. `z`, `robustZ` and `percentile` compare the current reading with that history. Always check the sample size. One previous day can produce an extreme percentile.
 

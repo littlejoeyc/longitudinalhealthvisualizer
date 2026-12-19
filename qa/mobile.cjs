@@ -94,6 +94,23 @@ try {
   assert(one('.visit-check', table()).checked);
   assert.equal(one('#visit-count', dash).textContent, '1');
 
+  // Repeated measurements need distinguishable removal controls.
+  click('Back to gallery');
+  example.click();
+  tab('Results');
+  for(let page=0, found=0;page<10;page++) {
+    const row=[...dash.querySelectorAll('.visit-check')].find(b=>b.getAttribute('aria-label').includes('Absolute basophil count'));
+    if(row) {row.click(); if(++found===2)break;}
+    click('Next',dash);
+  }
+  one('#visit-count',dash).parentElement.click();
+  const remove=()=>[...dash.querySelectorAll('.remove-selection')];
+  assert.equal(remove().length,2);
+  assert.notEqual(...remove().map(b=>b.getAttribute('aria-label')));
+  remove()[0].click();
+  assert.equal(d.activeElement,remove()[0]);
+  remove()[0].click();
+  assert.equal(d.activeElement.tagName,'H2');
   // A resized window should use desktop focus and the same original tabs.
   w.innerWidth = 1280;
   tab('History');
