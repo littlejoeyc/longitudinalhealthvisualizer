@@ -54,9 +54,10 @@ function screen(html,url,width) {
  const tab=name=>{click(name,one('nav',dash));assert.equal(one('nav button[aria-current=page]',dash).textContent,name)};
  const closed=()=>assert(!dialog.open);
  // Simulate a chosen File. The jsdom picker cannot populate its native FileList.
- const setFile=buf=>{
+ const setFile=(...buffers)=>{
    const ctrl=one('input[type=file]',dialog);
-   Object.defineProperty(ctrl,'files',{value:[new Blob([buf])]});
+   assert(buffers.length===1 || ctrl.multiple);
+   Object.defineProperty(ctrl,'files',{value:buffers.map(buf=>new Blob([buf]))});
    ctrl.required=false;
  };
  const wait=async check=>{
@@ -69,6 +70,29 @@ function screen(html,url,width) {
    throw Error('Timeout');
  };
  const submit=async(name,test)=>{click(name,dialog);await wait(test)};
+ // The default picker accepts an entire batch. Staging and inspecting
+ // never commit changes or require a family to choose individual results.
+ const checkFiles=async(...buffers)=>{
+   assert.equal(one('.tabs [aria-current=true]',dialog).textContent,'EHR files');
+   assert(one('input[type=file][multiple][required]',dialog));
+   const before=dash.textContent;
+   setFile(...buffers);
+   await submit('Check files',()=>dialog.querySelector('h2')?.textContent==='Confirm source charts');
+   assert.equal(dash.textContent,before);
+   assert(!dialog.querySelector('select'));
+ };
+ const importRecords=async()=>{
+   assert.equal(one('h2',dialog).textContent,'Confirm source charts');
+   assert.equal(dialog.querySelectorAll('input[type=checkbox]').length,1);
+   const check=one('input[type=checkbox][required]',dialog);
+   const form=one('form',dialog);
+   assert(!check.checked && !form.checkValidity());
+   click('Import records',dialog);
+   assert(dialog.open && form.isConnected);
+   check.click();
+   assert(form.checkValidity());
+   await submit('Import records',()=>!dialog.open);
+ };
  const change=(control,value)=>{control.value=value;control.dispatchEvent(event('change'));assert.equal(errors.length,0,errors[0])};
  const choose=label=>one('select[aria-label="'+label+'"]',dash);
  const brief=async (id,demo)=>{
@@ -192,7 +216,7 @@ function screen(html,url,width) {
    tab('History');click('View prior result',dash);
    assert(dialog.textContent.includes('Unresolved') && dialog.textContent.includes('11.3 g/dL'));click('Close',dialog);
  };
- return {dom,d,event,errors,requests,downloads,dialog,dash,one,click,tab,closed,setFile,submit,brief,medication,compare,scatter,history};
+ return {dom,d,event,errors,requests,downloads,dialog,dash,one,click,tab,closed,setFile,submit,checkFiles,importRecords,brief,medication,compare,scatter,history};
 }
 
 async function practice(html,url) {
@@ -252,7 +276,7 @@ async function practice(html,url) {
      compare(id);isolated();
      assert(one('.ep-cards .ep-card',dash));
      tab('History');
-     assert(dash.textContent.includes(id==='gut'?'Replaced results':'No replaced results'));
+     assert(dash.textContent.includes(id==='gut'?'Earlier results':'No replaced results'));
      if(id==='gut')history();
      medication(id,true);isolated();
      for(const label of ['Clinical Notes','Calculations','About this site','Results']) {
@@ -286,42 +310,53 @@ async function practice(html,url) {
 }
 
 async function simulate(html,url,id,width) {
- const {dom,d,event,errors,requests,downloads,dialog,dash,one,click,tab,closed,setFile,submit,brief,medication,compare,scatter,history}=screen(html,url,width);
+ const {dom,d,event,errors,requests,downloads,dialog,dash,one,click,tab,closed,setFile,submit,checkFiles,importRecords,brief,medication,compare,scatter,history}=screen(html,url,width);
  const count={gut:2652,move:2360,heart:2346}[id];
  const question='What happened near these visits?';
  const first=prep(id,id==='gut'),latest=id==='gut'?prep(id):first;
  const put=async(buf,action)=>{
    click(action==='start'?'Start a record':'Add data');
-   click('Package',dialog);setFile(buf);
-   await submit('Review package',()=>dialog.querySelector('h2')?.textContent==='Review source package');
+   await checkFiles(buf);
    assert(dialog.textContent.includes(count+' results'));
    assert(dialog.textContent.includes('Fictional practice'));
    if(id==='gut' && action==='start')assert(dialog.textContent.includes('outdated hemoglobin'));
    assert(dialog.textContent.includes(({gut:2652,move:2321,heart:2346}[id])+' visit links'));
+   const pkg=JSON.parse(buf),entries=count+pkg.notes.length;
+   const totals=[...dialog.querySelectorAll('.intake-total')].map(node=>node.textContent);
+   const changed=action==='correct'?1:0;
+   const added=action==='start'?entries:0;
+   assert.deepEqual(totals,[added+' new',changed+' updated',(entries-added-changed)+' unchanged','0 held']);
    if(action==='unchanged'){
-     assert(dialog.textContent.includes('The current record is unchanged.'));click('Done',dialog);closed();return;
+     assert(dialog.textContent.includes('The current record is unchanged.'));
+     assert(!dialog.querySelector('form,input[type=checkbox]'));
+     click('Done',dialog);closed();return;
    }
-   // Verification must be an explicit action before applying a package.
-   assert(!one('input[type=checkbox]',dialog).checked);
-   assert(!one('form',dialog).checkValidity());
-   const filter=one('select[aria-label="Review group"]',dialog);
-   filter.value=action==='correct'?'conflict':'result';filter.dispatchEvent(event('change'));
-   if(action==='correct'){
-     assert.ok(dialog.textContent.includes('1 to resolve'));
-     assert(dialog.textContent.includes('Unresolved') && dialog.textContent.includes('10.3 g/dL'));
-     const select=one('select[aria-label^="Decision for"]',dialog);
-     select.value='replace';select.dispatchEvent(event('change'));
-     assert(dialog.textContent.includes('2878 unchanged'));
-     filter.value='duplicate';filter.dispatchEvent(event('change'));click('Next',dialog);
-     const query=one('input[type=search]',dialog);
-     query.value='Hemoglobin';query.dispatchEvent(event('input'));
-     filter.value='conflict';filter.dispatchEvent(event('change'));
-     assert.equal(one('select[aria-label^="Decision for"]',dialog).value,'replace');
-   } else {
-     click('Next',dialog);assert(dialog.textContent.includes('Page 2 of'));
+   // The optional evidence browser limits large result lists. Narrowing
+   // the search must find entries beyond the first six without editing any.
+   const query=one('input[type=search]',dialog);
+   const inspect=query.closest('details');
+   inspect.open=true;
+   const search=text=>{query.value=text;query.dispatchEvent(event('input'))};
+   const matches=()=>[...inspect.querySelectorAll('.intake-evidence')];
+   search('');
+   assert.equal(matches().length,changed);
+   if(changed){
+     assert.equal(entries-1,2878);
+     const evidence=matches()[0].textContent;
+     for(const field of ['updated','Unresolved','10.3 g/dL','11.3 g/dL'])assert(evidence.includes(field),field);
    }
-   one('input[type=checkbox]',dialog).click();
-   await submit('Apply reviewed package',()=>!dialog.open);
+   search('Observation');
+   assert.equal(matches().length,6);
+   assert(inspect.textContent.includes('Showing six'));
+   const last=pkg.results.at(-1);
+   search(last.meta.id);
+   assert.equal(matches().length,1);
+   assert(matches()[0].textContent.includes(last.row.test));
+   search('fictional-no-such-match');
+   assert.equal(matches().length,0);
+   search('');
+   assert.equal(matches().length,changed);
+   await importRecords();
    assert.ok(dash.textContent.includes('How has this changed?'),one('#toast').textContent);
  };
  const restore=async()=>{
@@ -422,10 +457,9 @@ assert any(r['phase_change']==sys.argv[1] for r in rows)`,{gut:'+6',move:'-38',h
    if(id==='gut'){
      // Cancelling a pending review leaves the unresolved chart intact.
      const opener=[...dash.querySelectorAll('button')].find(b=>b.textContent.trim()==='Add data');
-     opener.click();click('Package',dialog);setFile(latest);
-     await submit('Review package',()=>dialog.querySelector('select[aria-label^="Decision for"]'));
-     const choice=one('select[aria-label^="Decision for"]',dialog);
-     choice.value='replace';choice.dispatchEvent(event('change'));
+     opener.click();await checkFiles(latest);
+     assert(dialog.textContent.includes('1 updated'));
+     one('input[type=checkbox][required]',dialog).click();
      dialog.dispatchEvent(event('cancel'));closed();
      assert.equal(d.activeElement,opener);
      tab('History');assert(dash.textContent.includes('No replaced results'));

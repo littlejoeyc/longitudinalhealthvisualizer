@@ -1,6 +1,6 @@
 # Getting records into the dashboard
 
-**v0.2.0-preview.4** opens supported FHIR R4 JSON directly in the offline viewer. Use **FHIR** for an original export and **Package** for prepared intake JSON. For an update, open the latest verified encrypted record in the matching viewer first. Keep the original documents for comparison.
+**v0.2.0-preview.5** uses **EHR files** for original FHIR R4 JSON exports and prepared JSON packages. It works offline with one or several files for the same person. Open your latest verified encrypted record before adding more files. Keep each person’s original documents in a separate private location.
 
 ## Choose the safest available route
 
@@ -12,33 +12,26 @@
 
 ## FHIR exports and prepared packages
 
-For a new record, start with the source file to establish the correct patient alias. Choose **Start a record**, or **Add data** for an update, and match the file to a tab.
+Choose **Start a record** or **Add data** → **EHR files**. Select files for one person, up to 48 MiB together. Add larger collections in batches. Keep **unencrypted JSON** outside the software, hosted chats and online converters.
 
-| File | Choose | What to expect |
-|---|---|---|
-| Original FHIR R4 JSON, up to 16 MiB | **FHIR** → **Full record · FHIR R4** → **Review file** | The default option reads [supported fields](fhir.md) locally, including panels, visits, episodes, reports and medication records. No Python installation is needed. |
-| Prepared intake JSON, up to 24 MiB | **Package** → **Review package** | Use the supplied [practice cases](intake.md) or a package from an approved local converter. The source kit includes an optional Python route for FHIR and a [CDA, XDM and ORU reader](documents.md). |
-| Simple Observation or narrow results collection, up to 4 MiB | **FHIR** → **Basic results only** → **Review file** | The [basic format](#basic-fhir-r4-json-tab) uses the earlier results-only workflow. Review these [like CSV results](#resolve-conflicts-before-applying). |
+| File | What to do |
+|---|---|
+| [Original FHIR R4 JSON](fhir.md) | Select one or more exports up to 16 MiB each. The viewer reads supported results, panels, visits, episodes, reports and medication entries directly. |
+| [Prepared package](intake.md) | Choose an ordinary `lhv-intake-1` JSON package or a checked `lhv-agent-1` handoff from a [trusted local agent](local-agent.md). Use the supplied practice cases separately. |
+| [CDA XML, XDM or ORU](documents.md) | Have a fully local helper prepare one package per supported source file first. Keep the original and the unencrypted output private. |
+| Existing basic FHIR import | Use **FHIR** → **Basic results only** for a [legacy update](#basic-fhir-r4-json-tab), up to 4 MiB. Avoid importing the same observations through two routes. |
 
-The first two routes open **Review source package**. Keep **unencrypted JSON** in a private folder outside the software and out of chats and online converters.
+Choose **Check files**. The viewer usually finds the issuing system in FHIR entry addresses. If needed, select that file alone and enter the [verified source](fhir.md#identify-the-source) under **File types and source details**. At **Confirm source charts**, check every original chart and the open record. Tick the box and choose **Import records** only if all belong to one person. Choose **Done** when nothing changes.
 
-1. Verify the person and issuing system against the original. The viewer can identify a common HTTPS service base from FHIR entry addresses. For a file with only local IDs, open **Source details if needed** and enter the verified issuing system. Reuse that label for every update. A blank document label defaults to `FHIR export`. If using a custom label, reuse it for the same export.
-2. Check what was included. Each supported panel component can produce a separate result. An episode summary can connect several visits without adding another visit. Only the person reviewing the chart can verify ownership.
-3. Read **Source checks** when present. Check the totals and inspect the original dates, units, visit links and statuses. Use **Decisions** to see conflicting revisions. Check each correction before choosing **Keep saved** or **Use incoming and retain prior version**. A manually linked result may offer separate options to [keep or remove its link](intake.md#reconciliation-and-limits). Filters affect the list you see. Applying includes all new entries and your decisions, including pages outside the filter.
-4. Review the counts of unchanged entries and previously seen older versions. The software cannot tell which of two unfamiliar versions is newer from a revision identifier alone. Cancel if you cannot verify a match. For a verified batch, confirm the check and choose **Apply reviewed package**. If everything is unchanged, choose **Done**.
-5. Confirm updated results in **History** and **Care timeline** as appropriate. Recheck saved views, visit links and medication evidence. Save a fresh encrypted copy and reopen it before setting aside your earlier copy. Keep the originals. Check the intermediate file location as well as your downloads and backups.
-
-Full FHIR imports and prepared packages retain source identities so a corrected collection time can trigger review. Distinct stable identifiers can preserve separate draws even when their collection details are identical. Check each against its source. A matching existing observation that lacks a source ID can block the import for private reconciliation. Avoid importing the same export through both FHIR options. A changed issuer or alias also blocks automatic merging. Never edit an identifier or invent a time to force two records together. Use a separate record for a separate person.
+The local agent handles labels. The viewer skips repeats and recognized older versions, applies supported corrections and preserves separate draws. [Unresolved results](intake.md#reconciliation-and-limits) stay in **History** and out of current views. A clear source correction newer than every earlier version can restore a single result. A changed panel component set requires a fresh record from a definitive export. An ambiguous note update is skipped with a warning that the earlier entry may be outdated. The viewer sets aside uncertain medication administrations. Save, lock and reopen a new encrypted copy.
 
 ## More than one issuing system
 
-Most families can start with one source. If you plan to combine supported exports, review the [multiple-source workflow](multi-source.md) **before your first import**. Prepare one package for each issuing system. Independently confirm the chart and subject identifier in each original. The local tool requires a private manifest listing the approved files, issuing systems and patient identifiers. It cannot establish shared identity or determine whether two providers copied the same report. Leave uncertain items separate.
-
-Import the combined package into a new record. A single-source record cannot turn into a combined record by adding an unrelated package. For updates, use the same local alias, issuing systems and source identifiers. Check counts separately for each source, including any overlapping reports. Keep the manifest, source packages and combined JSON private. Each can identify the person.
+You can select exports from [several providers](multi-source.md) together or add another provider later through **Add data** → **EHR files**. The viewer preserves original chart identifiers and can assign a local alias. The same report may appear at two providers. A shared name or date cannot establish that charts belong together. Keep uncertain charts separate. Never edit a source identifier to force a match.
 
 ## Optional labels after import
 
-Use [local mappings](localmap.md) only if you have a reviewed rule file for these codes and contexts. In **Changes**, open **Local mappings** → **Choose mapping file** → **Review matches**. Verify the displayed evidence and each proposed scale change before **Use in this session**. Only matching rules activate. They do not join series, rewrite measurements or change calculations. To stop using them, choose **Clear mappings** or lock the viewer. An analytical CSV downloaded while they were active can still contain those details.
+The [local agent](local-agent.md) checks familiar names against the bundled catalog automatically. An unfamiliar label can remain unmatched. Original units, values, test names, methods and series stay distinct. A trained local helper can also apply [reviewed rules](localmap.md) for a session. This is optional. Locking clears these temporary rules. An analytical CSV may still contain them.
 
 ## CSV
 
@@ -63,11 +56,11 @@ Choose **Start a record** or **Add data**, then **CSV**. Download a blank header
 | note | Optional report comment up to 2,000 characters. Excluded from visit exports. |
 | code, specimen, panel | Optional original identifiers or descriptions. A code is descriptive and does not authorize automatic merging. |
 
-Use one row per result. Double-quote fields containing a comma, a line break or a quote. Double interior quotes. Do not include extra columns. A record accepts up to 5,000 current results, 10,000 earlier versions and 1,000 notes. The CSV and basic FHIR tabs each accept up to 4 MiB per file. Numeric text is limited to plain decimals with up to 15 significant digits, 12 decimal places and magnitude at most one trillion. Use a note if precision or interpretation would be lost.
+Use one row per result. Double-quote fields containing a comma, a line break or a quote. Double interior quotes. Do not include extra columns. A basic record without an EHR source ledger accepts up to 5,000 current results, 10,000 earlier versions and 1,000 notes. See [limits for EHR records](intake.md#reconciliation-and-limits). The CSV and basic FHIR tabs each accept up to 4 MiB per file. Numeric text is limited to plain decimals with up to 15 significant digits, 12 decimal places and magnitude at most one trillion. Use a note if precision or interpretation would be lost.
 
 ## Basic FHIR R4 JSON tab
 
-Choose **FHIR** → **Basic results only** explicitly for this earlier subset. See the [invented sample](../examples/synthetic/observation.json), [Observation](https://hl7.org/fhir/R4/observation.html) and [Bundle](https://hl7.org/fhir/R4/bundle.html).
+Choose **FHIR** → **Basic results only** for this earlier subset. See the [invented sample](../examples/synthetic/observation.json), [Observation](https://hl7.org/fhir/R4/observation.html) and [Bundle](https://hl7.org/fhir/R4/bundle.html).
 
 - One final or corrected Observation with one relative subject reference in the form `Patient/local-id`. The exact reference becomes the local alias. A portal ID may itself identify someone. Keep it private. Use one assigning system per record. Equal local IDs from different servers can refer to different people.
 - Provide effectiveDateTime as a full date or a time with seconds and an explicit zone. Use code.text or a display in a single coding with system and code. If both labels appear they must match. Use one numeric valueQuantity with unit and optional comparator. A supplied UCUM code must match the unit label. A final missing observation uses dataAbsentReason. No component panels or alternative value types.
@@ -76,16 +69,9 @@ Choose **FHIR** → **Basic results only** explicitly for this earlier subset. S
 
 ## Resolve conflicts before applying
 
-For manual, CSV and basic FHIR results, check the person and source privately. An alias mismatch stops the import. A match alone cannot verify identity. Use the incoming row number to find the matching entry in your original. Decisions carry across pages. Nothing changes until you confirm and choose **Apply reviewed results**.
+With **CSV** and **FHIR** → **Basic results only**, choose **Review file**. At **Confirm results file**, check the person and note any skipped entries. If all belong to the same person, tick the box and choose **Import results**. If there are no additions, choose **Done**.
 
-| What appears | What to check |
-| --- | --- |
-| **Exact repeat** or **New** | Exact current repeats are skipped. New entries are included. Check them too, since a changed date or label can hide a repeat. |
-| **Possible duplicate** | Compare both collections, including missing times, offsets, spelling, codes and specimen. Choose **Skip this entry** for a repeat. Choose **Add as a separate result** only for a documented separate measurement. If two incoming rows match, review both. |
-| **Same collection details** | Check the person, date, time, source, test, code, specimen and panel. Choose **Keep existing result** or, for a verified revision of that draw, **Replace and retain prior result**. Use a revised package for a package result. |
-| **Previously replaced result** or **Could undo a correction** | Compare the latest report with **History**. Keep the current result or skip a stale copy. Adding a distinct draw or deliberately restoring an earlier value requires an extra check against the original. |
-
-For a linked result, verify whether to keep or remove its visit link and lab setting before replacing. Select the new result again if needed in **Prepare for Visit**. A hint can show just one similar row from this file, your current results or history. It cannot determine which version is newer. Check the totals across all pages. If uncertain, leave the entry out or cancel. Reconcile conflicting versions within one file against the originals before trying again.
+The viewer adds clear new rows, skips exact repeats and leaves uncertain matches or conflicting entries out. Existing values remain unchanged. Basic imports lack the stable source identifiers needed to recognize many corrections. If the original contains a revision, obtain an authoritative export and use a separate EHR record for overlapping results. Never invent a date or alter a source label to get around a warning.
 
 ## Correct a collection date
 
@@ -104,7 +90,7 @@ Use the [fictional fixtures](../examples/synthetic/README.md) to learn the workf
 
 A FHIR subject reference must match the open alias exactly. Import an eligible FHIR file first if that is the planned source. Keep the assigning system with your private records. Never change a source identifier to force a match. Where needed, use a verified manual transcription into the right record. Confirm that the effective time is the collection time for this measurement. Keep the issued or corrected time separately in your source notes.
 
-On the basic FHIR tab, resource identifiers and full URLs serve as input checks. The viewer does not retain them as row keys. Within a collection it stops if two distinct observation URLs collapse into a single result identity. Across files, compare original references privately before treating identical results as repeats. A missing performer appears as **FHIR import**. That placeholder cannot establish a common source for paired analysis.
+On the basic FHIR tab, resource identifiers and full URLs serve as input checks. The viewer does not retain them as row keys. Within a collection it stops if two distinct observation URLs collapse into a single result identity. Across files, the basic reader cannot verify whether two identical observations represent separate draws. A missing performer appears as **FHIR import**. That placeholder cannot establish a common source for paired analysis.
 
 The basic formats lack stable result identifiers. A change to the date, time, source, test, code, specimen or panel may appear as a new draw. If it corrects an existing entry, cancel and [correct that entry](#correct-a-collection-date) first.
 

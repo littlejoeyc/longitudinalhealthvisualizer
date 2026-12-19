@@ -211,7 +211,7 @@ class _Batch:
         require(begin and (not finish or finish[:10] >= begin[:10]), 'Review encounter dates.')
         kind = _bound(kind or 'Other', 120)
         note = dict(id=uid, revision=digest(uid, kind, start, end), date=begin[:10],
-                    text=kind + ' · ' + self.document, kind='Visit', source=self.issuer,
+                    text=kind, kind='Visit', source=self.issuer,
                     encounterKind=kind if kind in ('Clinic', 'Therapy', 'Urgent', 'Emergency',
                     'Admission', 'Surgery', 'Follow-up', 'Telehealth', 'Planned admission') else 'Other')
         if finish:
@@ -261,7 +261,7 @@ class _Batch:
             other = self.results[uid]
             require(other['row'] == row and all(other['meta'][k] == v for k, v in meta.items()
                     if k not in ('locator', 'issued', 'revision')),
-                    'Conflicting versions of one observation. Reconcile them individually.')
+                    'Conflicting versions of one observation. Ask the local agent to use separate source exports.')
             self.warn('Repeated source identifiers with matching content were counted once.')
             return
         require(len(self.results) < 5000, 'Too many results in the document batch.')

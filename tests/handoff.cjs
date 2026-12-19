@@ -29,7 +29,7 @@ function gallery() {
     return {start,context,profiles:Practice.home(),Practice,Ledger,Analysis,Episodes,Metrics,Trends};
     })();return Client;})();`,
     {crypto:require('node:crypto').webcrypto,TextEncoder,TextDecoder,atob,btoa,clearTimeout(){},setTimeout(){},
-      document:{getElementById(){return stub;}},window:stub}, {codeGeneration:{strings:false,wasm:false}});
+      document:{addEventListener(){},getElementById(){return stub;}},window:stub}, {codeGeneration:{strings:false,wasm:false}});
 }
 const app = gallery();
 const {Ledger,Analysis,Episodes,Metrics,Trends} = app;

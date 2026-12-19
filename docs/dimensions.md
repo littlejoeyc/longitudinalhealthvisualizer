@@ -1,5 +1,7 @@
 # What belongs on the same chart?
 
+**EHR files** automatically applies [local agent labels](local-agent.md) when the bundled catalog supports them. Additional mapping rules are optional tools for a trusted local helper. Families can skip them.
+
 **Search broadly. Compare carefully.** A search for “anemia” can find two different tests. Neither the search term nor a shared unit establishes that the measurements can be combined. Select a result and check its original report, sample, method and unit.
 
 ## What the viewer adds

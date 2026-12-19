@@ -24,6 +24,9 @@ scripts/gut_case.py tests/test_gut_case.py docs/gut-case.md
 scripts/review_dates.py scripts/enrich_demo.py docs/fictional-reports.md
 scripts/pages.py scripts/prepare.py scripts/documents.py scripts/fhir.py scripts/practice.py src/practice.js
 qa/workflow.cjs qa/full-record.cjs qa/review.cjs qa/correction.cjs qa/family.cjs docs/browser-checks.md
+src/withdraw.js tests/withdraw.cjs src/combine.js tests/combine.cjs tests/automatic.cjs
+src/mobile.js src/mobile.css qa/mobile.cjs src/brief.js tests/brief.cjs src/intake.css
+src/agent.js scripts/agent.py tests/test_agent.py docs/local-agent.md
 src/localmap.js tests/localmap.cjs docs/localmap.md
 scripts/combine.py tests/test_combine.py docs/multi-source.md
 src/treatments.js tests/treatments.cjs docs/treatments.md

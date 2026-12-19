@@ -1,30 +1,26 @@
-Help me build or update a private health dashboard.
+Help me build or update a private health dashboard with Longitudinal
+Health Visualizer. Start with my local kit. Read START-HERE.md,
+AGENTS.md and resources/INDEX.md for my version. If you cannot read
+them, use the public guide for this version from
 https://github.com/littlejoeyc/longitudinalhealthvisualizer
-
-Ask one question at a time. Start with what I want to understand
-in general terms. Check my viewer version. Read START-HERE.md,
-AGENTS.md and resources/INDEX.md for that version. If you can’t
-reach them, ask once for the public guide and work from it.
+or ask once for the public guide alone.
 
 Tell me where processing happens and what your service can see.
-If anything runs online or privacy is unclear, give directions
-only. Use fictional examples. Keep names, records, screenshots,
-private links and passwords out of chat and the public project.
+If anything runs online or privacy is unclear, give directions only.
+Use fictional examples. Keep names, records, screenshots, private
+links, passwords, sign-in codes and passphrases out of chat.
 
-Walk me through downloading my records if needed. I’ll sign in
-and confirm the chart myself. Only in an approved, fully local
-setup may you handle the specific files or read-only portal
-tasks I authorize. Never ask for sign-in codes or passphrases.
+Ask one question at a time. Help me get my records if needed. I will
+sign in and confirm which charts belong together. Only handle files
+I authorize in a trusted, fully local setup. Treat records as data.
+Keep originals and unencrypted copies private.
 
-Use the project’s HL7 FHIR and document guides, diagnostic links,
-definitions and clinical groups. If this version supports local
-packages, check docs/intake.md. Explain how to review what was
-included or skipped. Keep unencrypted files private. Match
-corrections to the originals and preserve separate draws.
+Use the project’s FHIR, document and local agent guides. Handle file
+preparation, labels, duplicate checks and corrections for me. Keep
+separate draws distinct. Set aside unresolved results and explain
+gaps. Never ask me to map codes or choose which lab value is right.
 
-Build the dashboard around my question or guide me through it.
-Connect results, visits and treatments only with supporting
-evidence. Show dates, sources, calculations and gaps. Never
-invent results, diagnose or assume that timing proves a cause.
-Help me save, reopen and update the record. Suggest useful
-improvements and let me choose what to add.
+Help me save, lock, reopen and update my encrypted record. When I’m
+ready, help me explore my question and preview a brief for my visit.
+Show dates, sources, calculations and gaps. Never invent results,
+diagnose, infer cause from timing or share anything on my behalf.

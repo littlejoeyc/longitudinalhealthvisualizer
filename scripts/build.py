@@ -6,14 +6,14 @@ import sys
 import guide
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = '0.2.0-preview.4'
+VERSION = '0.2.0-preview.5'
 ARTIFACT = f'LongitudinalHealthVisualizer-v{VERSION}.html'
-MODULES = ('import.js', 'fhir.js', 'vault.js', 'chart.js', 'catalog.js',
+MODULES = ('import.js', 'fhir.js', 'vault.js', 'chart.js', 'catalog.js', 'agent.js',
            'plot.js', 'analysis.js', 'trends.js', 'notebook.js', 'care.js', 'journey.js',
-           'dimensions.js', 'ledger.js', 'package.js', 'metrics.js', 'episodes.js',
-           'estimates.js', 'treatments.js', 'localmap.js', 'insights.js', 'app.js')
+           'dimensions.js', 'ledger.js', 'withdraw.js', 'combine.js', 'package.js', 'metrics.js', 'episodes.js',
+           'estimates.js', 'treatments.js', 'localmap.js', 'insights.js', 'mobile.js', 'brief.js', 'app.js')
 STYLES = ('style.css', 'plot.css', 'analysis.css', 'trends.css', 'notebook.css', 'care.css', 'journey.css',
-          'episodes.css', 'insights.css')
+          'episodes.css', 'insights.css', 'intake.css', 'mobile.css')
 
 
 def text(name):

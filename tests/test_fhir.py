@@ -359,7 +359,7 @@ assert.equal(L.preview(next,a).entries.filter(e => e.kind === 'stale').length,3)
             with self.assertRaises(ValueError):
                 read(dict(request, dosageInstruction=[instruction]))
 
-    def test_medication_withdrawal_requires_review_and_retires_earlier_evidence(self):
+    def test_medication_withdrawal_retires_earlier_evidence(self):
         doc = medications()
         before = read(doc)
         for entry in doc['entry']:
@@ -367,7 +367,7 @@ assert.equal(L.preview(next,a).entries.filter(e => e.kind === 'stale').length,3)
                                      note=[{'text': 'Withdrawn directions must stay out.'}])
         after = read(doc)
         self.assertEqual(after['warnings'], [
-            'Review withdrawn medication records. Accept the withdrawal to move an earlier entry into History.'])
+            'A withdrawn medication record moves to History automatically.'])
         self.assertEqual(len(after['notes']), 3)
         for old, new in zip(before['notes'], after['notes']):
             self.assertNotEqual(old['revision'], new['revision'])

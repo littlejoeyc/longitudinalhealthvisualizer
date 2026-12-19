@@ -52,6 +52,8 @@ def fixture(case, before=False):
         meta = dict(id=case + '-' + rid, document='Fictional ' + case + ' results',
                     locator='Observation ' + str(idx), lab=r.pop('_lab') == 'True',
                     revision='2' if rid in prior and not before else '1')
+        if case == 'gut' and rid in prior:
+            meta['updated'] = '2023-07-10T16:00:00Z' if before else '2023-07-11T16:00:00Z'
         visit = r.pop('_visit')
         if visit:
             meta['visitId'] = visit

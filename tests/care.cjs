@@ -201,7 +201,7 @@ function gallery() {
   const profiles = JSON.parse(require('node:child_process').execFileSync('python3', ['-B','-c',
     'import sys,json;sys.path.insert(0,"scripts");import practice;print(json.dumps(practice.profiles()))'
   ], {encoding:'utf8',maxBuffer:4_000_000}));
-  const modules = ['import','catalog','dimensions','ledger','vault','analysis','care','episodes','practice']
+  const modules = ['import','catalog','dimensions','ledger','withdraw','vault','analysis','care','episodes','practice']
     .map(n => fs.readFileSync('src/' + n + '.js','utf8')).join('\n;\n')
     .replace('/*@@CASES@@*/ []','fixtureProfiles');
   const {Care,Ledger,Practice,Episodes} = vm.runInNewContext(modules + '\n;({Care,Ledger,Practice,Episodes})',

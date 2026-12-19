@@ -329,6 +329,15 @@ const Fhir = (() => {
     return own(meta, 'versionId') ? identifier(meta.versionId) : '';
   }
 
+  // A source update instant is distinct from collection, issue and visit
+  // dates. A partial date cannot establish an order between two revisions.
+  function updated(src, entry) {
+    if (src.meta && own(src.meta, 'lastUpdated')) {
+      entry.updated = stamp(src.meta.lastUpdated);
+      check(entry.updated.includes('T'), 'A FHIR update needs a time with seconds and an explicit zone.');
+    }
+  }
+
   function period(obj = {}) {
     check(object(obj));
     const start = own(obj, 'start') ? stamp(obj.start) : '', end = own(obj, 'end') ? stamp(obj.end) : '';
@@ -381,7 +390,7 @@ const Fhir = (() => {
   async function observations(index, path, src, document, visitId, warn, results) {
     const status = src.status;
     if (!['final','corrected','amended'].includes(status)) {
-      warn('Non-final, cancelled, erroneous or unknown observations were excluded. Check for withdrawals.');
+      warn('Preliminary or unsupported observation statuses were excluded. Check the original.');
       return;
     }
     const members = many(src, 'hasMember');
@@ -443,6 +452,8 @@ const Fhir = (() => {
         note:comment, code, specimen, panel:suffix ? parent : ''};
       const meta = {id:await token(index.issuer, index.patient, path, identity), document, issued, revision:revision(src),
         accession, method, qualitative:'', system, unitCode:'', locator:path + suffix, visitId, lab};
+      meta.sourceStatus = status;
+      updated(src, meta);
       reading(part, row, meta, warn);
       if (status !== 'final') row.note = ('FHIR status ' + status + '. ' + row.note).trim();
       if (row.note) text(row.note, 2000);
@@ -698,7 +709,10 @@ const Fhir = (() => {
       const src = resources.get(path);
       const entry = {id:await token(issuer, patient, path), kind, date, text:text(detail, 4000), source:path, ...extra};
       if (own(src, 'status')) entry.status = text(src.status, 80);
+      // Retain the legacy note identity when only the update instant is new.
       entry.revision = await token(revision(src), noteSnapshot(entry));
+      if (kind !== 'Withdrawal' && revision(src)) entry.sourceVersion = revision(src);
+      updated(src, entry);
       notes.push(entry);
       return entry.id;
     }
@@ -728,6 +742,20 @@ const Fhir = (() => {
     for (const [path, src] of resources) {
       const kind = src.resourceType;
       if (!CLINICAL.has(kind) || kind === 'Encounter' || kind === 'Specimen') continue;
+      // A resource may be withdrawn without repeating its value, components,
+      // collection date or encounter. Retain only its identity and disposition.
+      if (kind === 'Observation' && ['cancelled','entered-in-error'].includes(src.status)) {
+        await note(path, 'Withdrawal', '',
+          'Observation · ' + src.status + '. Do not use this result or its components.');
+        warn('Withdrawn observations and their components move to History.');
+        continue;
+      }
+      if (['DiagnosticReport','DocumentReference'].includes(kind) &&
+          (src.status === 'entered-in-error' || (kind === 'DiagnosticReport' && src.status === 'cancelled'))) {
+        await note(path,'Report','','The source withdrew this report. Its earlier text is no longer current.');
+        warn('A withdrawn report is excluded. Separately issued observations keep their own status.');
+        continue;
+      }
       // A withdrawal must participate in ordinary revision review. Keep the
       // source identity but never reuse its date, visit or treatment details.
       if (src.status === 'entered-in-error' &&
@@ -735,7 +763,7 @@ const Fhir = (() => {
         await note(path, medicationKind(src), '',
           'This medication record was marked in error. Do not use it as evidence of treatment.',
           {topic:'Withdrawn medication record'});
-        warn('Review withdrawn medication records. Accept the withdrawal to move an earlier entry into History.');
+        warn('A withdrawn medication record moves to History automatically.');
         continue;
       }
       const verification = kind === 'Condition' && own(src, 'verificationStatus') ? src.verificationStatus : {};

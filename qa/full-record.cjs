@@ -36,7 +36,7 @@ function collection() {
 async function run() {
   const html=execFileSync('python3',['-B','-c','import sys;sys.path.insert(0,"scripts");import build;sys.stdout.buffer.write(build.render())'],
     {encoding:'utf8',maxBuffer:20e6});
-  const {dom,dash,dialog,event,errors,requests,downloads,one,click,tab,setFile,submit}=
+  const {dom,dash,dialog,event,errors,requests,downloads,one,click,tab,setFile,submit,checkFiles,importRecords}=
     screen(html,pathToFileURL('fictional.html').href,1200);
   const control=name=>one('[aria-label="'+name+'"]',dash);
   function choose(name,match) {
@@ -104,12 +104,11 @@ async function run() {
     click('Start a record');click('FHIR',dialog);
     assert.equal(one('select[aria-label="FHIR import type"]',dialog).value,'full');
     setFile(collection());
-    await submit('Review file',()=>dialog.querySelector('h2')?.textContent==='Review source package');
+    await submit('Review file',()=>dialog.querySelector('h2')?.textContent==='Confirm source charts');
     for (const item of [issuer,subject.reference,'4 results','2 visits with details','4 visit links','Episodes of care · 1'])
       assert(dialog.textContent.includes(item),item);
     assert(dash.hidden && !one('form',dialog).checkValidity());
-    one('input[type=checkbox][required]',dialog).click();
-    await submit('Apply reviewed package',()=>!dialog.open);
+    await importRecords();
     checkLinks(false);checkPair(false);checkTreatment(false);
 
     assert.equal(downloads.length,0);
@@ -126,8 +125,47 @@ async function run() {
     one('input[type=password]',dialog).value=pass;
     await submit('Unlock',()=>!dialog.open);
     checkLinks(true);checkPair(true);checkTreatment(true);
+    // A full FHIR file opened first through the dedicated tab is also
+    // recognized by the default EHR picker after an encrypted round trip.
+    click('Add data',dash);
+    await checkFiles(collection());
+    for (const item of [issuer,subject.reference,'4 results','4 visit links','The current record is unchanged.'])
+      assert(dialog.textContent.includes(item),item);
+    assert(!dialog.querySelector('form,input[type=checkbox]'));
+    click('Done',dialog);
+    assert.equal(selected(),'1');
+    // The EHR screen handles an entire withdrawn observation together.
+    // Both components and the selected result leave the current record.
+    const update=JSON.parse(collection());
+    const entry=update.entry.find(e=>e.fullUrl===issuer+'/Observation/return');
+    entry.resource.status='entered-in-error';
+    update.entry=[entry];
+    click('Add data',dash);
+    await checkFiles(JSON.stringify(update));
+    assert(dialog.textContent.includes('1 withdrawal'));
+    assert(dialog.textContent.includes('2 results removed from current views'));
+    assert.equal(selected(),'1');
+    await importRecords();
+    assert.equal(selected(),'0');
+    const remaining=()=>{
+      tab('Results');
+      const rows=[...dash.querySelectorAll('tbody tr')];
+      assert.equal(rows.length,2);
+      assert(rows.every(r=>r.textContent.includes(start) && !r.textContent.includes(end)));
+    };
+    remaining();
+    tab('History');
+    const prior=[...dash.querySelectorAll('.list-item')];
+    assert.equal(prior.length,2);
+    assert(prior.every(r=>r.textContent.includes(end) && r.textContent.includes('Withdrawn')));
+    click('Add data',dash);
+    await checkFiles(collection());
+    assert(dialog.textContent.includes('2 older or blocked versions'));
+    assert(dialog.textContent.includes('The current record is unchanged.'));
+    click('Done',dialog);
+    remaining();
     assert.deepEqual(errors,[]);assert.deepEqual(requests,[]);
-    console.log('PASS direct R4 review, linked panels, 35-day follow-up, administration vs order and encrypted selections');
+    console.log('PASS direct R4 review, linked panels, 35-day follow-up, administration vs order, encrypted selections and panel withdrawal');
   } catch (err) {
     console.error(dialog.querySelector('[role=alert]:not([hidden])')?.textContent);
     throw err;

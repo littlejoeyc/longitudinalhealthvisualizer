@@ -14,10 +14,10 @@ const instrument = `
     check(rows) {const entries = data.ledger ? Ledger.stage(data,rows) : Intake.stage(data.rows,rows); review(entries, dismiss);},
   };
   const actions = {`;
-const log = new VirtualConsole(), errors = [];
+const log = new VirtualConsole(), errors = [], requests = [];
 log.on('jsdomError',e=>errors.push(e));
 const dom = new JSDOM(html.replace(/\n  const actions = \{\n    new: /, '\n'+instrument+'\n    new: '), {runScripts:'dangerously', virtualConsole:log, pretendToBeVisual:true, beforeParse(w) {
-  const denied=()=>{throw Error('Network disabled')};
+  const denied=()=>{requests.push('network');throw Error('Network disabled')};
   for(const key of ['XMLHttpRequest','WebSocket','EventSource','fetch']) w[key]=denied;
   w.navigator.sendBeacon=denied;
   Object.defineProperty(w,'crypto',{value:webcrypto});
@@ -175,17 +175,8 @@ async function run() {
   console.log('Multi-page review, incomplete decisions and atomic commit passed.');
   const linkedWithoutLab = {...linked, links:linked.links.map(l=>({...l,lab:false}))};
   app.start(Vault.record(linkedWithoutLab),false);
-  const openCsv=async csv=>{
-    Array.from(d.querySelectorAll('#dashboard button')).find(b=>b.textContent.trim()==='Add data').click();
-    click('CSV');
-    const file=q('input[type=file]');
-    Object.defineProperty(file,'files',{value:[new Blob([csv])]});
-    file.required=false;
-    click('Review file');
-    for(let i=0;i<100 && !decision();i++) await new Promise(resolve=>setTimeout(resolve,10));
-    assert(decision(),q('[role=alert]')?.textContent);
-  };
-  await openCsv('patient,date,time,test,value,unit,source,status,note\nInvented-A,2021-10-02,10:15,Sample number,2.5,u,Fictional Lab,corrected,<img src=x>');
+  // The manual review still protects the original visit and lab designation.
+  app.check([row({status:'corrected',value:'2.5',note:'<img src=x>'})]);
   assert.equal(q('img'),null);
   assert.match(q('.panel').textContent,/No lab designation/);
   assert.match(q('.panel').textContent,/A fictional encounter/);
@@ -195,12 +186,82 @@ async function run() {
   assert.equal(app.data.rows[0]._visit,'visit1');
   assert.equal(app.data.rows[0]._lab,false);
   assert.equal(app.data.rows[0].note,'<img src=x>');
-  await openCsv('patient,date,time,test,value,unit,source\nInvented-A,2021-10-02,10:15,Sample number,2.0,u,Fictional Lab');
+  app.check([old]);
   assert.match(q('.panel').textContent,/Previously replaced result/);
   choose(decision(),'keep');
   await apply();
   assert.equal(app.data.rows[0].value,'2.5');
+  console.log('Manual correction, inert strings, replay and retained non-lab link passed.');
+
+  // File uploads use one identity confirmation. Ambiguous or conflicting
+  // entries never prompt the family to choose a value or change a link.
+  const dialog=d.querySelector('#dialog');
+  const openFlat=async (kind,text,counts)=>{
+    const before=json(app.data);
+    Array.from(d.querySelectorAll('#dashboard button')).find(b=>b.textContent.trim()==='Add data').click();
+    click(kind);
+    if(kind==='FHIR') choose(q('select[aria-label="FHIR import type"]'),'basic');
+    const file=q('input[type=file]');
+    Object.defineProperty(file,'files',{value:[new Blob([text])]});
+    file.required=false;
+    click('Review file');
+    for(let i=0;i<100 && q('h2')?.textContent!=='Confirm results file';i++)
+      await new Promise(resolve=>setTimeout(resolve,10));
+    assert.equal(q('h2')?.textContent,'Confirm results file',q('[role=alert]')?.textContent);
+    assert(dialog.textContent.includes(counts),dialog.textContent);
+    assert.equal(q('select'),null);
+    assert.equal(q('img'),null);
+    assert.deepEqual(json(app.data),before);
+    if(counts.startsWith('0 new')){
+      assert.equal(q('form'),null);
+      assert.equal(q('input'),null);
+      click('Done');
+      assert(!dialog.open);
+      assert.deepEqual(json(app.data),before);
+      return;
+    }
+    assert.equal(all('input').length,1);
+    const confirm=q('input[type=checkbox][required]');
+    assert(confirm && !confirm.checked);
+    click('Import results');
+    assert(dialog.open && !q('form').checkValidity());
+    assert.deepEqual(json(app.data),before);
+    confirm.click();
+    click('Import results');
+    await new Promise(resolve=>setImmediate(resolve));
+    assert(!dialog.open,q('[role=alert]')?.textContent);
+    assert.deepEqual(errors,[]);
+  };
+  const csv='patient,date,time,test,value,unit,source,status,note\n';
+  const priorRow='Invented-A,2021-10-02,10:15,Sample number,2.0,u,Fictional Lab,final,';
+  const current=json(app.data);
+  await openFlat('CSV',csv+priorRow,'0 new · 0 unchanged · 1 skipped');
+  const more='Invented-A,2021-10-02,14:00,Sample number,3.0,u,Fictional Lab,final,<img src=x>';
+  await openFlat('CSV',csv+[priorRow,more].join('\n'),'1 new · 0 unchanged · 1 skipped');
+  assert.equal(app.data.rows.length,2);
+  assert.deepEqual(json(app.data.rows[0]),current.rows[0]);
+  assert.deepEqual(json(app.data.history),current.history);
+  assert.deepEqual(json(app.data.links),current.links);
+  assert.equal(app.data.rows[0]._visit,'visit1');
+  assert.equal(app.data.rows[0]._lab,false);
+  assert.equal(app.data.rows[1].note,'<img src=x>');
+  assert(!d.querySelector('#dashboard img'));
+  await openFlat('CSV',csv+more,'0 new · 1 unchanged · 0 skipped');
+  await openFlat('CSV',csv+more.replace('14:00','14:01'),'0 new · 0 unchanged · 1 skipped');
+  const reference='Patient/Synthetic';
+  app.start(Vault.record({...simple(row({patient:reference})),patient:reference}),false);
+  const observation={resourceType:'Observation',status:'final',subject:{reference},
+    code:{text:'Another test'},effectiveDateTime:'2021-10-03',valueQuantity:{value:12,unit:'u'}};
+  await openFlat('FHIR',JSON.stringify(observation),'1 new · 0 unchanged · 0 skipped');
+  assert.equal(app.data.rows.length,2);
+  assert.equal(app.data.rows[1].value,'12');
+  await openFlat('FHIR',JSON.stringify(observation),'0 new · 1 unchanged · 0 skipped');
+  await openFlat('FHIR',JSON.stringify({...observation,status:'corrected',valueQuantity:{value:19,unit:'u'}}),
+    '0 new · 0 unchanged · 1 skipped');
+  assert.equal(app.data.rows[1].value,'12');
+  assert.equal(app.data.history.length,0);
   assert.deepEqual(errors,[]);
-  console.log('CSV entry point, inert strings, replay and retained non-lab link passed.');
+  assert.deepEqual(requests,[]);
+  console.log('CSV and basic FHIR confirmation, mixed replay, near matches, protected links and inert input passed.');
 }
 run().catch(e=>{console.error(e); process.exitCode=1;}).finally(()=>dom.window.close());

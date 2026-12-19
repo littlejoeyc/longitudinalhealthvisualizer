@@ -1,5 +1,7 @@
 # Review a local mapping
 
+**EHR files** automatically applies [local agent labels](local-agent.md) when the bundled catalog supports them. Additional mapping rules are optional tools for a trusted local helper. Families can skip them.
+
 Use this optional step when a report already contains a code and a trusted local reference explains an unfamiliar test name. The viewer can place the entry under a familiar label for browsing. It keeps the reported name, value and units. Matching a code does not establish that two tests can share a trend.
 
 ## Try it with fiction first

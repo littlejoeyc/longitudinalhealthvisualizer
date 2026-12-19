@@ -6,16 +6,16 @@ A result in an export can lag behind the rest of the chart. The first practice f
 
 To see the finished example, open **Practice-Gallery.html**, choose the Crohn’s dashboard and go to **History** → **View prior result**. The prior comment preserves the old number.
 
-To try the decision yourself, use the separate editable viewer with the [practice packages](intake.md). From the full source checkout, prepare two new files outside the software folder.
+To see the automatic correction, use the separate editable viewer with the [practice packages](intake.md). The kit includes both files in `practice-json/`. For a source-only build, prepare two fictional inputs outside the software folder.
 
 ```sh
-python3 -B scripts/prepare.py --demo gut --before-correction --out ../gut-first.json
-python3 -B scripts/prepare.py --demo gut --out ../gut-amended.json
+python3 -B scripts/prepare.py --demo gut --before-correction --out ../gut-before.json
+python3 -B scripts/prepare.py --demo gut --out ../gut-after.json
 ```
 
-1. Start a separate record with **Package** and review the first file. The warning points to hemoglobin on July 10, 2023 at 08:16. The old feed listed 11.3 g/dL. The result comment and the separate amended report both preserve that number. **Missing** means there is no verified numeric result to use in calculations. This is one unresolved field in a later chart.
-2. After applying that practice package, use **Add data** → **Package** to review the amended file. Compare the source, time, specimen and result identifier. The lab amended the same draw to 10.3 g/dL. The matching blood count indices are a cross-check. Never infer a replacement value from a calculation or note alone.
-3. For this example, choose **Use incoming and retain prior version** and apply the reviewed package. One entry changes and 2,878 remain unchanged. Look for one current result at 10.3 g/dL and one archived entry with the older comment. The 11.3 g/dL result from January 10, 2024 is a different draw and stays in the record.
+1. Choose **Start a record** → **EHR files**. Select `gut-before.json`, choose **Check files**, confirm the fictional chart and choose **Import records**. The July 10, 2023 hemoglobin at 08:16 has an old feed value of 11.3 g/dL in the comment. **Missing** means there is no verified numeric result to use in calculations.
+2. Save an encrypted practice copy, lock and reopen. Choose **Add data** → **EHR files** and select `gut-after.json`. Repeat the file check and chart confirmation. The viewer applies the newer documented correction for that draw. One entry changes and 2,878 remain unchanged.
+3. Look for a current result of 10.3 g/dL and one archived comment in **History**. The 11.3 g/dL result from January 10, 2024 is a different draw and stays in the record. No calculation or narrative note supplies the replacement value.
 
 Both files contain 2,652 observations and 227 clinical entries, including 130 encounters. The number of numeric lab components rises from 2,566 to 2,567. A real unresolved discrepancy needs confirmation from the issuing lab or care team.
 

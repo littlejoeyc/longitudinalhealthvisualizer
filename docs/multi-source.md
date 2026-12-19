@@ -1,16 +1,26 @@
 # Combining verified sources
 
-Use this optional, local procedure to see records from two or more issuing systems in one private dashboard. Start a **new** combined record. The ordinary import path continues to reject a different issuing system.
+The offline viewer can bring files from several providers into one record. You can start with one provider and add another later. No manifest or Python setup is needed for **EHR files**.
 
-**Stop if you are unsure whether a chart belongs to the person.** Shared local identifiers can point to different people. Different identifiers can point to the same person. The software cannot determine ownership by comparing names, dates, aliases or clinical results.
+**Stop if you are unsure whether any chart belongs to the person.** Two systems may assign the same number to different people, or different numbers to the same person. A matching name, alias, date or result cannot establish chart ownership.
 
 ## Verify each chart first
 
-1. Confirm the person and your authority to view each chart. Sign in and check the selected person yourself. Compare each export with its originating account and the original report. Recheck dates and the assigning system. A helper may handle private data only in an approved, fully local setting.
-2. Follow [local intake](intake.md) to prepare one ordinary package per issuing system. Check **each** package separately against its original, including omitted sections and any unresolved identity issues. Keep the originals and existing encrypted files untouched.
-3. In a separate private folder, place only the approved input packages and a new UTF-8 JSON manifest. Use short, neutral filenames. The manifest, inputs, combined output, analytical exports and any backups of these files can contain **unencrypted health information**. Keep them outside the project, public gallery and hosted services. Check local permissions, command history, backups and syncing.
+1. Sign in privately and check the selected person at each source. Keep originals and protected copies in a separate private folder for each person.
+2. Open **Start a record** → **EHR files**. To add a provider or update a record, open the latest verified encrypted file and choose **Add data** → **EHR files**.
+3. Select one or more [FHIR R4 JSON exports](fhir.md), [ordinary packages](intake.md) or [local agent handoffs](local-agent.md). Choose **Check files**. If a FHIR file lacks an issuing system, select it separately and supply the [verified system](fhir.md#identify-the-source). Keep practice and previously combined packages separate from ordinary files.
+4. At **Confirm source charts**, check each original source and the open record. If they all belong together, tick the box and choose **Import records**. If uncertain, close the window.
+5. Save a fresh encrypted copy, lock and reopen. Keep the previous copy and its viewer. For later updates you can add files from just the provider with new records.
 
-If existing personal records contain manual notes or prior corrections, retain those files. This step reads packages and cannot combine encrypted dashboards or recover separate manual edits.
+## What stays separate
+
+The viewer may assign a local alias when adding the first export or combining providers. Original source references stay in the encrypted record. The software distinguishes result, note and episode identifiers by issuer and chart. It preserves separate series across issuers. If one provider copied another provider’s report, both may appear. They may describe a single draw.
+
+Up to 20 issuing systems can share a record. Each file should contain one chart from one system. An inconsistent chart identifier for the same issuer stops the batch. Keep the originals and ask the issuer to clarify. Never edit identifiers to force a match. The viewer combines exports and packages. It cannot merge two encrypted dashboards. See [revisions, withdrawals and size limits](intake.md#reconciliation-and-limits).
+
+## Optional Python workflow for local agents
+
+A trusted offline helper can still prepare a combined JSON package using `scripts/combine.py`. Use this only when a separate combined file is useful. The source list, packages and output are **unencrypted**. Keep them outside the software, hosted services and synced folders. This path reads ordinary `lhv-intake-1` packages. For individual agent handoffs, use the viewer directly.
 
 ## Write the manifest privately
 
@@ -47,23 +57,13 @@ The example below is invented. Use the exact `patient` and `issuer` strings from
 From the matching source kit, run this command only after the person and each source have been verified privately. Substitute the approved local manifest and a **new** output path in the same private folder. No existing file is overwritten.
 
 ```sh
-python3 -B scripts/combine.py --manifest ../private/manifest.json --out ../private/combined.json --confirm-same-person
+python3 -B scripts/combine.py --manifest ../../private/manifest.json --out ../../private/combined.json --confirm-same-person
 ```
 
-Open the matching offline viewer. Choose **Start a record** → **Package**, select the combined JSON file and choose **Review package**. Verify the roster and source entries again. Review warnings and results from both providers, especially dates covered by both exports. Check each questionable observation against its originals. The same reported test may have been copied between providers. The converter preserves both source records. Do not assume these represent independent draws.
-
-Apply the reviewed package. Verify source details, clinical entries, visit links, counts and at least one known result from each provider. Choose the family’s opening question and tests. Save an encrypted `.lhv` copy, lock and reopen it. Keep original files and the matching viewer until the new record is verified. The intermediate files remain unencrypted after saving.
+Import the combined file alone through **EHR files**. Confirm the original charts. Save, lock and reopen a new encrypted copy. Intermediate files remain unencrypted.
 
 ## Add corrections and later exports
 
-Prepare updated source packages. Keep the same `localId` and the same approved issuer and patient roster. Retain a checked package for each unchanged provider. Recheck the charts and the exact identifiers in the manifest. Use a new output path, run the command again and open the latest verified combined record. Choose **Add data** → **Package**.
+To regenerate a combined package with the Python tool, keep the same `localId` and approved issuer and patient roster. Include unchanged providers, recheck the originals and use a fresh path. Add the resulting file alone through **Add data** → **EHR files**. For an additional provider, use an ordinary source export through the viewer. A changed provider list changes the generated package identity.
 
-The preview skips exact replays and recognized prior versions. It asks for a decision on changes to entries with stable identifiers. Check corrections, changed units, revised notes, links and saved tests before saving a new copy. An omitted entry is never an instruction to delete it. If an issuing system changes, a source alias changes or another provider is needed, start a separate combined record after fresh checks. Keep the previous verified history available.
-
-## What stays separate
-
-The combined package uses its own local namespace tied to the roster. A private `origins` section retains the source issuer, original subject reference and original observation, note and episode identifiers. Local identifiers distinguish records and links across providers. A different input order or filename does not change those identifiers. Historical revisions retain their source. The viewer keeps measurements from different issuers in separate series. A calendar match remains descriptive.
-
-This is a local review workflow. An assertion in a manifest cannot authenticate an export or prove chart ownership. The tool checks consistency and recorded approvals. It does not contact a provider, request records, infer a person, remove duplicate reports across providers or select a clinical interpretation.
-
-The manifest limit is 128 KiB. The combined input limit is 24 MiB. The output must also fit in 24 MiB before it reaches the viewer. Up to 5,000 current results and 1,000 current notes can be combined, subject to the [record and history limits](intake.md#reconciliation-and-limits). A large combined record may need a narrower, independently checked scope.
+The Python tool checks consistency and recorded approvals. A manifest cannot authenticate a provider or establish ownership. Its limit is 128 KiB. Python accepts up to 24 MiB of source packages and produces a package up to 24 MiB, with at most 5,000 results and 1,000 clinical entries. The viewer’s [combined record limits](intake.md#reconciliation-and-limits) apply independently.
