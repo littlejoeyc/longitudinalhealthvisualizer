@@ -4,7 +4,7 @@ name: Verify public offline build
   workflow_dispatch:
     inputs:
       confirm:
-        description: Type v0.1.0 to publish the six reviewed public files
+        description: Type v0.1.0 to attach six verified files to the approved draft
         required: true
         type: string
   push:
@@ -145,36 +145,96 @@ jobs:
           test "$(find . -mindepth 1 | wc -l)" -eq 6
           test "$(find . -type f | wc -l)" -eq 6
           printf '%s\n' "$EXPECTED" | sha256sum --strict --check -
-      - name: Create one new tag and publish only a verified draft
+      - name: Attach verified assets to the approved draft without publishing
         working-directory: release
         env:
           GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
+          RELEASE_ID: '488713474'
         run: |
           set -euo pipefail
-          repo="repos/$GITHUB_REPOSITORY"
-          tag=v0.1.0
-          test "$(gh api "$repo/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
-          git init -q --object-format=sha256 "$RUNNER_TEMP/tag-check"
-          tags=$(git -C "$RUNNER_TEMP/tag-check" -c credential.helper= ls-remote --tags "https://github.com/$GITHUB_REPOSITORY.git" "refs/tags/$tag")
-          test -z "$tags"
-          existing=$(gh api --paginate "$repo/releases" --jq '.[] | select(.tag_name == "v0.1.0") | .id')
-          test -z "$existing"
-          # Create only, with no force or update path. A concurrent tag creation fails closed.
-          gh api -X POST "$repo/git/refs" -f ref="refs/tags/$tag" -f sha="$SOURCE" --silent
-          test "$(gh api "$repo/git/ref/tags/$tag" --jq .object.sha)" = "$SOURCE"
-          gh release create "$tag" --draft --target "$SOURCE" \
-            --title "Longitudinal Health Visualizer v0.1.0" \
-            --notes '**Start with START-HERE.html** for a portable guide, assistant prompt and ten record download walkthroughs. Download the files below and open them in a desktop browser.
+          python3 -I -B - <<'PY'
+          import hashlib, http.client, json, os, time
+          from pathlib import Path
+          from urllib.parse import urlencode
 
-          - **Family_Health_Demos_V4.html** opens three fictional examples. Choose a story and select Care timeline to compare visits and results. The examples illustrate unusually long care histories. They do not predict outcomes or recommend treatment.
-          - **LongitudinalHealthVisualizer-v0.1.0.html** is the offline viewer. Try Explore demo before using your own records. Keep personal data off GitHub and use hosted assistants for directions only.
-          - **LongitudinalHealthVisualizer-v0.1.0-source.zip** includes the full source and tests. **Family_Health_Demos_V4_Source.zip** is the standalone gallery source. Check the five files with **SHA256SUMS.txt**.' \
-            *.html *.zip SHA256SUMS.txt
-          id=$(gh api --paginate "$repo/releases" --jq '.[] | select(.tag_name == "v0.1.0" and .draft) | .id')
-          [[ "$id" =~ ^[0-9]+$ ]]
-          gh api "$repo/releases/$id" --jq '.assets[] | [.digest, .name] | @tsv' \
-            | sed -E 's/^sha256:([0-9a-f]{64})[[:space:]]+/\1  /' | LC_ALL=C sort > "$RUNNER_TEMP/received"
-          printf '%s\n' "$EXPECTED" | LC_ALL=C sort | cmp - "$RUNNER_TEMP/received"
-          test "$(gh api "$repo/git/ref/tags/$tag" --jq .object.sha)" = "$SOURCE"
-          gh api -X PATCH "$repo/releases/$id" -F draft=false -f make_latest=true --jq .html_url
+          repo = 'littlejoeyc/longitudinalhealthvisualizer'
+          source, tag = os.environ['SOURCE'], 'v0.1.0'
+          draft = True
+          def require(ok, why):
+              if not ok:
+                  raise SystemExit(why)
+
+          def request(path, body=None, allow_missing=False):
+              host = 'api.github.com' if body is None else 'uploads.github.com'
+              headers = {'Authorization': 'Bearer ' + os.environ['GH_TOKEN'],
+                         'Accept': 'application/vnd.github+json', 'User-Agent': 'lhv-release-asset-check'}
+              if body is not None:
+                  headers['Content-Type'] = 'application/octet-stream'
+              conn = http.client.HTTPSConnection(host, timeout=45)
+              try:
+                  conn.request('GET' if body is None else 'POST', '/repos/' + repo + '/' + path, body, headers)
+                  response = conn.getresponse()
+                  raw = response.read()
+                  if allow_missing and response.status == 404:
+                      return None
+                  require(response.status == (200 if body is None else 201),
+                          'GitHub request stopped with HTTP ' + str(response.status))
+                  return json.loads(raw)
+              finally:
+                  conn.close()
+
+          require(os.environ['GITHUB_REPOSITORY'] == repo and os.environ['GITHUB_REF'] == 'refs/heads/main',
+                  'Unexpected repository or ref')
+          require(request('git/ref/heads/main')['object']['sha'] == os.environ['GITHUB_SHA'], 'main changed')
+          rid = os.environ['RELEASE_ID']
+          require(rid.isdecimal() and int(rid) > 0, 'Expected an approved numeric release ID')
+          base = 'releases/' + rid
+          upload = base + '/assets'
+          def verify_target():
+              release = request(base)
+              require(str(release['id']) == rid and release['tag_name'] == tag and
+                      release['draft'] is draft and release['prerelease'] is False and
+                      not release.get('immutable'), 'Wrong release, state or permissions')
+              require(release['upload_url'].split('{', 1)[0] == 'https://uploads.github.com/repos/' + repo + '/' + upload,
+                      'Unexpected upload destination')
+              if draft:
+                  require(release['target_commitish'] == source and not release.get('published_at'),
+                          'Draft must target the reviewed full commit SHA')
+              else:
+                  require(release.get('published_at'), 'Expected an already published release')
+              ref = request('git/ref/tags/' + tag, allow_missing=draft)
+              if ref is not None:
+                  obj = ref['object']
+                  if obj['type'] == 'tag':
+                      obj = request('git/tags/' + obj['sha'])['object']
+                  require(obj['type'] == 'commit' and obj['sha'] == source, 'Tag target mismatch')
+              return release
+
+          expected = {name: 'sha256:' + digest for digest, name in
+                      (line.split('  ', 1) for line in os.environ['EXPECTED'].splitlines())}
+          require(len(expected) == 6 and set(expected) == {p.name for p in Path('.').iterdir()},
+                  'Incorrect asset inventory')
+          assets = {}
+          for name, digest in expected.items():
+              path = Path(name)
+              require(path.is_file() and not path.is_symlink(), 'Unsafe asset type')
+              assets[name] = path.read_bytes()
+              require('sha256:' + hashlib.sha256(assets[name]).hexdigest() == digest, 'Local digest mismatch')
+
+          require(verify_target()['assets'] == [] and request(upload + '?per_page=100') == [],
+                  'Release already has files. Stop for manual review.')
+          for name, data in assets.items():
+              verify_target()
+              item = request(upload + '?' + urlencode({'name': name}), data)
+              require(item['name'] == name and item['state'] == 'uploaded' and item['size'] == len(data)
+                      and item.get('digest') == expected[name], 'Upload response mismatch')
+          for attempt in range(5):
+              rows = request(upload + '?per_page=100')
+              if len(rows) == 6 and {r['name']: r.get('digest') for r in rows if r['state'] == 'uploaded'} == expected:
+                  break
+              time.sleep(2)
+          else:
+              raise SystemExit('Review the remote inventory and digests before continuing')
+          verify_target()
+          print('Verified six uploads for release ID', rid, 'with release state unchanged')
+          PY
