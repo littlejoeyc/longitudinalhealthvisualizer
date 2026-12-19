@@ -1,6 +1,6 @@
 # How a report becomes a timeline
 
-**Local preview v0.2.0-preview.5**
+**Local preview v0.2.0-preview.7**
 
 The viewer prepares a table in memory on import. Each row combines one current result with its source, linked visit, navigation labels and calculated comparisons. This is called denormalization. The [local agent](local-agent.md) and viewer do it automatically. No spreadsheet, code mapping or analysis question is needed.
 
@@ -8,14 +8,14 @@ The table refreshes when a record reopens, results change or a reviewed local ma
 
 ## Follow one observation
 
-1. **Confirm the person.** Use [EHR files](intake.md) for original [FHIR](fhir.md) exports or [prepared documents](documents.md). Confirm the original charts. A report copied between [two providers](multi-source.md) can appear twice.
+1. **Confirm the person.** Use [EHR files](intake.md) for original [FHIR](fhir.md) exports or [prepared documents](documents.md). Confirm the original charts. If **Protect your record** appears, [save the download](privacy.md#save-a-copy-you-can-reopen) and choose **Verify and keep working**. A report copied between [two providers](multi-source.md) can appear twice.
 2. **See what changed.** The viewer keeps separate draws, applies supported corrections and leaves earlier versions in **History**. Withdrawn readings and unresolved result conflicts stay out of the current table and calculations. A skipped clinical entry may leave an older note visible. Ambiguous medication administrations are set aside. Read the source notice before relying on it.
 3. **Find the measurement.** In **Trends**, search for a test or topic. The local classifier checks evidence against the bundled catalog. A familiar [clinical group](dimensions.md) can contain separate series. A reviewed [local mapping](localmap.md) can provide a session-only label or separately rescaled copy. Original values and calculation units stay intact.
 4. **Choose the dates.** In **Trends** → **Year / custom**, choose a year, a calendar quarter or an inclusive date range. Use **All** to restore the whole record. Choose **Chart type** → **One chart · range position** to compare where values fall relative to their own reported limits. The lower limit is −1, the midpoint is 0 and the upper limit is +1. Positions can extend beyond those limits. A missing usable interval leaves no position. This scale cannot establish an individual goal or severity.
 5. **Inspect a change.** Open **Changes**, choose one measurement and select a collection date. Check what counted, the prior readings and the reported interval. This view uses the full history even when Trends shows a shorter period. The [calculation guide](metrics.md) explains the formulas, exclusions and handling of tied times.
 6. **Check the event.** In **Care timeline**, open the visit. In [Compare visits](episodes.md), check which readings have a documented link and which merely fall within the date window. In **Medications** → [Compare treatment dates](treatments.md), distinguish an order, documented administration and reported use. Timing alone cannot explain a change.
 7. **Check optional calculations.** For a [historical estimate or documented care goal](estimates.md), confirm the applicable inputs, date and care plan against the original. Leave uncertain inputs blank. Calculations stay temporary. Treatment comparison choices can be saved. Neither view adds a reported result.
-8. **Save and verify.** Save the encrypted record, lock and reopen it. Check a known result, a correction, a visit link and the selected question. Retain the earlier verified file and viewer. For updates, check late results and older dates too. Keep a private list of unsupported or unverified material.
+8. **Save any edits.** Check a known result, a correction, a visit link and the selected question. After edits, choose **Save encrypted file** and [verify the download](privacy.md#save-a-copy-you-can-reopen). Retain the earlier verified file and viewer. For updates, check late results and older dates too. Keep a private list of unsupported or unverified material.
 
 For a larger chart, follow [one question across two visits](intake.md#follow-a-question-through-a-large-export). In **Changes**, expand **Source checks** when present. Open a collection and compare **Source and classification** with the original. A clinical group helps locate a measurement. It cannot establish that two series belong together.
 
@@ -36,7 +36,7 @@ If the Monday clocks were missing, the daily comparison could still be available
 
 | Need | Use | Scope |
 | --- | --- | --- |
-| Reopen and update the record | **Save encrypted file** | The protected `.lhv` record. Keep the matching viewer. |
+| Reopen and update the record | **Save encrypted file** | One password-protected HTML dashboard. Optional data-only `.lhv` backups require the viewer. |
 | Prepare a question for the care team | **Prepare for Visit** → **Review one-page brief** | Preview the current selection or a suggestion. For longer selections use **Print brief**. Both HTML downloads are unencrypted. |
 | Move current basic results into the CSV tab | **Changes** → **Export for re-import** | An unencrypted [15-column CSV](imports.md#csv) across all dates for manual, CSV and basic FHIR results only. Check the excluded package count. It omits visit links, history, standalone notes, focus, mappings and calculations. |
 | Study one test across encounters | **Compare visits** → **Export comparison** | An unencrypted CSV of the selected test and visit windows across all selected pages. A reading can occur in more than one window. |

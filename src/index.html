@@ -74,34 +74,19 @@
   <main id="main" class="shell" tabindex="-1">
     <noscript><p class="notice">Enable JavaScript in your browser to use this offline file.</p></noscript>
     <div id="welcome">
-      <section class="hero" aria-labelledby="welcome-title">
-        <div class="intro">
-          <p class="eyebrow">Family health records</p>
-          <h1 id="welcome-title">Your child’s health,<br><em>over time.</em></h1>
-          <p class="lede">Bring records from different care teams together. See what changed between visits and prepare a one-page summary.</p>
-          <div class="start-actions row">
-            <button type="button" class="btn primary" data-action="new"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg>Start a record</button>
-            <button type="button" class="btn" data-action="demo"><svg class="icon" aria-hidden="true"><use href="#i-play"/></svg>Explore demo</button>
-          </div>
-          <button type="button" class="btn quiet reopen" data-action="open"><svg class="icon" aria-hidden="true"><use href="#i-folder"/></svg>Open encrypted file</button>
+      <div id="verified" class="protection-receipt" tabindex="-1" hidden>
+        <svg class="icon" aria-hidden="true"><use href="#i-shield"/></svg>
+        <div><strong>File verified</strong><p>Your password opened the downloaded copy. The record is now locked. Keep a backup of the new file and store its password separately.</p></div>
+      </div>
+      <div id="entry">
+        <h1>View your medical records over time</h1>
+        <p>Use the open-source project with your AI to make one password-protected dashboard per person.</p>
+        <div class="row">
+          <button type="button" class="btn primary" data-action="new"><svg class="icon" aria-hidden="true"><use href="#i-upload"/></svg>Import medical records</button>
+          <button type="button" class="btn" data-action="open"><svg class="icon" aria-hidden="true"><use href="#i-folder"/></svg>Open encrypted file</button>
+          <button type="button" class="btn small rehearse" data-action="rehearsal">Practice a protected save</button>
         </div>
-        <div class="landscape" aria-hidden="true">@@LANDSCAPE@@</div>
-      </section>
-
-      <section class="guide" aria-label="Getting started">
-        <div>
-          <span class="guide-icon"><svg class="icon" aria-hidden="true"><use href="#i-edit"/></svg></span>
-          <div><h2>Start with your EHR export</h2><p>Choose FHIR JSON files or a package prepared by your agent. Confirm they belong to one person. The viewer organizes the results on this device.</p></div>
-        </div>
-        <div>
-          <span class="guide-icon"><svg class="icon" aria-hidden="true"><use href="#i-folder"/></svg></span>
-          <div><h2>One file per child</h2><p>Keep each child’s records separate. Save your changes before closing this tab.</p></div>
-        </div>
-        <div>
-          <span class="guide-icon"><svg class="icon" aria-hidden="true"><use href="#i-lock"/></svg></span>
-          <div><h2>Private by design</h2><p>Save to a private folder. Keep your password safe. It can’t be reset.</p></div>
-        </div>
-      </section>
+      </div>
     </div>
     <div id="dashboard" hidden></div>
   </main>
@@ -110,7 +95,7 @@
     <span>For organizing records. Ask your care team about medical decisions.</span>
     <div class="row">
       <button type="button" class="btn quiet small" data-action="about"><svg class="icon" aria-hidden="true"><use href="#i-info"/></svg>About this tool</button>
-      <span>v0.2.0-preview.5</span>
+      <span>v0.2.0-preview.7</span>
     </div>
   </footer>
 

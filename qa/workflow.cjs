@@ -53,12 +53,23 @@ function screen(html,url,width) {
  const click=(name,scope=d)=>{btn(name,scope).click();assert.equal(errors.length,0,errors[0])};
  const tab=name=>{click(name,one('nav',dash));assert.equal(one('nav button[aria-current=page]',dash).textContent,name)};
  const closed=()=>assert(!dialog.open);
+ const moreWays=name=>{
+   const option=btn(name,dialog), methods=option.closest('details');
+   assert(methods && !methods.open);
+   const summary=one('summary',methods);
+   assert.equal(summary.textContent,'More ways to add data');
+   summary.click();
+   assert(methods.open);
+   click(name,dialog);
+   assert.equal(one('.tabs [aria-current=true]',dialog).textContent,name);
+ };
  // Simulate a chosen File. The jsdom picker cannot populate its native FileList.
  const setFile=(...buffers)=>{
    const ctrl=one('input[type=file]',dialog);
    assert(buffers.length===1 || ctrl.multiple);
-   Object.defineProperty(ctrl,'files',{value:buffers.map(buf=>new Blob([buf]))});
+   Object.defineProperty(ctrl,'files',{configurable:true,value:buffers.map(buf=>buf instanceof Blob?buf:new Blob([buf]))});
    ctrl.required=false;
+   ctrl.dispatchEvent(event('change'));
  };
  const wait=async check=>{
    for(let i=0;i<500;i++){
@@ -77,11 +88,12 @@ function screen(html,url,width) {
    assert(one('input[type=file][multiple][required]',dialog));
    const before=dash.textContent;
    setFile(...buffers);
-   await submit('Check files',()=>dialog.querySelector('h2')?.textContent==='Confirm source charts');
+   // A picker change should perform the review without a second click.
+   await wait(()=>dialog.querySelector('h2')?.textContent==='Confirm source charts');
    assert.equal(dash.textContent,before);
    assert(!dialog.querySelector('select'));
  };
- const importRecords=async()=>{
+ const importRecords=async({keepPrompt=false}={})=>{
    assert.equal(one('h2',dialog).textContent,'Confirm source charts');
    assert.equal(dialog.querySelectorAll('input[type=checkbox]').length,1);
    const check=one('input[type=checkbox][required]',dialog);
@@ -91,7 +103,73 @@ function screen(html,url,width) {
    assert(dialog.open && form.isConnected);
    check.click();
    assert(form.checkValidity());
-   await submit('Import records',()=>!dialog.open);
+   const count=downloads.length;
+   await submit('Import records',()=>dialog.querySelector('h2')?.textContent==='Protect your record');
+   assert(dialog.open && !dash.hidden);
+   assert.equal(downloads.length,count);
+   if(!keepPrompt){
+     click('Cancel',dialog);closed();
+     assert.equal(d.activeElement,one('#record-actions .save-record'));
+   }
+   assert(one('#record-actions').textContent.includes('Unsaved changes'));
+ };
+ // Simulate typing a disposable password and selecting the captured download
+ // through a fresh picker. Never share the entered value with the next form.
+ const typePassword=(field,value)=>{
+   assert.equal(field.type,'password');
+   field.value=value;
+   field.dispatchEvent(event('input'));
+ };
+ const downloadRecord=async (password,{dataOnly=false}={})=>{
+   if(!dialog.open)click('Save encrypted file');
+   assert.equal(one('h2',dialog).textContent,'Protect your record');
+   const backup=one('input.data-only[type=checkbox]',dialog);
+   assert(!backup.checked);
+   const name=()=>one('.protect-file strong',dialog).textContent;
+   assert.match(name(),/\.html$/);
+   if(dataOnly) {
+     const options=backup.closest('details');
+     if(options && !options.open) one('summary',options).click();
+     backup.click();
+     assert(backup.checked);
+     assert.match(name(),/\.lhv$/);
+   }
+   const filename=name();
+   click('Use my own password',dialog);
+   const first=one('.protect-password',dialog),repeat=one('.protect-repeat',dialog);
+   assert(!first.value && !repeat.value);
+   typePassword(first,password);typePassword(repeat,password);
+   const saved=one('.protect-saved',dialog);
+   assert(!saved.checked);
+   saved.click();
+   const count=downloads.length;
+   assert(!one('button[type=submit]',dialog).hidden);
+   await submit(dataOnly?'Download .lhv':'Download dashboard',()=>downloads.length>count);
+   assert.equal(downloads.length,count+1);
+   const file=downloads.at(-1);
+   assert(!first.value && !repeat.value);
+   assert.equal(one('h2',dialog).textContent,'Check your download');
+   assert.equal(file.name,filename);
+   assert.equal(one('.protect-file strong',dialog).textContent,file.name);
+   assert.equal(one('button[type=submit]',dialog).textContent,'Verify and keep working');
+   assert(!dialog.textContent.includes('File saved'));
+   assert(!one('input[type=password]',dialog).value);
+   assert(one('input[type=file][required]',dialog));
+   if(dataOnly) assert.equal(JSON.parse(await file.blob.text()).format,'lhv-1');
+   else assert.match(file.blob.type,/^text\/html\b/i);
+   return file;
+ };
+ const verifyAndLock=async(file,password)=>{
+   setFile(new File([file.blob],file.name));
+   const field=one('input[type=password]',dialog);
+   typePassword(field,password);
+   await submit('Verify and lock',()=>!dialog.open);
+   assert(!field.value);
+   assert(dash.hidden && !dash.textContent && !one('#welcome').hidden);
+   assert(!one('#record-actions').textContent);
+   const receipt=one('#verified',one('#welcome'));
+   assert(!receipt.hidden && d.activeElement===receipt);
+   assert.match(receipt.textContent,/File verified/);
  };
  const change=(control,value)=>{control.value=value;control.dispatchEvent(event('change'));assert.equal(errors.length,0,errors[0])};
  const choose=label=>one('select[aria-label="'+label+'"]',dash);
@@ -216,24 +294,52 @@ function screen(html,url,width) {
    tab('History');click('View prior result',dash);
    assert(dialog.textContent.includes('Unresolved') && dialog.textContent.includes('11.3 g/dL'));click('Close',dialog);
  };
- return {dom,d,event,errors,requests,downloads,dialog,dash,one,click,tab,closed,setFile,submit,checkFiles,importRecords,brief,medication,compare,scatter,history};
+ return {dom,d,event,errors,requests,downloads,dialog,dash,one,click,tab,closed,moreWays,setFile,wait,submit,checkFiles,importRecords,typePassword,downloadRecord,verifyAndLock,brief,medication,compare,scatter,history};
 }
 
-async function practice(html,url) {
- const {dom,d,event,errors,requests,downloads,dialog,dash,one,click,tab,brief,medication,compare,scatter,history}=screen(html,url,1366);
+async function practice(html,url,offline=false) {
+ const {dom,d,event,errors,requests,downloads,dialog,dash,one,click,tab,wait,brief,medication,compare,scatter,history}=screen(html,url,1366);
  try {
    const home=one('#welcome');
    const cases=[...home.querySelectorAll('button[data-case]')];
-   assert.equal(cases.length,3);
    const counts={gut:2652,move:2360,heart:2346};
+   assert.deepEqual(cases.map(b=>b.dataset.case).sort(),Object.keys(counts).sort());
+   const cards=cases.map(b=>b.closest('article').textContent);
+
+   // Both pages must expose the same public prompt even without clipboard
+   // permission. Simulate copying only in memory, without reading a clipboard.
+   const expected=fs.readFileSync(path.join(root,'PROMPT.txt'),'utf8');
+   click('View prompt',home);
+   assert.equal(one('.gallery-prompt',dialog).textContent,expected);
+   click('Done',dialog);
+   const writes=[];
+   const clipboard={writeText:async text=>{writes.push(text);}};
+   Object.defineProperty(dom.window.navigator,'clipboard',{value:clipboard});
+   click('Copy AI prompt',home);
+   await wait(()=>one('#toast').textContent.includes('Prompt copied'));
+   assert.deepEqual(writes,[expected]);
+   clipboard.writeText=async()=>{throw Error('Unavailable')};
+   click('Copy AI prompt',home);
+   await wait(()=>dialog.open);
+   assert.equal(dom.window.getSelection().toString(),expected);
+   click('Done',dialog);
+   assert(!dialog.open && !downloads.length);
+
    const isolated=()=>{
-     const notice=one('aside.gallery-privacy',d);
-     assert(notice.textContent.includes('Cloudflare') && notice.textContent.includes('IP address'));
-     assert.equal(one('a',notice).rel,'noreferrer');
-     assert(!notice.closest('[hidden]'));
-     assert(!d.querySelector('input[type=file],input[type=password],[data-action=new],[data-action=open]'));
-     assert(![...d.querySelectorAll('button')].some(b=>
-       ['My focus','Start a record','Save encrypted file','Add data','Export all results',
+     assert(!d.querySelector('input[type=file],input[type=password]'));
+     const actions=[...d.querySelectorAll('[data-action=new],[data-action=open],[data-action=rehearsal]')];
+     if(offline) {
+       assert.deepEqual(actions.map(b=>b.dataset.action).sort(),['new','open','rehearsal']);
+       for(const b of actions) assert(home.contains(b) && !!b.closest('[hidden]')===home.hidden);
+     } else {
+       assert(!actions.length);
+       const notice=one('aside.gallery-privacy',d);
+       assert(notice.textContent.includes('Cloudflare') && notice.textContent.includes('IP address'));
+       assert.equal(one('a',notice).rel,'noreferrer');
+       assert(!notice.closest('[hidden]'));
+     }
+     assert(![...d.querySelectorAll('button')].some(b=>!actions.includes(b) &&
+       ['My focus','Import medical records','Open encrypted file','Practice a protected save','Save encrypted file','Add data','Export all results',
          'Export for re-import','Export comparison','Correct result','Add note','Edit note','Add a visit question',
          'Link to a visit','Change visit link','Choose mapping file'].includes(b.textContent.trim())));
    };
@@ -305,17 +411,18 @@ async function practice(html,url) {
    }
    assert.equal(downloads.length,4);
    assert.equal(requests.length,0);
-   console.log('Practice gallery passed all three cases, return visits and state isolation.');
+   console.log(offline?'Embedded gallery':'Practice gallery','passed prompt copy, manual fallback, all three cases, return visits and state isolation.');
+   return cards;
  } finally {dom.window.close();}
 }
 
 async function simulate(html,url,id,width) {
- const {dom,d,event,errors,requests,downloads,dialog,dash,one,click,tab,closed,setFile,submit,checkFiles,importRecords,brief,medication,compare,scatter,history}=screen(html,url,width);
+ const {dom,d,event,errors,requests,downloads,dialog,dash,one,click,tab,closed,setFile,submit,checkFiles,importRecords,downloadRecord,verifyAndLock,brief,medication,compare,scatter,history}=screen(html,url,width);
  const count={gut:2652,move:2360,heart:2346}[id];
  const question='What happened near these visits?';
  const first=prep(id,id==='gut'),latest=id==='gut'?prep(id):first;
  const put=async(buf,action)=>{
-   click(action==='start'?'Start a record':'Add data');
+   click(action==='start'?'Import medical records':'Add data');
    await checkFiles(buf);
    assert(dialog.textContent.includes(count+' results'));
    assert(dialog.textContent.includes('Fictional practice'));
@@ -361,14 +468,11 @@ async function simulate(html,url,id,width) {
  };
  const restore=async()=>{
    const passwd=web.randomUUID();
-   click('Save encrypted file');
-   for(const field of dialog.querySelectorAll('input[type=password]'))field.value=passwd;
-   const n=downloads.length;
-   await submit('Download .lhv',()=>downloads.length>n);
-   const file=downloads.at(-1);assert(/^fictional-practice-record-.+\.lhv$/.test(file.name));
-   const text=await file.blob.text();assert(!text.includes(question));assert(!text.includes('Patient/Fiction'));
-   click('File saved',dialog);click('Lock');click('Lock and close',dialog);
-   assert(dash.hidden);assert.equal(dash.textContent,'');
+   const file=await downloadRecord(passwd);
+   assert(/^fictional-practice-record-.+\.html$/.test(file.name));
+   const text=await file.blob.text();
+   for(const marker of [question,'Patient/Fiction-'+id,passwd])assert(!text.includes(marker));
+   await verifyAndLock(file,passwd);
    click('Open encrypted file');setFile(text);
    if(id==='heart'){
      one('input[type=password]',dialog).value=web.randomUUID();
@@ -470,7 +574,7 @@ assert any(r['phase_change']==sys.argv[1] for r in rows)`,{gut:'+6',move:'-38',h
    medication(id,false);await brief(id,false);tab('Changes');
    await put(latest,'unchanged');
    assert.equal(requests.length,0);assert.equal(errors.length,0,errors[0]);
-   console.log(id, 'DOM checks passed',count,'rows',columns,'columns',downloads.filter(x=>x.name.endsWith('.lhv')).length,'saves',errors.length,'errors',requests.length,'requests');
+   console.log(id, 'DOM checks passed',count,'rows',columns,'columns',downloads.filter(x=>x.name.startsWith('fictional-practice-record-')).length,'saves',errors.length,'errors',requests.length,'requests');
  } catch(e) {
    console.error(id,'DOM workflow failed');
    throw e;
@@ -483,11 +587,12 @@ if (require.main === module) (async()=>{
  try{
    console.log(python('scripts/build.py',viewerDir).trim());
    const gallery=path.join(viewerDir,'Practice-Gallery.html');
-   await practice(fs.readFileSync(gallery,'utf8'),pathToFileURL(gallery).href);
+   const cards=await practice(fs.readFileSync(gallery,'utf8'),pathToFileURL(gallery).href);
    const file=fs.readdirSync(viewerDir).find(n=>/^Longitudinal.*\.html$/.test(n));
    const built=path.join(viewerDir,file);
    const html=fs.readFileSync(built,'utf8');
    const url=pathToFileURL(built).href;
+   assert.deepEqual(await practice(html,url,true),cards);
    for(const [id,width] of [['gut',1366],['heart',390],['move',1024]])await simulate(html,url,id,width);
  } finally {fs.rmSync(temp,{recursive:true,force:true})}
 })().catch(err=>{console.error(err.name,err.stack?.match(/workflow\.cjs:\d+/g));process.exitCode=1;});

@@ -24,7 +24,7 @@ const Care = (() => {
     return '';
   }
 
-  // Only the read-only gallery contains Practice. A label on an imported
+  // Only the built-in examples supply original authored notes. A label on an imported
   // package, a matching ID or a saved copy must never count as a comparison.
   // The gallery keeps the authored comparison in memory, separate from the
   // ledger. The nested review object survives the viewer's shallow note copy.

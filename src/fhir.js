@@ -87,7 +87,7 @@ const Fhir = (() => {
     }
     const doc = next(0);
     space();
-    check(pos === raw.length && object(doc), malformed);
+    check(pos === raw.length && object(doc) && !own(doc, 'format'), malformed);
     return doc;
   }
 
@@ -314,6 +314,10 @@ const Fhir = (() => {
       if (CLINICAL.has(kind)) check(own(src, kind === 'EpisodeOfCare' ? 'patient' : 'subject'),
         'Every clinical resource needs an explicit patient.');
       for (const name of ['subject','patient']) if (own(src, name)) patients.add(ref(src[name], 'Patient'));
+      // The chart owner and the person measured may differ. Check focus
+      // before handling any status, including a withdrawal with no value.
+      if (kind === 'Observation') for (const focus of many(src, 'focus'))
+        patients.add(ref(focus, 'Patient'));
       if (!CLINICAL.has(kind) && !['Patient','Organization','Medication'].includes(kind))
         skipped.set(kind, (skipped.get(kind) || 0) + 1);
     }
@@ -393,9 +397,12 @@ const Fhir = (() => {
       warn('Preliminary or unsupported observation statuses were excluded. Check the original.');
       return;
     }
-    const members = many(src, 'hasMember');
-    if (members.length)
+    const members = many(src, 'hasMember').map(item => index.ref(item, 'Observation'));
+    if (members.length) {
       warn('Review panel membership in the original. Included members are processed only once as observations.');
+      if (members.some(path => !index.resources.has(path)))
+        warn('A referenced panel member was not included in this file. Check the original report.');
+    }
     check(!Object.keys(src).some(k => k.startsWith('effective') && k !== 'effectiveDateTime'),
       'Review competing observation dates.');
     const collected = stamp(src.effectiveDateTime), issued = own(src, 'issued') ? stamp(src.issued) : '';

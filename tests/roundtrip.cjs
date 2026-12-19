@@ -55,7 +55,7 @@ async function upgradeOriginal() {
     {cwd:root,encoding:'utf8',maxBuffer:3000000});
   assert.equal(build.status,0);
   const script = build.stdout.split('<script>')[1].split('</script>')[0];
-  const attach = script.indexOf("  for (const node of document.querySelectorAll('[data-action]'))");
+  const attach = script.lastIndexOf("  if (typeof Practice !== 'undefined') {");
   assert.ok(attach > 0);
   const stub = {addEventListener(){},replaceChildren(){},hidden:true,open:false};
   const app = vm.runInNewContext(script.slice(0,attach)+

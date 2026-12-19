@@ -195,6 +195,47 @@ assert.equal(L.preview(next,a).entries.filter(e => e.kind === 'stale').length,3)
                 read(sample(), issuer)
             self.assertNotIn(issuer, str(caught.exception))
 
+    def test_auto_issuer_only_from_shared_full_urls(self):
+        doc = bundle(sample(), sample(id='second', subject={'reference': BASE + '/Patient/Fiction'}))
+        with self.assertRaises(fhir.IssuerRequired):
+            read(doc, issuer=None)
+        doc['entry'][1]['fullUrl'] = BASE + '/Observation/second'
+        self.assertEqual(read(doc, issuer=None), read(doc))
+        doc['entry'][0]['fullUrl'] = BASE + '/Observation/report'
+        self.assertEqual(read(doc, issuer=None), read(doc))
+        for other in [BASE + '/v2', 'https://example.invalid:70000', 'https://.invalid']:
+            doc['entry'][0]['fullUrl'] = other + '/Observation/report'
+            with self.assertRaises(ValueError):
+                read(doc, issuer=None)
+        with self.assertRaises(ValueError):
+            read(sample(), issuer='')
+
+    def test_focus_and_panel_members(self):
+        self.assertEqual(read(sample(focus=[OWNER])), read(sample()))
+        for ref in [{'reference': 'Patient/Other'}, {'reference': 'RelatedPerson/other'},
+                    {'reference': 'Specimen/one'}, {'display': 'Not a reference'}]:
+            for status in ('final', 'preliminary', 'cancelled', 'entered-in-error'):
+                with self.assertRaises(ValueError):
+                    read(sample(status=status, focus=[OWNER, ref]))
+        pkg = read(bundle(sample(), sample(id='pending', status='preliminary', focus=[OWNER]),
+                          sample(id='withdrawn', status='cancelled', focus=[OWNER])))
+        self.assertEqual(len(pkg['results']), 1)
+        self.assertEqual(pkg['notes'][0]['kind'], 'Withdrawal')
+        group = sample(hasMember=[{'reference': 'Observation/member'}])
+        group.pop('valueQuantity')
+        doc = bundle(group, sample(id='member'))
+        pkg = read(doc)
+        self.assertEqual(len(pkg['results']), 1)
+        self.assertEqual(len(pkg['warnings']), 1)
+        group['hasMember'].append({'reference': 'Observation/absent'})
+        self.assertIn('A referenced panel member was not included in this file. Check the original report.',
+                      read(doc)['warnings'])
+        for invalid in ['Patient/Fiction', 'https://elsewhere.invalid/Observation/member', 'not-a-reference']:
+            group['hasMember'].append({'reference': invalid})
+            with self.assertRaises(ValueError):
+                read(doc)
+            group['hasMember'].pop()
+
     def test_explicit_uuid_and_episode_boundaries(self):
         target = 'urn:uuid:eddb511d-d02b-4f87-9416-15e78b609ed1'
         visit = clinical('Encounter', 'urgent', status='finished',

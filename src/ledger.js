@@ -451,14 +451,58 @@ const Ledger = (() => {
     return fictional;
   }
 
-  // A prepared FHIR package can name the document that a direct import
-  // calls "FHIR export". Compare a second spelling of the saved snapshot
-  // only. Keep its original evidence and review incoming custom labels.
+  function fhirId(data,id) {
+    return /^fhir-[a-f0-9]{40}$/.test(origin(data,id).originalId || id);
+  }
+  function fhirResult(saved,data) {
+    return fhirId(data,saved.id) &&
+      /^Observation\/(?!\.{1,2}(?:\/|$))[A-Za-z0-9.-]{1,64}(?:\/component\/\d+)?$/.test(saved.locator);
+  }
+  // A direct FHIR import may call a prepared document "FHIR export".
+  // Keep the original evidence and review incoming custom labels.
   function defaultFhirMeta(saved,data) {
-    if (saved.document && saved.document !== 'FHIR export' &&
-        /^fhir-[a-f0-9]{40}$/.test(origin(data,saved.id).originalId || saved.id) &&
-        /^Observation\/(?!\.{1,2}(?:\/|$))[A-Za-z0-9.-]{1,64}(?:\/component\/\d+)?$/.test(saved.locator))
+    if (saved.document && saved.document !== 'FHIR export' && fhirResult(saved,data))
       return {...saved,document:'FHIR export'};
+  }
+
+  // Index by scoped source identity. A legacy FHIR copy can lack optional
+  // fields that newer converters include. Only forgive omitted metadata
+  // for an identified revision, never a changed reading or new timestamp.
+  function archived(data) {
+    const rows = new Map(), notes = new Map();
+    function add(index,id,item) {
+      if (!index.has(id)) index.set(id,[]);
+      index.get(id).push(item);
+    }
+    for (const a of data.ledger?.archives || [])
+      add(rows,a.meta.id,{row:data.history[a.index],meta:a.meta});
+    for (const a of data.ledger?.priorNotes || []) add(notes,a.note.id,a);
+    function seenRow(row,meta) {
+      return rows.get(meta.id)?.some(saved=>{
+        if (!equal(row,saved.row)) return false;
+        if (equal(meta,saved.meta)) return true;
+        if (!fhirResult(saved.meta,data)) return false;
+        const {document,...incoming} = meta, prior = {...saved.meta};
+        delete prior.document;
+        if (meta.revision) {
+          if (!meta.updated) delete prior.updated;
+          if (!meta.sourceStatus) delete prior.sourceStatus;
+        }
+        return equal(incoming,prior);
+      });
+    }
+    function seenNote(note,details) {
+      return notes.get(note.id)?.some(saved=>{
+        if (!equal(details,saved.encounter || {})) return false;
+        const prior = {...currentNote(saved.note)};
+        if (fhirId(data,note.id) && /^fhir-[a-f0-9]{40}$/.test(note.revision)) {
+          if (!note.updated) delete prior.updated;
+          if (!note.sourceVersion) delete prior.sourceVersion;
+        }
+        return equal(currentNote(note),prior);
+      });
+    }
+    return {rows,notes,seenRow,seenNote};
   }
 
   // Do not sort opaque revision IDs. Recognize actual previous snapshots
@@ -495,19 +539,15 @@ const Ledger = (() => {
     }
     const byOrigin = new Map((ledger?.results || []).map(item => [item.meta.id,item]));
     const savedLinks = new Map((data.links || []).map(link=>[link.key,link]));
-    const seenRows = new Set();
-    for (const a of ledger?.archives || []) {
-      const row = data.history[a.index], fallback = defaultFhirMeta(a.meta,data);
-      seenRows.add(JSON.stringify([row,a.meta]));
-      if (fallback) seenRows.add(JSON.stringify([row,fallback]));
-    }
-    const seenNotes = new Set((ledger?.priorNotes || []).map(a =>
-      JSON.stringify([currentNote(a.note),a.encounter || {}])));
+    const {rows:versions,notes:priorNotes,seenRow,seenNote} = archived(data);
     const used = new Set();
     const entries = list(pkg.results, 15000).map(item => {
       fields(item, ['row','meta']);
       const row = Intake.row(item.row);
-      check(row.patient === pkg.patient, 'A result belongs to another alias. Check each source independently.');
+      // Intake.row trims display fields. Never let that normalize a source
+      // patient reference into a match, even on a single-file update.
+      check(item.row.patient === pkg.patient,
+        'A result does not have the exact source patient reference. Verify each chart separately.');
       const origin = metadata(item.meta,row), k = key(row);
       if (origin.visitId) check(visit(origin.visitId), 'A result references an unavailable visit.');
       check(!used.has(origin.id), 'Review repeated source identifiers in separate packages.');
@@ -528,7 +568,7 @@ const Ledger = (() => {
         : withdrawn ? 'stale'
         : equal(row,prior) && !(origin.updated && !original.meta.updated) && (equivalent(origin,original.meta) ||
           (origin.document === 'FHIR export' && equivalent(origin,defaultFhirMeta(original.meta,data)))) ? 'duplicate'
-        : seenRows.has(JSON.stringify([row,origin])) ? 'stale' : 'conflict';
+        : seenRow(row,origin) ? 'stale' : 'conflict';
       const entry = {type:'result', kind, row, prior, meta:origin, priorMeta:original?.meta};
       if (kind === 'conflict') {
         const link = savedLinks.get(original.key);
@@ -547,35 +587,30 @@ const Ledger = (() => {
       const previous = prior && encounter(data,prior);
       const kind = !prior ? 'new'
         : !(note.updated && !prior.updated) && equivalent(currentNote(note),currentNote(prior)) && equal(details,previous) ? 'duplicate'
-        : seenNotes.has(JSON.stringify([currentNote(note),details])) ? 'stale' : 'conflict';
+        : seenNote(note,details) ? 'stale' : 'conflict';
       entries.push({type:'note', kind, row:note, prior, meta:details, priorMeta:previous});
     }
     check(entries.length, 'No results or notes to import. Check unavailable reports separately.');
     const roster = origins(pkg, entries.filter(e => e.type === 'result').map(e => e.meta),
       incomingNotes, [...visits.values()], ledger?.origins);
     const held = new Set(ledger?.held);
-    if (held.size) {
-      const items = new Map();
-      for (const a of ledger.archives) if (held.has(a.meta.id)) {
-        if (!items.has(a.meta.id)) items.set(a.meta.id,[]);
-        items.get(a.meta.id).push({row:data.history[a.index],meta:a.meta});
-      }
-      for (const e of entries) if (e.type === 'result' && held.has(e.meta.id)) {
-        e.kind = 'stale';
-        e.disputed = items.get(e.meta.id);
-      }
+    if (held.size) for (const e of entries) if (e.type === 'result' && held.has(e.meta.id)) {
+      e.kind = 'stale';
+      e.disputed = versions.get(e.meta.id);
     }
     if (typeof Withdraw !== 'undefined') Withdraw.preview(data,entries,roster);
     // A hold is not a withdrawal. Keep later evidence, including versions
     // delivered out of order, until a correction supersedes every dispute.
     if (held.size) for (const e of entries) {
       if (e.blockedBy || e.panelHold || !(e.disputed || e.extendsHold)) continue;
-      if (!seenRows.has(JSON.stringify([e.row,e.meta]))) {
+      if (!seenRow(e.row,e.meta)) {
         e.kind = 'conflict';
         if (e.panelBlocked) e.panelHold = true;
       }
     }
-    return {entries,roster,practice:fictional};
+    // Share the scoped indexes only for this review, never across records.
+    const history = e => e.type === 'note' ? priorNotes.get(e.row.id) : versions.get(e.meta.id);
+    return {entries,roster,practice:fictional,history};
   }
 
   function apply(data, pkg, choices = []) {
@@ -623,13 +658,20 @@ const Ledger = (() => {
           changed = true;
           return;
         }
-        if (type==='note' && choices[i] === 'hold-medication') {
+        if (type==='note' && ['hold-medication','archive-medication'].includes(choices[i])) {
           check(prior && /^Medication(Request|Statement|Administration)\//.test(prior.source) && !prior.review);
-          priorNotes.push({note:prior},{note:row});
+          if (choices[i] === 'archive-medication') {
+            check(row.source === prior.source && !row.review && !origin.id && prior.status !== 'entered-in-error');
+            priorNotes.push({note:row});
+            changed = true;
+            return;
+          }
+          if (prior.status !== 'unresolved') priorNotes.push({note:prior});
+          priorNotes.push({note:row});
           // Preserve both documents in History. No administration can be
           // counted from competing statuses or incompatible encounter links.
           notes.set(row.id,{kind:prior.kind,date:'',id:prior.id,source:prior.source,status:'unresolved',
-            revision:'unresolved',text:'The source supplied conflicting medication records. Both versions are in History.'});
+            revision:'unresolved',text:'The source supplied conflicting medication records. See the versions in History.'});
           changedSources.add(row.id);
           changed = true;
           return;

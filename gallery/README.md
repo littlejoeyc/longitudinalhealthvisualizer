@@ -1,6 +1,6 @@
 # Family health examples · V4
 
-Open **dist/Family_Health_Demos_V4.html** in a full browser or download [Family_Health_Demos_V4.html](https://github.com/littlejoeyc/longitudinalhealthvisualizer/releases/latest/download/Family_Health_Demos_V4.html) from the public release. The gallery is the starting point. Choose any of the three families. Nothing needs to be installed to explore the examples. Use **Gallery** to switch cases and clear your selections.
+Ask your AI to use the [open-source project](https://github.com/littlejoeyc/longitudinalhealthvisualizer) to make one downloadable, password-protected HTML dashboard per person. Explore the [fictional gallery](https://longitudinal-health-visualizer.pages.dev/) first. This folder also contains the older standalone demonstration, **dist/Family_Health_Demos_V4.html**. The gallery is the starting point. Choose any of the three families. Nothing needs to be installed to explore the examples. Use **Gallery** to switch cases and clear your selections.
 
 The stories are fictional. Each shows a family with a long, unusually involved care history. A useful dashboard can start with one report or a single question. No particular test count, course of illness, treatment choice or outcome is implied.
 

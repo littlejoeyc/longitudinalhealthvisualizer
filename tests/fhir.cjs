@@ -146,6 +146,7 @@ async function boundaries() {
     raw.replace('{', '{"extra":' + '['.repeat(41) + '0' + ']'.repeat(41) + ','),
     raw.replace('{', '{"extra":"' + 'é'.repeat(8 * 1024 * 1024) + '",'),
     sample({id:'..'}), sample({status:'preliminary'}), sample({modifierExtension:[]}),
+    sample({format:'lhv-intake-1'}), {...rest(sample()),format:'lhv-agent-1'},
     sample({text:{implicitRules:'PrivateTest'}}), sample({contained:[{resourceType:'Patient'}]}),
     sample({effectivePeriod:{start:'2024-02-28'}}), sample({effectiveDateTime:'2025-02-29'}), sample({effectiveDateTime:'2024-02-29T10:00:00'}),
     sample({effectiveDateTime:'2024-02-29T10:00:00-00:00'}), sample({valueString:'PrivateTest'}),
@@ -175,6 +176,41 @@ async function boundaries() {
   assert.throws(() => Fhir.inferIssuer(encode(doc)));
   const duplicate = encode(rest(sample())).replace('"measure"', '"measure","id":"measure"');
   assert.throws(() => Fhir.inferIssuer(duplicate));
+}
+
+async function attributedReadings() {
+  // A subject can be the owner of the chart while the measured person is
+  // someone else. Only explicit references to this patient are supported.
+  const patient = {resourceType:'Patient', id:'Fiction'};
+  const uuid = 'urn:uuid:d69ae8ec-e2d0-4c11-aad3-f6b944ff0845';
+  const doc = bundle(patient,sample({focus:[owner,{reference:uuid}]}));
+  doc.entry[0].fullUrl = uuid;
+  const snapshot = JSON.stringify(doc);
+  assert.deepEqual((await parse(doc)).results, (await parse(sample())).results);
+  assert.equal(JSON.stringify(doc),snapshot);
+  for (const ref of [{reference:'Patient/PrivateTest'}, {reference:'RelatedPerson/PrivateTest'},
+    {reference:owner.reference,type:'Organization'}, {display:'PrivateTest'}])
+    await reject(sample({focus:[owner,ref]}));
+  for (const status of ['entered-in-error','cancelled','preliminary']) {
+    const targeted = {resourceType:'Observation',id:'second',subject:owner,status};
+    await reject(bundle(sample(),{...targeted,focus:[{reference:'Patient/PrivateTest'}]}));
+    await reject(bundle(sample(),{...targeted,focus:[{display:'PrivateTest'}]}));
+    const supported = await parse(bundle(sample(),{...targeted,focus:[owner]}));
+    assert.equal(supported.notes.length,status==='preliminary' ? 0 : 1);
+    assert.equal(supported.results.length,1);
+  }
+  const member = sample({id:'member'});
+  const parent = sample({id:'panel',valueQuantity:undefined,hasMember:[{reference:'Observation/member'}]});
+  const complete = await parse(bundle(parent,member));
+  const missing = await parse(bundle(parent,sample()));
+  const omitted = warning => warning.includes('panel member was not included');
+  assert.equal(complete.results.length,1);
+  assert.equal(complete.results[0].meta.locator,'Observation/member');
+  assert(!complete.warnings.some(omitted));
+  assert(missing.warnings.some(omitted));
+  assert.equal(missing.results.length,1);
+  assert.equal(missing.results[0].meta.locator,'Observation/measure');
+  await reject(sample({hasMember:[...parent.hasMember,{reference:'https://example.invalid/other/Observation/PrivateTest'}]}));
 }
 
 async function medicationChecks() {
@@ -243,6 +279,7 @@ async function withdrawals() {
   await parity();
   await revisions();
   await boundaries();
+  await attributedReadings();
   await medicationChecks();
   await withdrawals();
   console.log('FHIR browser intake, local converter agreement, identity and correction checks passed.');

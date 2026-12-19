@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const {execFileSync} = require('node:child_process');
 const {JSDOM, VirtualConsole} = require('jsdom');
 const {webcrypto} = require('node:crypto');
-const html = execFileSync('python3',['-B','-c','import sys;sys.path.insert(0,"scripts");import build;sys.stdout.buffer.write(build.render())'],{encoding:'utf8',maxBuffer:3e6});
+const html = execFileSync('python3',['-B','-c','import sys;sys.path.insert(0,"scripts");import build;sys.stdout.buffer.write(build.render())'],{encoding:'utf8',maxBuffer:20e6});
 const instrument = `
   window.testReview = {Intake,Ledger,Vault,start,
     get data() {return data;},
@@ -16,7 +16,7 @@ const instrument = `
   const actions = {`;
 const log = new VirtualConsole(), errors = [], requests = [];
 log.on('jsdomError',e=>errors.push(e));
-const dom = new JSDOM(html.replace(/\n  const actions = \{\n    new: /, '\n'+instrument+'\n    new: '), {runScripts:'dangerously', virtualConsole:log, pretendToBeVisual:true, beforeParse(w) {
+const dom = new JSDOM(html.replace(/\n  const actions = \{\n    new: /, '\n'+instrument+'\n    new: '), {url:require('node:url').pathToFileURL('review.html').href,runScripts:'dangerously', virtualConsole:log, pretendToBeVisual:true, beforeParse(w) {
   const denied=()=>{requests.push('network');throw Error('Network disabled')};
   for(const key of ['XMLHttpRequest','WebSocket','EventSource','fetch']) w[key]=denied;
   w.navigator.sendBeacon=denied;
@@ -41,40 +41,54 @@ const all = css => Array.from(d.querySelectorAll('#dialog '+css));
 const decision = () => q('select[aria-label^="Decision for"]');
 const visitControl = () => q('select[aria-label^="Visit link for"]');
 const warning = () => q('.panel input[type=checkbox]');
-const toast = () => d.querySelector('#toast').textContent;
 const json = o => JSON.parse(JSON.stringify(o));
 function choose(el, v) { assert(el); el.value=v; assert.equal(el.value,v); el.dispatchEvent(new dom.window.Event('change',{bubbles:true})); }
 function click(name) {const b=all('button').find(x=>x.textContent.trim()===name);assert(b && !b.disabled,name);b.click();}
-async function apply(blocked=false) {
+async function apply(expected='changed') {
   const person=q('input[type=checkbox][required]');
   if (!person.checked) person.click();
   click('Apply reviewed results');
   await new Promise(resolve=>setImmediate(resolve));
   assert.deepEqual(errors,[]);
-  assert.equal(d.querySelector('#dialog').open,blocked,q('[role=alert]')?.textContent || 'Review status');
-  if(blocked) assert.ok(q('[role=alert]:not([hidden])'));
+  const dialog=d.querySelector('#dialog');
+  if(expected==='blocked') {
+    assert(dialog.open && q('[role=alert]:not([hidden])'));
+    return;
+  }
+  if(expected==='unchanged') {
+    assert(!dialog.open);
+    assert.match(d.querySelector('#toast').textContent,/No changes applied/);
+    return;
+  }
+  assert(dialog.open);
+  assert.equal(q('h2')?.textContent,'Protect your record');
+  const summary=q('form .notice').textContent;
+  click('Cancel');
+  assert(!dialog.open);
+  assert(d.querySelector('#record-actions').textContent.includes('Unsaved changes'));
+  return summary;
 }
 async function run() {
   app.start(Vault.record(linked),false);
   app.picked.add(app.data.rows[0]);
   const before = json(app.data);
   app.check([correction]);
-  await apply(true);
+  await apply('blocked');
   choose(decision(),'replace');
   assert.equal(visitControl().value,'');
-  await apply(true);
+  await apply('blocked');
   assert.deepEqual(json(app.data),before);
   assert.equal(app.picked.size,1);
   choose(visitControl(),'keep');
-  await apply();
+  const kept=await apply();
   assert.equal(app.data.rows[0]._visit,'visit1');
   assert.equal(app.data.rows[0]._lab,true);
   assert.equal(app.data.rows[0].flag,'H');
   assert.equal(app.picked.size,0);
   assert.equal(d.querySelector('#visit-count').textContent,'0');
   assert.equal(app.data.history[0].value,'2.0');
-  assert.match(toast(),/1 visit link kept/);
-  assert.match(toast(),/1 removed from visit summary/);
+  assert.match(kept,/1 visit link kept/);
+  assert.match(kept,/1 removed from visit summary/);
   const pw=webcrypto.randomUUID();
   app.start(await Vault.open(await Vault.seal(app.data,pw),pw),false);
   assert.equal(app.data.rows[0]._visit,'visit1');
@@ -84,7 +98,7 @@ async function run() {
   choose(decision(),'replace');
   choose(visitControl(),'remove');
   assert.equal(warning().checked,false);
-  await apply(true);
+  await apply('blocked');
   assert.equal(app.data.rows[0].value,'2.5');
   warning().click();
   choose(decision(),'keep');
@@ -92,33 +106,30 @@ async function run() {
   assert.equal(warning().checked,false);
   assert.equal(visitControl().value,'');
   choose(decision(),'keep');
-  await apply();
+  await apply('unchanged');
   assert.equal(app.data.rows[0].value,'2.5');
   assert.equal(app.data.history.length,1);
-  assert.match(toast(),/No changes applied/);
   app.check([row({value:'8'})]);
   assert.match(q('.panel').textContent,/Could undo a correction/);
   choose(decision(),'replace');
   choose(visitControl(),'remove');
   warning().click();
-  await apply();
+  assert.match(await apply(),/1 visit link removed/);
   assert.equal(app.data.links.length,0);
   assert.equal(app.data.history.length,2);
   assert.equal(app.data.rows[0]._visit,'');
   assert.equal(app.data.rows[0]._lab,false);
-  assert.match(toast(),/1 visit link removed/);
   console.log('Linked replacement, stale summary, encrypted reopen, replay and correction reversal passed.');
   app.start(Vault.record(simple(old)),false);
   const near = row({time:'10:16'}), separate=row({time:'14:00'});
   app.check([near,old,separate]);
-  await apply(true);
+  await apply('blocked');
   assert.equal(app.data.rows.length,1);
   assert.match(q('.panel').textContent,/Possible duplicate/);
   assert.equal(all('select').length,1);
   choose(decision(),'skip');
-  await apply();
+  assert.match(await apply(),/1 added · 0 replaced · 2 skipped/);
   assert.deepEqual(Array.from(app.data.rows,r=>r.time),['10:15','14:00']);
-  assert.match(toast(),/1 added · 0 replaced · 2 skipped/);
   app.check([near]);
   choose(decision(),'add');
   await apply();
@@ -142,7 +153,7 @@ async function run() {
   assert.match(q('.panel').textContent,/Current result after correction/);
   assert.match(q('.panel').textContent,/11:10/);
   choose(decision(),'add');
-  await apply(true);
+  await apply('blocked');
   choose(decision(),'skip');
   await apply();
   assert.deepEqual(json(app.data.repairs),json(repair.repairs));
@@ -161,16 +172,15 @@ async function run() {
   app.start(Vault.record(simple(...batch)),false);
   app.check(batch.map(r=>({...r,value:'20'})));
   for(const sel of all('select')) choose(sel,'replace');
-  await apply(true);
+  await apply('blocked');
   assert.equal(all('select').length,2);
   assert.equal(app.data.history.length,0);
   for(const sel of all('select')) choose(sel,'keep');
   click('Previous');
   assert(all('select').every(s=>s.value==='replace'));
-  await apply();
+  assert.match(await apply(),/0 added · 10 replaced · 2 skipped/);
   assert.equal(app.data.history.length,10);
   assert.deepEqual(Array.from(app.data.rows,r=>r.value),[...Array(10).fill('20'),'2.0','2.0']);
-  assert.match(toast(),/0 added · 10 replaced · 2 skipped/);
   assert.deepEqual(errors,[]);
   console.log('Multi-page review, incomplete decisions and atomic commit passed.');
   const linkedWithoutLab = {...linked, links:linked.links.map(l=>({...l,lab:false}))};
@@ -189,7 +199,7 @@ async function run() {
   app.check([old]);
   assert.match(q('.panel').textContent,/Previously replaced result/);
   choose(decision(),'keep');
-  await apply();
+  await apply('unchanged');
   assert.equal(app.data.rows[0].value,'2.5');
   console.log('Manual correction, inert strings, replay and retained non-lab link passed.');
 
@@ -199,7 +209,11 @@ async function run() {
   const openFlat=async (kind,text,counts)=>{
     const before=json(app.data);
     Array.from(d.querySelectorAll('#dashboard button')).find(b=>b.textContent.trim()==='Add data').click();
+    const methods=all('details').find(el=>el.querySelector('summary')?.textContent==='More ways to add data');
+    assert(methods && !methods.open);
+    methods.querySelector('summary').click();
     click(kind);
+    assert.equal(q('.tabs [aria-current=true]').textContent,kind);
     if(kind==='FHIR') choose(q('select[aria-label="FHIR import type"]'),'basic');
     const file=q('input[type=file]');
     Object.defineProperty(file,'files',{value:[new Blob([text])]});
@@ -229,7 +243,11 @@ async function run() {
     confirm.click();
     click('Import results');
     await new Promise(resolve=>setImmediate(resolve));
-    assert(!dialog.open,q('[role=alert]')?.textContent);
+    assert(dialog.open);
+    assert.equal(q('h2')?.textContent,'Protect your record',q('[role=alert]')?.textContent);
+    click('Cancel');
+    assert(!dialog.open);
+    assert(d.querySelector('#record-actions').textContent.includes('Unsaved changes'));
     assert.deepEqual(errors,[]);
   };
   const csv='patient,date,time,test,value,unit,source,status,note\n';

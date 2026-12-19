@@ -36,7 +36,7 @@ function collection() {
 async function run() {
   const html=execFileSync('python3',['-B','-c','import sys;sys.path.insert(0,"scripts");import build;sys.stdout.buffer.write(build.render())'],
     {encoding:'utf8',maxBuffer:20e6});
-  const {dom,dash,dialog,event,errors,requests,downloads,one,click,tab,setFile,submit,checkFiles,importRecords}=
+  const {dom,dash,dialog,event,errors,requests,downloads,one,click,tab,moreWays,setFile,wait,submit,checkFiles,importRecords,downloadRecord,verifyAndLock}=
     screen(html,pathToFileURL('fictional.html').href,1200);
   const control=name=>one('[aria-label="'+name+'"]',dash);
   function choose(name,match) {
@@ -101,7 +101,111 @@ async function run() {
     assert.match(one('.treatment-test',batch).textContent,/Beta.*14 g.*35 days later.*22 g/s);
   }
   try {
-    click('Start a record');click('FHIR',dialog);
+    // Selecting a complete export reviews the file immediately. Cancelling
+    // the review must never start a dashboard or ask for a password.
+    click('Import medical records');
+    await checkFiles(new File([collection()],'case.json',{type:'application/json'}));
+    assert(dialog.textContent.includes(issuer));
+    assert(dash.hidden && !one('form',dialog).checkValidity());
+    click('Cancel',dialog);
+    assert(!dialog.open && dash.hidden && !dash.textContent);
+
+    // A file without a server base needs an explicit, verified source.
+    const missing=JSON.parse(collection());
+    for(const entry of missing.entry) delete entry.fullUrl;
+    click('Import medical records');
+    setFile(new File([JSON.stringify(missing)],'no-source.json'));
+    await wait(()=>dialog.querySelector('[role=alert]:not([hidden])'));
+    assert(dash.hidden && !dash.textContent);
+    assert.match(one('[role=alert]',dialog).textContent,/issuing system|server base/i);
+    const source=one('details[open] input[type=text]',dialog);
+    assert.equal(source.value,'');
+    assert(!one('button[type=submit]',dialog).hidden);
+    source.value='Previous example source';
+    // A replacement drop must not reuse the issuer typed for the earlier
+    // selection. The literal file name is untrusted display text.
+    const filename='<image-tag>.json';
+    const drop=new dom.window.Event('drop',{bubbles:true,cancelable:true});
+    Object.defineProperty(drop,'dataTransfer',{value:{
+      files:[new File([JSON.stringify(missing)],filename)],types:['Files']
+    }});
+    one('.intake-picker',dialog).dispatchEvent(drop);
+    assert(drop.defaultPrevented);
+    await wait(()=>dialog.querySelector('[role=alert]:not([hidden])'));
+    assert.equal(source.value,'');
+    assert.match(one('[role=alert]',dialog).textContent,/issuing system/i);
+    source.value=issuer;
+    await submit('Check files',()=>dialog.querySelector('h2')?.textContent==='Confirm source charts');
+    assert(dialog.textContent.includes(issuer));
+    assert.equal(one('.intake-files li',dialog).textContent,filename);
+    assert(!dialog.querySelector('image-tag') && !dialog.textContent.includes('Previous example source'));
+    click('Cancel',dialog);
+    assert(!dialog.open && dash.hidden && !dash.textContent);
+
+    // Collect only missing FHIR issuers, in selection order. The middle
+    // file identifies itself. No chart changes until the one final consent.
+    const simple=id=>JSON.stringify({resourceType:'Observation',id,subject,status:'final',
+      effectiveDateTime:start,code:{text:'Fictional example'},valueQuantity:{value:7,unit:'g'}});
+    const first=new File([simple('a')],'first.json'), second=new File([simple('b')],'<second-file>.json');
+    const sourceA='Fictional clinic A', sourceB='Fictional clinic B';
+    const alert=()=>dialog.querySelector('[role=alert]:not([hidden])');
+    const awaitingSource=async(number,total,name)=>{
+      await wait(alert);
+      assert.match(alert().textContent,/issuing system/);
+      const box=one('.intake-source:not([hidden])',dialog);
+      assert.equal(one('label span',box).textContent,'Issuing system for file '+number+' of '+total);
+      assert.equal(one('bdi',box).textContent,name);
+      const question=one('input[type=text]',box);
+      assert.equal(question.value,'');
+      assert(!dialog.querySelector('second-file,input[type=checkbox]'));
+      assert(dash.hidden && !dash.textContent && !downloads.length);
+      return question;
+    };
+    const verifySource=async(number,total,name,value)=>{
+      const question=await awaitingSource(number,total,name);
+      question.value=value;
+      click('Check files',dialog);
+    };
+    const ready=()=>dialog.querySelector('h2')?.textContent==='Confirm source charts';
+    click('Import medical records');
+    setFile(first,new File([collection()],'inferred.json'),second);
+    await verifySource(1,3,first.name,sourceA);
+    await verifySource(3,3,second.name,sourceB);
+    await wait(ready);
+    const charts=[...dialog.querySelectorAll('.intake-chart')];
+    assert.equal(charts.length,3);
+    for(const [i,label] of [sourceA,issuer,sourceB].entries())
+      assert(charts.some(el=>el.textContent.includes(label) && el.textContent.includes('File '+(i+1))));
+    assert.equal(dialog.querySelectorAll('input[type=checkbox]').length,1);
+    assert(!one('form',dialog).checkValidity() && dash.hidden && !dash.textContent);
+    click('Cancel',dialog);
+
+    // Replacement discards the entire unfinished selection. Exact copies
+    // cannot be assigned to different issuers even with distinct file names.
+    click('Import medical records');
+    setFile(first,second);
+    await verifySource(1,2,first.name,sourceA);
+    (await awaitingSource(2,2,second.name)).value=sourceB;
+    const duplicate=new File([simple('a')],'copy.json');
+    setFile(first,duplicate);
+    await verifySource(1,2,first.name,sourceB);
+    await verifySource(2,2,duplicate.name,sourceA);
+    await wait(alert);
+    assert.match(alert().textContent,/identical.*issuing systems differ/);
+    assert(one('.intake-source',dialog).hidden && !one('input[type=text]',dialog).value);
+    assert(!dialog.querySelector('input[type=checkbox]') && dash.hidden && !dash.textContent);
+    click('Check files',dialog);
+    await verifySource(1,2,first.name,sourceA);
+    await verifySource(2,2,duplicate.name,sourceA);
+    await wait(ready);
+    assert.equal(dialog.querySelectorAll('.intake-chart').length,1);
+    assert(dialog.textContent.includes('1 new') && dialog.textContent.includes('1 unchanged'));
+    assert(!dialog.textContent.includes(sourceB));
+    click('Cancel',dialog);
+    assert(!dialog.open && dash.hidden && !dash.textContent && !downloads.length);
+    console.log('PASS per-file issuer prompts, inferred sources, batch replacement, duplicate protection and retry');
+
+    click('Import medical records');moreWays('FHIR');
     assert.equal(one('select[aria-label="FHIR import type"]',dialog).value,'full');
     setFile(collection());
     await submit('Review file',()=>dialog.querySelector('h2')?.textContent==='Confirm source charts');
@@ -113,14 +217,11 @@ async function run() {
 
     assert.equal(downloads.length,0);
     const pass=webcrypto.randomUUID();
-    click('Save encrypted file');
-    for (const input of dialog.querySelectorAll('input[type=password]')) input.value=pass;
-    await submit('Download .lhv',()=>downloads.length===1);
-    const saved=await downloads[0].blob.text();
+    const file=await downloadRecord(pass);
+    const saved=await file.blob.text();
     for (const item of [issuer,subject.reference,'Fictional preparation','Encounter/arrival',pass])
-      assert(!(downloads[0].name+saved).includes(item));
-    click('File saved',dialog);click('Lock');click('Lock and close',dialog);
-    assert(dash.hidden && dash.textContent==='');
+      assert(!(file.name+saved).includes(item));
+    await verifyAndLock(file,pass);
     click('Open encrypted file');setFile(saved);
     one('input[type=password]',dialog).value=pass;
     await submit('Unlock',()=>!dialog.open);
@@ -165,7 +266,7 @@ async function run() {
     click('Done',dialog);
     remaining();
     assert.deepEqual(errors,[]);assert.deepEqual(requests,[]);
-    console.log('PASS direct R4 review, linked panels, 35-day follow-up, administration vs order, encrypted selections and panel withdrawal');
+    console.log('PASS automatic R4 review, dropped file source reset, explicit FHIR tab, linked panels, 35-day follow-up, administration vs order, encrypted selections and panel withdrawal');
   } catch (err) {
     console.error(dialog.querySelector('[role=alert]:not([hidden])')?.textContent);
     throw err;

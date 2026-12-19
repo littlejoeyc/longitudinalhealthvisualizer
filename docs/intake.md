@@ -1,15 +1,17 @@
 # Bring results, visits and notes into one record
 
-**v0.2.0-preview.5 · EHR files**
+**v0.2.0-preview.7 · EHR files**
 
-1. Choose **Start a record** → **EHR files**. For an update, first open the latest verified encrypted record, then choose **Add data** → **EHR files**.
-2. Select one or more [FHIR R4 JSON exports](fhir.md#coverage), prepared packages or [local agent handoffs](local-agent.md) for **one person**. Choose **Check files**. The viewer can combine [multiple providers](multi-source.md) in memory.
-3. At **Confirm source charts**, check each original chart and the open record. If they all belong to the same person, tick the box and choose **Import records**. If uncertain, close the window. If nothing changes, choose **Done**.
-4. Choose **Save encrypted file**. Verify the download, lock and reopen it. Keep the earlier verified copy and matching viewer.
+1. In the offline viewer, choose **Import medical records** → **EHR files**. To update a dashboard you created and trust, open the latest verified HTML file directly, unlock it privately and choose **Add data** → **EHR files**.
+2. Select one or more [FHIR R4 JSON exports](fhir.md#coverage), prepared packages or [local agent handoffs](local-agent.md) for **one person**. The viewer checks them automatically and can combine [multiple providers](multi-source.md) in memory.
+3. At **Confirm source charts**, compare each chart and the open record with the originals. Expand **Selected file names** if you need to match file numbers. If they all belong to the same person, tick the box and choose **Import records**. If unsure, close the window and keep them separate. If nothing changed, choose **Done**.
+4. When **Protect your record** opens, stop screen sharing and remote control. Choose **Create a password for me** → **Show password**, save it separately, tick the confirmation and choose **Download dashboard**. [Verify the new copy](privacy.md#save-a-copy-you-can-reopen). After edits or **Cancel**, choose **Save encrypted file**. Keep the earlier verified copy.
 
-The viewer checks source links and revisions automatically. **What is in these files?** counts entries in the exports, including repeats. Expand **Source notices and possible omissions** to see warnings. Use **Inspect changes and source evidence** for an optional search by source ID, test or date. You never need to decide which conflicting value is correct.
+The viewer checks source links and revisions automatically. **What is in these files?** counts entries in the exports, including repeats. Expand **Source notices and possible omissions** to see warnings. Use **Inspect changes and source evidence** for an optional search by source ID, test or date. You never need to choose between conflicting values.
 
-**Original exports, prepared JSON and agent handoffs are unencrypted.** Keep each person’s files in a separate private folder outside the kit. Check backups and syncing. Keep private files out of hosted assistants, online converters, public sites and support tickets. The HTML viewer and the encrypted `.lhv` record are separate files.
+**Keep the originals and prepared JSON private.** The password protects the record inside the downloaded HTML. It leaves the original files and unencrypted agent handoffs unchanged. Store one person’s files per private folder outside the kit, hosted services and public repositories.
+
+**To use an earlier file or another viewer**, choose **Open encrypted file** in a trusted blank viewer. Select a dashboard or a data-only `.lhv`. The viewer reads just the encrypted record without executing the selected file’s code. Only open your own trusted HTML directly.
 
 ## Try the whole update with fiction first
 
@@ -20,10 +22,11 @@ python3 -B scripts/prepare.py --demo gut --before-correction --out ../gut-before
 python3 -B scripts/prepare.py --demo gut --out ../gut-after.json
 ```
 
-1. In the matching viewer, import `gut-before.json` using the steps above. Confirm the fictional chart. There are 2,652 results, including non-lab observations, and 227 clinical entries, including 130 visits. Two readings are missing. The July 2023 hemoglobin has an old number in a comment but no verified numeric field.
-2. Save with a disposable practice passphrase. Verify the download, lock and reopen it.
-3. Choose **Add data** → **EHR files** and select `gut-after.json`. Choose **Check files**, confirm the fictional chart and choose **Import records**. The viewer applies the correction automatically. Open **History** → **View prior result** to see the older comment. One missing reading remains. The total stays at 2,652. See the [worked example](gut-case.md).
-4. Save and reopen a separate encrypted copy. Offer the same update again. Repeated entries stay unchanged. The earlier package cannot undo the correction.
+1. In the matching viewer, import `gut-before.json` using steps 1–3 above. Confirm the fictional chart. There are 2,652 results, including non-lab observations, and 227 clinical entries, including 130 visits. Two readings are missing. The July 2023 hemoglobin has an old number in a comment but no verified numeric field.
+2. At **Protect your record**, choose **Create a password for me** → **Show password**. Store the disposable practice password separately under the filename shown. Include all the hyphens. Tick **I saved this password separately.** Choose **Download dashboard**. At **Check your download**, select that `.html` file. Its name starts with `fictional-practice-record-`. Enter the stored password and choose **Verify and lock**. Look for **File verified**.
+3. Open that verified practice dashboard directly in a browser, enter the practice password and choose **Unlock**. Choose **Add data** → **EHR files** and select `gut-after.json`. Confirm the fictional chart and choose **Import records**. The viewer applies the correction automatically. Download the updated dashboard as a new copy. This time choose **Verify and keep working**.
+4. Open **History** → **View prior result** to see the older comment. One missing reading remains. The total stays at 2,652. See the [worked example](gut-case.md).
+5. Offer the same update again. Repeated entries stay unchanged. The earlier package cannot undo the correction.
 
 Start separate practice records for `move.json` and `heart.json`. From source, use `--demo move` or `--demo heart` with a fresh output path. Never mix fiction and personal files.
 
@@ -33,11 +36,13 @@ Hosted assistants give directions using fiction. Only a fully local helper autho
 
 ### Open the original FHIR file
 
-The viewer reads [supported FHIR files](fhir.md) locally without Python. The issuing system normally comes from the common HTTPS service base in Bundle entry addresses. If a file lacks a source, select it alone. Use **File types and source details** → **Issuing system for a single file** and enter the [verified system](fhir.md#identify-the-source). Reuse that label for updates. Do not use a private link or guess the source.
+The viewer reads [supported FHIR files](fhir.md) locally without Python. The issuing system normally comes from the common HTTPS service base in Bundle entry addresses. If a file lacks a source, keep the selection. For the file indicated, use **File types and source details** and enter the [verified system](fhir.md#identify-the-source). Choose **Check files** and reuse that label for updates. Do not use a private link or guess the source.
 
 ### Optional Python package route
 
-For [clinical documents](documents.md) or a separate labeled handoff, a trusted local assistant can use [the offline agent](local-agent.md). These examples use fictional paths from the matching source directory. Use an existing private folder outside the kit and a new output path. Shell history may retain arguments. Keep names and personal identifiers out of filenames and commands.
+For [clinical documents](documents.md) or mixed files, an authorized offline assistant can [check the whole batch](local-agent.md#check-mixed-exports-in-one-pass) and prepare numbered handoffs. The assistant should resolve formats, verify missing sources and explain gaps. Import each prepared file once. Keep the original export out of the same batch as its handoff.
+
+For a single file, the assistant can use [the offline agent](local-agent.md). These examples use fictional paths from the matching source directory. Use an existing private folder outside the kit and a new output path. Shell history may retain arguments. Keep names and personal identifiers out of filenames and commands.
 
 ```sh
 python3 -B scripts/agent.py --fhir ../../private/export.json --issuer https://example.invalid/site/fhir --document-id batch-a --out ../../private/intake-a.json
@@ -55,7 +60,7 @@ Suppose the question is “Which blood count results came back around two visits
 1. In **Care timeline**, open each dated visit. If available, choose **Open episode of care** and check **Visits in this episode**. The episode summary is a clinical note. It adds no visit.
 2. Read **Care & follow-up** and search for the panel under **Results** → **Lab results**. Check **Other measures** and **Missing** too. Only an explicit standard lab category marks a FHIR lab. A nearby reading without a documented visit link can still appear in **Compare visits**.
 3. Open one result and expand **Source and classification**. Use [clinical groups](../clinical/groups.md) to find related tests in **Trends**. Check **Changes** for contributing dates and exclusions. Keep missing reports and unanswered questions in **Clinical Notes**.
-4. Save the question and tests in **My focus**, then save, lock and reopen the encrypted record. Check both visits, one linked reading and any replaced version in **History**.
+4. Save the question and tests in **My focus**. Check both visits, one linked reading and any replaced version in **History**. Use **Save encrypted file** to [save and verify your changes](privacy.md#save-a-copy-you-can-reopen).
 
 ## Format for an approved local adapter
 
@@ -140,6 +145,10 @@ Recheck current medication entries after a change to the record. The viewer clea
 
 The viewer builds a complete candidate before chart confirmation. The [source ledger](../src/ledger.js) stores the issuer, stable result and entry IDs, earlier versions and source details inside the encrypted record. The [import logic](../src/package.js) compares documented source dates. A filename, selection order, collection date or arbitrary version label cannot establish revision order.
 
+Every prepared result must match its package’s patient alias exactly. Supported FHIR `Observation.focus` references must identify the same patient. A panel’s `hasMember` links must refer to Observations from the same source. Missing members raise a warning. Import stops if two entries use the same FHIR reading position or if a result moves to a different parent Observation. Check the original export before continuing.
+
+A proposed correction that contradicts earlier timestamps or revision IDs stays on hold. An older export cannot replace a newer correction by omitting optional update fields. The count of conflicting results reflects distinct results still unresolved after all selected files have been checked.
+
 | Outcome | What the viewer does |
 | --- | --- |
 | New or unchanged | Adds a distinct source entry once. Keeps separate draws with different IDs even when their displayed details match. Skips recognized repeats and older versions. |
@@ -159,4 +168,4 @@ A matching manual, CSV or basic FHIR result can block a source import because it
 | 15,000 current results and 3,000 current clinical entries | A protected record with an EHR ledger, including combined sources. A basic record without a ledger supports 5,000 results and 1,000 notes. |
 | 10,000 historical results and 5,000 earlier imported notes | Per protected record. Metadata, warnings, saved selections and history must also fit the encrypted payload. |
 
-The `lhv-1` encryption envelope remains unchanged. New fields in the record can prevent older viewers from opening it. Retain a verified backup and the matching viewer.
+The dashboard and optional data-only `.lhv` use the same `lhv-1` encrypted record. New fields can prevent older viewers from opening it. Keep a protected backup and the matching viewer for data-only files.

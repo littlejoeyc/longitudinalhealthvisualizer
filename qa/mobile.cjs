@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: 0BSD
-// Exercise the unchanged offline viewer with the invented Explore demo. DOM
+// Exercise the unchanged offline viewer with one embedded fictional case. DOM
 // checks cover controls and focus. They cannot measure rendered dimensions.
 'use strict';
 const assert = require('node:assert/strict');
@@ -23,7 +23,11 @@ try {
   const jump = text => click(text, one('.mobile-tools', dash));
   const trend = key => one('[data-tr="' + key + '"]', dash);
 
-  click('Explore demo');
+  const example = one('#welcome button[data-case="gut"]');
+  example.click();
+  assert.equal(one('nav [aria-current=page]', dash).textContent, 'Care timeline');
+  menu().click();
+  tab('Trends');
   expanded(false);
   menu().click();
   expanded(true);
@@ -94,7 +98,8 @@ try {
   w.innerWidth = 1280;
   tab('History');
   assert.equal(d.activeElement, one('nav button[aria-current=page]', dash));
-  click('Exit demo');
+  click('Back to gallery');
+  assert.equal(d.activeElement, example);
   assert(!dash.children.length);
   assert(!d.querySelector('.mobile-tools, .mobile-results'));
   assert.deepEqual(errors, []);

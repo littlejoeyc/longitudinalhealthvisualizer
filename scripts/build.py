@@ -1,17 +1,18 @@
 """Build a single HTML file using only reviewed, fixed inputs."""
 import base64
 import hashlib
+import json
 from pathlib import Path
 import sys
 import guide
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = '0.2.0-preview.5'
+VERSION = '0.2.0-preview.7'
 ARTIFACT = f'LongitudinalHealthVisualizer-v{VERSION}.html'
 MODULES = ('import.js', 'fhir.js', 'vault.js', 'chart.js', 'catalog.js', 'agent.js',
            'plot.js', 'analysis.js', 'trends.js', 'notebook.js', 'care.js', 'journey.js',
            'dimensions.js', 'ledger.js', 'withdraw.js', 'combine.js', 'package.js', 'metrics.js', 'episodes.js',
-           'estimates.js', 'treatments.js', 'localmap.js', 'insights.js', 'mobile.js', 'brief.js', 'app.js')
+           'estimates.js', 'treatments.js', 'localmap.js', 'insights.js', 'mobile.js', 'brief.js', 'protect.js', 'portable.js', 'app.js')
 STYLES = ('style.css', 'plot.css', 'analysis.css', 'trends.css', 'notebook.css', 'care.css', 'journey.css',
           'episodes.css', 'insights.css', 'intake.css', 'mobile.css')
 
@@ -28,13 +29,30 @@ def render(gallery=False):
     script = "\n(function () {\n'use strict';\n" + '\n;\n'.join(
         text(f) for f in MODULES) + "\n})();\n"
     style = chr(10).join(text(f) for f in STYLES)
-    if gallery:
+    # A saved dashboard needs neither the sample histories nor a second
+    # viewer. Keep the program and stylesheet fixed independently of the UI.
+    marker = "/*@@PORTABLE_SHELL@@*/ ''"
+    shell = html[:html.index('<div id="entry">')] + """<section class="panel stack locked-home">
+        <p class="eyebrow">Private dashboard · Saved copy</p>
+        <h1>Unlock your medical dashboard</h1>
+        <p>Use the password for this file. If you saved a newer copy, open that download instead.</p>
+        <div><button type="button" class="btn primary" data-action="unlock">Unlock dashboard</button></div>
+        <p class="muted">Changes are saved as new downloads. This file keeps its original contents.</p>
+      </section>
+    </div>
+    <div id="lhv-data" hidden>@@SEALED@@</div>
+    """ + html[html.index('<div id="dashboard"'):]
+    shell = shell.replace('@@STYLE@@',style).replace('@@SCRIPT@@','@@CLIENT@@')
+    shell = shell.replace("script-src 'unsafe-inline'", "script-src 'sha256-@@DIGEST@@'")
+    if script.count(marker) != 1 or any(shell.count('@@'+k+'@@') != 1 for k in ('CLIENT','DIGEST','SEALED')):
+        raise ValueError('Check the protected file template')
+    script = script.replace(marker,json.dumps(shell,ensure_ascii=False).replace('<',r'\u003c'))
+    if gallery or (ROOT/'gallery').is_dir():
         import practice
-        html, script, style = practice.adapt(html, script, style, text('practice.js'))
+        html, script, style = practice.adapt(html, script, style, text('practice.js'), gallery)
     if '</script' in script.lower():
         raise ValueError('Invalid script input')
     for marker, value in [('STYLE', style),
-                          *([] if gallery else [('LANDSCAPE', text('landscape.svg'))]),
                           ('SCRIPT', script)]:
         token = '@@' + marker + '@@'
         if html.count(token) != 1:

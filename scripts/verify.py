@@ -38,7 +38,7 @@ tests/handoff.cjs tests/roundtrip.cjs tests/insights.cjs
 docs/documents.md docs/fhir.md docs/metrics.md docs/episodes.md docs/dimensions.md docs/intake.md docs/estimates.md docs/enrichment.md
 scripts/build.py scripts/verify.py scripts/portals.py scripts/guide.py
 src/index.html src/style.css src/landscape.svg src/import.js src/fhir.js tests/fhir.cjs src/catalog.js
-src/app.js src/chart.js src/vault.js
+src/app.js src/protect.js src/portable.js tests/protect.cjs tests/portable.cjs src/chart.js src/vault.js
 src/plot.js src/plot.css src/trends.js src/trends.css src/analysis.js src/analysis.css
 src/care.js src/care.css src/journey.js src/journey.css src/notebook.js src/notebook.css
 clinical/groups.md resources/index.json resources/INDEX.md resources/portals.json docs/portals.md
@@ -124,7 +124,8 @@ def parse_gallery_entries(text):
 def inventory(require_gallery=False):
     """Check each path before descending. Keep reviewed bytes for packaging."""
     gallery = gallery_inventory(require_gallery)
-    allowed = FILES.union(gallery)
+    starters = {'offline/'+ARTIFACT, 'offline/'+guide.ARTIFACT} if gallery else set()
+    allowed = FILES.union(gallery, starters)
     dirs = {p.as_posix() for f in allowed for p in Path(f).parents if p != Path('.')}
     found = {}
     pending = [ROOT]
@@ -238,6 +239,12 @@ def verify(require_gallery=False):
         require(one == two and (a / ARTIFACT).read_bytes() == (b / ARTIFACT).read_bytes(),
                 'builds disagree')
         check_page((a / ARTIFACT).read_bytes())
+        if require_gallery or GALLERY_MANIFEST in files:
+            for name in (ARTIFACT,guide.ARTIFACT):
+                require(files['offline/'+name] == (a / name).read_bytes(),
+                        'starter differs from clean build: '+name)
+            require(b'<div id="lhv-data" hidden>' not in files['offline/'+ARTIFACT],
+                    'a private dashboard must never enter the starter folder')
         require((a / guide.ARTIFACT).read_bytes() == (b / guide.ARTIFACT).read_bytes()
                 and (a / 'SHA256SUMS.txt').read_bytes() == (b / 'SHA256SUMS.txt').read_bytes(),
                 'guide builds disagree')

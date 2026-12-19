@@ -5,27 +5,43 @@
   border-radius: .82rem;
   padding: 1rem;
 }
-.intake-picker input[type=file] { width: 100%; }
+.intake-flow, .intake-flow .stack, .intake-charts.stack { gap: .76rem; }
+.intake-flow .intake-picker { gap: .6rem; border: 1px dashed var(--edge); }
+.intake-picker:focus-within, .intake-picker:hover { border-color: var(--teal); }
+.intake-picker .field > span { color: var(--ink); font-size: 1rem; }
+.intake-picker .field { gap: .55rem; }
+.intake-picker input[type=file] { width: 100%; padding: .42rem; cursor: pointer; }
 .intake-picker input::file-selector-button {
-  background: var(--surface);
-  border: 1px solid var(--edge);
-  border-radius: .55rem;
-  color: var(--teal);
+  background: var(--teal);
+  border: 1px solid var(--teal);
+  border-radius: .5rem;
+  color: var(--pressed);
   cursor: pointer;
   font: inherit;
   font-weight: 620;
   margin-right: .72rem;
   padding: .55rem .8rem;
 }
-.intake-summary { gap: .65rem; }
+.intake-picker input:enabled:hover::file-selector-button { background: var(--deep); }
+.intake-flow .intake-source { background: var(--faint); border-radius: .7rem; padding: .85rem; }
+.intake-flow .intake-methods { margin-right: auto; }
+.intake-flow .intake-methods[open] { flex-basis: 100%; }
+.intake-flow .intake-methods .tabs { margin-top: 0; }
+.intake-flow .intake-methods[open] summary { margin-bottom: .15rem; }
+.intake-summary { gap: .6rem; }
+.intake-summary + .check { background: var(--faint); border-radius: .7rem; padding: .85rem 1rem; font-weight: 570; }
+.intake-files { margin-top: .42rem; font-size: .875rem; }
+.intake-files ol { max-height: 10rem; overflow: auto; }
+.intake-files ol li { padding-left: .28rem; }
 .intake-charts { padding-block: .75rem; }
 .intake-chart {
   display: grid;
   grid-template-columns: repeat(2,minmax(0,1fr));
   align-items: center;
-  gap: .8rem;
+  gap: .2rem .8rem;
   padding-top: .5rem;
 }
+.intake-chart p { grid-column: 1 / -1; }
 .intake-chart + .intake-chart { margin-top: .5rem; border-top: 1px solid var(--line); }
 .intake-chart span { color: var(--muted); font-size: .91rem; }
 .intake-totals { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); row-gap: .65rem; padding: .38rem 0; }

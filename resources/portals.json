@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "release": "v0.2.0-preview.5",
+  "release": "v0.2.0-preview.7",
   "reviewed": "2026-12-18",
   "scope": "US portal navigation examples. No live chart tests. Check local wording first.",
   "selection": {

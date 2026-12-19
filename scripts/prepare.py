@@ -6,6 +6,7 @@ from hashlib import sha256
 import json
 import os
 from pathlib import Path
+import stat
 import sys
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -113,14 +114,24 @@ def private_path(path):
     return resolved
 
 
-def convert(source, kind, issuer, document):
+def read_private(source, limit):
+    """Read one named file once. Never follow a leaf link or open a device or pipe."""
     src = private_path(source)
-    if not src.is_file() or src.stat().st_size > MAX:
-        raise ValueError('Select one ordinary file up to 24 MiB.')
-    with src.open('rb') as f:
-        raw = f.read(MAX + 1)
-    if not 0 < len(raw) <= MAX:
-        raise ValueError('Select one nonempty file up to 24 MiB.')
+    if not src.is_file():
+        raise ValueError('Expected an ordinary private file.')
+    flags = os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0) | getattr(os, 'O_NONBLOCK', 0)
+    with os.fdopen(os.open(src, flags), 'rb') as f:
+        info = os.fstat(f.fileno())
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or not 0 < info.st_size <= limit:
+            raise ValueError('Check file size and links.')
+        raw = f.read(info.st_size + 1)
+    if len(raw) != info.st_size:
+        raise ValueError('The file changed while being read.')
+    return raw
+
+
+def convert(source, kind, issuer, document):
+    raw = read_private(source, MAX)
     if kind == 'fhir':
         import fhir as reader
     elif kind == 'document':
@@ -130,10 +141,18 @@ def convert(source, kind, issuer, document):
     return reader.parse(raw, issuer=issuer, document=document)
 
 
-def save(package, output):
+def encode(package):
     data = json.dumps(package, ensure_ascii=False, allow_nan=False, separators=(',', ':')).encode('utf-8')
     if len(data) > MAX:
         raise ValueError('Package exceeds 24 MiB. Prepare a smaller export.')
+    return data
+
+
+def save(package, output):
+    write_new(encode(package), output)
+
+
+def write_new(data, output):
     dest = private_path(output)
     fd = os.open(dest, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
     try:

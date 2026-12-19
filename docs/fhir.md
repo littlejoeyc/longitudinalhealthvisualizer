@@ -1,15 +1,15 @@
 # Open a FHIR R4 export offline
 
-**Start a record** → **EHR files** opens one or more original JSON exports for the same person. The offline viewer handles selected structured fields without Python or an intermediate file. It cannot sign in to a portal, follow links, retrieve missing pages or open attachments.
+**Import medical records** → **EHR files** opens one or more original JSON exports for the same person. The offline viewer handles selected structured fields without Python or an intermediate file. It cannot sign in to a portal, follow links, retrieve missing pages or open attachments.
 
 **Original JSON is unencrypted.** Keep it in a private location outside the software, public gallery and synced folders. Never send it to a hosted assistant or online converter.
 
 ## Review a file
 
 1. Open the matching offline viewer in a full browser with Web Crypto. For an update, open the latest verified encrypted record first and choose **Add data** → **EHR files**. Select UTF-8 JSON files up to 16 MiB each and 48 MiB together. A ZIP or PDF needs separate handling.
-2. Choose **Check files**. If an issuing system is missing, select that file alone and follow the [source checks below](#identify-the-source). Prepared packages use the same tab.
+2. Files are checked automatically. If an issuing system is missing, keep the selection and follow the [source checks below](#identify-the-source). Prepared packages use the same tab.
 3. At **Confirm source charts**, check each source against the original chart, including the open record. If all belong to the same person, tick the box and choose **Import records**. Otherwise close the window. If nothing changes, choose **Done**.
-4. Save a new encrypted copy, lock and reopen it. Keep the earlier verified copy, viewer and original reports. See [reconciliation and limits](intake.md#reconciliation-and-limits) and [privacy and recovery](privacy.md).
+4. If anything changed, follow **Protect your record** to [save and verify the new copy](privacy.md#save-a-copy-you-can-reopen). Keep the earlier verified copy, viewer and original reports. See [reconciliation and limits](intake.md#reconciliation-and-limits).
 
 The optional **What is in these files?** section includes repeats across exports. A panel can produce multiple results. Each episode summary is one clinical entry, regardless of the number of visits. **Source notices and possible omissions** can flag unsupported sections. **Inspect changes and source evidence** shows the basis for changes.
 
@@ -19,9 +19,13 @@ For earlier basic imports, see [basic FHIR](imports.md#basic-fhir-r4-json-tab). 
 
 The viewer looks for a common HTTPS service base in the Bundle entries’ `fullUrl` values. For `https://example.invalid/site/fhir/Observation/abc`, the issuing system is `https://example.invalid/site/fhir`. Keep the whole base including its path. The address is used as a label. Never enter a sign-in link, credentials, query parameters or a fragment.
 
-For a file containing only local IDs or in-file UUIDs, verify the assigning system privately with the exporter. Select that file alone. Open **File types and source details** → **Issuing system for a single file** and use the same verified label for all later imports from that system. Stop if the source is unclear.
+For a file containing only local IDs or in-file UUIDs, verify the assigning system privately with the exporter. Enter the verified issuing system for the indicated file under **File types and source details**. Choose **Check files**. Repeat if a different source is missing. Reuse the verified label for later imports from that system. Stop if the source is unclear.
 
 Use one person and one issuing system per file. The resolved Patient reference becomes the initial alias for a single source. Different systems can assign the same ID to different people. Never change an identifier to force a match. See [multiple sources](multi-source.md) for additional providers.
+
+## Attribution and incomplete panels
+
+The full importer checks an observation’s focus against the person named by its subject. An unsupported or different focus stops the import. Panel member references must point to observations in the same source. A reference to a member missing from that file produces a notice. The importer never infers a missing result from its panel. If the exporter switches from embedded components to separate observations, an omitted component is not automatically withdrawn. Use a complete authoritative export in a fresh record when that change makes earlier readings ambiguous.
 
 ## Coverage
 
@@ -69,7 +73,7 @@ python3 -B scripts/prepare.py --fhir ../practice/collection.json \
   --out ../practice/review.json
 ```
 
-Supply the verified issuer and document label explicitly. Choose the output under **EHR files** → **Check files** and complete the same chart confirmation. Keep temporary files private.
+Supply the verified issuer and document label explicitly. Choose the output under **EHR files** and complete the same chart confirmation. Keep temporary files private.
 
 ## When conversion stops
 

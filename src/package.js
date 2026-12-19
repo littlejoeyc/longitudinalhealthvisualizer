@@ -35,11 +35,12 @@ const PackageReview = (() => {
     });
   }
   const medication = n=>/^Medication(Request|Statement|Administration)\//.test(n?.source||'');
-  function classify(e) {
+  function classify(e,history) {
     const {kind,type,row,prior,meta,priorMeta} = e;
     if (e.panelHold) return 'held';
     if (e.disputed && !e.panelBlocked && !e.blockedBy && resolves(row,meta,e.disputed)) return 'updated';
-    if (e.disputed && kind === 'conflict') return 'held';
+    if (e.disputed && !e.blockedBy) return 'held';
+    if (type === 'note' && kind === 'stale' && prior?.status === 'unresolved' && medication(prior)) return 'held';
     if (kind === 'duplicate') return 'unchanged';
     if (kind === 'stale') return 'older';
     if (type === 'note') {
@@ -56,10 +57,15 @@ const PackageReview = (() => {
     if (kind === 'new') return 'added';
     if (type === 'note') {
       const changed = order(row.updated, prior.updated);
-      if (prior.status==='unresolved' || (prior.sourceVersion && prior.sourceVersion===row.sourceVersion &&
-          prior.revision!==row.revision)) return 'held';
-      if (changed < 0) return 'older';
       const content=({updated,sourceVersion,...fields})=>fields;
+      // A version can reappear after an intervening export, including an
+      // older one imported out of order. A timestamp cannot settle two
+      // incompatible accounts bearing that same source version.
+      const reused = old=>row.sourceVersion && old.sourceVersion===row.sourceVersion &&
+        !same(content(row),content(old));
+      if (prior.status==='unresolved' || reused(prior) ||
+          (medication(prior) && history?.some(item=>reused(item.note)))) return 'held';
+      if (changed < 0) return 'older';
       if (same(content(row),content(prior)) && same(meta,priorMeta) &&
           !(row.sourceVersion && prior.sourceVersion && row.sourceVersion!==prior.sourceVersion)) {
         return changed>0 || (!prior.updated && row.updated) || (!prior.sourceVersion && row.sourceVersion)
@@ -76,13 +82,26 @@ const PackageReview = (() => {
     // A second export may relabel the file or add version metadata without
     // changing the observation. Do not remove an identical reading.
     const evidence = ({document,locator,revision,updated,issued,sourceStatus,...fields}) => fields;
-    if (same(row,prior) && same(evidence(meta),evidence(priorMeta)) &&
-        (!meta.sourceStatus || !priorMeta.sourceStatus || meta.sourceStatus===priorMeta.sourceStatus)) {
+    const matches = (other,source) => same(row,other) && same(evidence(meta),evidence(source)) &&
+      (!meta.sourceStatus || !source.sourceStatus || meta.sourceStatus===source.sourceStatus);
+    const unchanged = matches(prior,priorMeta);
+    // A partially dated re-export must not conceal an earlier conflict.
+    // Compare incoming corrections against the archived source versions,
+    // including an update that repeats the current value.
+    const contradicted = () => history?.some(({row:old,meta:source})=>{
+      if (unchanged && matches(old,source)) return false;
+      if (meta.revision && meta.revision===source.revision) return true;
+      const issued = order(meta.issued,source.issued);
+      if (meta.updated && source.updated) return order(meta.updated,source.updated)<=0 || issued<0;
+      return !!(source.updated || source.issued) && issued<=0;
+    });
+    if (unchanged) {
       // A newer identical reading is still a new ordering boundary. Losing
       // that evidence could let an intervening value displace it on replay.
       if (revised && published && revised !== published) return 'held';
       if (direction < 0) return 'older';
-      if (direction > 0 || (!direction && ((meta.updated && !priorMeta.updated) || (meta.sourceStatus && !priorMeta.sourceStatus)))) return 'updated';
+      if (direction > 0 || (!direction && ((meta.updated && !priorMeta.updated) || (meta.sourceStatus && !priorMeta.sourceStatus))))
+        return contradicted() ? 'held' : 'updated';
       return 'unchanged';
     }
     if ((revised && published && revised !== published) ||
@@ -90,8 +109,27 @@ const PackageReview = (() => {
         e.localLink || e.changedLink || meta.visitId !== priorMeta.visitId || meta.lab !== priorMeta.lab)
       return 'held';
     if (direction < 0 && correction(prior,priorMeta)) return 'older';
-    if (direction > 0 && correction(row,meta)) return 'updated';
+    if (direction > 0 && correction(row,meta)) return contradicted() ? 'held' : 'updated';
     return 'held';
+  }
+
+  function decision(e,outcome) {
+    if (outcome === 'held') {
+      if (e.type === 'result') return 'hold';
+      return medication(e.prior) ? 'hold-medication' : 'keep';
+    }
+    if (outcome === 'updated' && e.disputed) return 'resolve';
+    if (outcome === 'updated' && e.localLink) return 'replace-linked';
+    if (outcome === 'updated' || outcome === 'withdrawn') return 'replace';
+    if (e.kind !== 'conflict') return 'keep';
+    if (e.type === 'result') {
+      // Preserve distinct versions even when the measurement matches
+      // and the source dates do not establish which export came first.
+      if (outcome === 'older' || (e.meta.revision && e.meta.revision !== e.priorMeta.revision) ||
+          (e.meta.issued && e.meta.issued !== e.priorMeta.issued)) return 'archive';
+    } else if (outcome === 'older' && medication(e.prior) && e.prior.source === e.row.source &&
+        e.prior.status !== 'entered-in-error' && !e.prior.review && !e.row.review) return 'archive-medication';
+    return 'keep';
   }
 
   // Put one export from every provider in the first pass, establishing the
@@ -113,48 +151,62 @@ const PackageReview = (() => {
     let next = original;
     const stats = {files:packages.length,added:0,updated:0,unchanged:0,older:0,held:0,withdrawn:0,
       removed:0,heldNotes:0,warnings:0,heldIds:[],labels:0};
-    const audit = [], warnings = new Set();
+    const audit = [], warnings = new Set(), panels = new Set(), heldMedications = new Set();
     for (const round of batches(packages)) {
       const item = round[0];
       const direct = round.length === 1 && (item.origins || item.practice || Ledger.practiceAlias(item.patient) ||
         (!next.ledger && !next.patient) || (next.ledger?.issuer === item.issuer && !next.ledger.origins));
       const {data,pkg} = direct ? {data:next,pkg:item} : await Combine.prepare(next,round);
       const plan = Ledger.preview(data,pkg);
-      const choices = [], notices = new Set(pkg.warnings);
+      const choices = [];
+      for (const message of pkg.warnings) warnings.add(message);
       for (const e of plan.entries) {
-        const outcome = classify(e);
+        const outcome = classify(e,plan.history(e));
         stats[outcome]++;
         audit.push({entry:e,outcome});
         if (outcome === 'withdrawn') stats.removed += e.withdrawn?.length || 0;
+        if (outcome === 'older' && e.panelBlocked && !e.disputed && !e.blockedBy)
+          warnings.add('A changed panel is already on hold. Additional readings from this panel were skipped. Keep the original report.');
         if (outcome === 'held') {
           if (e.type === 'result') {
             stats.heldIds.push(e.meta.id);
-            if (e.extraHeld?.length) {
-              stats.held += e.extraHeld.length;
-              stats.heldIds.push(...e.extraHeld.map(item=>item.meta.id));
-              notices.add('A panel changed which tests it contains. Its results were set aside together.');
-            }
-            notices.add('Conflicting results were set aside. Check the original reports before using those measurements.');
-          } else {
+            if (e.extraHeld?.length) stats.heldIds.push(...e.extraHeld.map(item=>item.meta.id));
+            if (e.panelHold) panels.add(e.meta.id);
+          } else if (medication(e.prior)) heldMedications.add(e.row.id);
+          else {
             stats.heldNotes++;
-            if (medication(e.prior)) notices.add('Conflicting medication evidence was set aside. Open History to see the original versions.');
-            else notices.add('A conflicting clinical entry was skipped. The earlier entry remains visible and may be out of date. Check the original records.');
+            warnings.add('A conflicting clinical entry was skipped. The earlier entry remains visible and may be out of date. Check the original records.');
           }
         }
-        choices.push(outcome === 'held' && e.type === 'result' ? 'hold'
-          : outcome === 'older' && e.kind === 'conflict' && e.type === 'result' ? 'archive'
-          : outcome === 'held' && medication(e.prior) ? 'hold-medication'
-          : outcome === 'updated' && e.disputed ? 'resolve'
-          : outcome === 'updated' && e.localLink ? 'replace-linked'
-          : outcome === 'updated' || outcome === 'withdrawn' ? 'replace' : 'keep');
+        choices.push(decision(e,outcome));
       }
-      for (const warning of notices) warnings.add(warning);
       next = Ledger.apply(data,pkg,choices);
-      // A warning can be the only change in an otherwise repeated export.
-      if ([...notices].some(w => !next.ledger.warnings.includes(w))) {
-        const all = [...new Set([...next.ledger.warnings,...notices])];
-        next = Vault.record({...next,ledger:{...next.ledger,warnings:all}});
-      }
+    }
+    // Later files can resolve or withdraw a dispute during this same
+    // review. Count each result still on hold once in the final summary.
+    const pending = new Set(next.ledger.held);
+    const unresolved = next.notes.filter(n=>n.status==='unresolved' && heldMedications.has(n.id));
+    if (unresolved.length) {
+      stats.heldNotes += unresolved.length;
+      warnings.add('Conflicting medication evidence was set aside. Open History to see the original versions.');
+    }
+    stats.heldIds = [...new Set(stats.heldIds)].filter(id=>pending.has(id));
+    stats.held = stats.heldIds.length + stats.heldNotes;
+    if (stats.heldIds.some(id=>panels.has(id)))
+      warnings.add('A panel changed which tests it contains. Its results were set aside together.');
+    if (stats.heldIds.length)
+      warnings.add('Conflicting results were set aside. Check the original reports before using those measurements.');
+    // A temporary hold in an earlier file can remove a saved focus key.
+    // Keep it only if that exact series survives the complete review.
+    if (original.focus && next.focus && next.focus.keys.length < original.focus.keys.length) {
+      const current = new Set(next.rows.map(row=>Ledger.series(next,row)));
+      const keys = original.focus.keys.filter(key=>current.has(key));
+      if (keys.length > next.focus.keys.length) next = Vault.record({...next,focus:{...original.focus,keys}});
+    }
+    // A warning can be the only change in an otherwise repeated export.
+    if ([...warnings].some(w => !next.ledger.warnings.includes(w))) {
+      const all = [...new Set([...next.ledger.warnings,...warnings])];
+      next = Vault.record({...next,ledger:{...next.ledger,warnings:all}});
     }
     for (const item of audit) {
       const e = item.entry;
@@ -204,44 +256,186 @@ const PackageReview = (() => {
   }
 
   function inputForm(x) {
-    const {el,div,title,line,input,form,field,readFile} = x;
-    const file = input('file',{multiple:true,required:true,accept:'.json,application/json'});
-    const system = input('text',{maxlength:256,autocapitalize:'off',placeholder:'Detected from the export when available'});
-    const options = el('details',{},el('summary',{},'File types and source details'),
-      div('stack',line('Use FHIR R4 JSON exports up to 16 MiB each or prepared JSON packages. Select up to 48 MiB together. For XML, XDM or ORU, prepare a package with the offline converter first.'),
-        line('If one FHIR file lacks an issuing system, select it alone and enter the verified system below. Use the same label each time.'),
-        field('Issuing system for a single file',system)));
+    const {el,div,line,input,form,field,readFile} = x;
+    const practice = Ledger.labeled(x.data);
+    const file = input('file',{multiple:true,required:true,'aria-describedby':'intake-help'});
+    const system = input('text',{maxlength:256,autocapitalize:'off',list:'known-systems'});
+    const known = x.data.ledger?.origins?.sources || (x.data.ledger ? [x.data.ledger] : []);
+    const systemField = field('Issuing system for a single file',system);
+    const sourceFile = el('strong',{class:'intake-source-file',hidden:true});
+    const source = div('stack intake-source',
+      sourceFile,
+      line('Verify this file’s issuing system with the provider. The label applies only to this file. Reuse the exact label for updates. Leave out names, passwords and sign-in links. If unsure, stop here.'),
+      systemField,
+      el('datalist',{id:'known-systems'},known.map(s=>el('option',{value:s.issuer}))));
+    source.hidden = true;
+    const guidance = div('stack',
+        line('Select FHIR R4 JSON exports up to 16 MiB each or prepared JSON packages, up to 48 MiB together. The viewer reads the issuing system when available.'),
+        line('A single results CSV from Export for re-import or the CSV template can be up to 4 MiB. Import it separately.'),
+        line('For CDA XML, XDM ZIP or ORU files, a trusted AI assistant running entirely on this device can prepare a JSON package with the offline kit. Keep private files out of hosted chats and online converters.'),
+        line('For PDFs, images or spreadsheets, ask the provider for a FHIR R4 JSON export. To copy one result from a report, open More ways to add data and choose Manual.'));
+    const options = el('details',{},el('summary',{},'File types and source details'),source,guidance);
     const status = el('p',{class:'muted',role:'status',hidden:true});
-    return form('Check files', async current => {
-      const selected = Array.from(file.files);
+    const selectionInfo = el('p',{class:'muted',hidden:true});
+    const picker = div('intake-picker stack',
+      field(practice ? 'Matching fictional package (.json)' : 'EHR files',file),selectionInfo,
+      el('p',{id:'intake-help',class:'muted'},practice ? 'Choose a package for this practice case only.'
+        : 'Choose or drop one or more FHIR JSON files or prepared packages here. You can also choose one results CSV.'));
+    let dropped = null;
+    const fileName = f=>(f.name || '').replace(/[\x00-\x1f\x7f-\x9f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,'');
+    // A short prefix is enough to explain common unsupported downloads. File
+    // names and MIME types never supply identity or bypass the full readers.
+    async function fileType(f) {
+      const header = await f.slice(0,4096).text().catch(()=>null);
+      if (header === null) throw Error('Cannot read this download. Choose a local copy and try again.');
+      const prefix = header.trimStart();
+      const name = f.name || '';
+      if (/^\{\s*"format"\s*:\s*"lhv-1"/.test(prefix) || /^<(?:!doctype\s+html|html\b)/i.test(prefix))
+        throw Error('To reopen a saved dashboard or .lhv, choose Open encrypted file. Other HTML files cannot be imported.');
+      if (!prefix || prefix.startsWith('{') || prefix.startsWith('[')) return 'json';
+      if (/^%PDF-/.test(prefix) || /\.(?:pdf|png|jpe?g|gif|tiff?|heic|webp|xlsx?|ods)$/i.test(name))
+        throw Error('PDFs, images and spreadsheets need a structured export. Ask for FHIR R4 JSON, or use More ways to add data → Manual for one result.');
+      if (/^PK[\x03\x05\x07]/.test(prefix) || /\.zip$/i.test(name))
+        throw Error('ZIP files cannot be read here. Use original JSON files from a trusted export. A trusted local assistant can prepare an XDM ZIP with the offline kit.');
+      if (/^(?:<|MSH\|)/.test(prefix) || /\.(?:xml|hl7|oru)$/i.test(name))
+        throw Error('For supported CDA XML or ORU records, have a trusted assistant on this device prepare a JSON package with the offline kit.');
+      if (prefix.split(/[\r\n]/,1)[0].includes(',') || /\.csv$/i.test(name)) {
+        Insights.checkCsvHeader(prefix);
+        return 'csv';
+      }
+      if (/\.lhv$/i.test(name)) throw Error('Choose Open encrypted file to reopen a saved .lhv.');
+      throw Error('Choose a FHIR R4 JSON export, prepared JSON package or results CSV. Keep the original file private.');
+    }
+    const automatic = typeof HTMLFormElement.prototype.requestSubmit === 'function';
+    // Pause only for an issuer-less FHIR export. Hold the checked prefix
+    // and this exact input in this form, never in the saved chart.
+    let pending = null;
+    function clearSource() {
+      pending = null;
+      source.hidden = sourceFile.hidden = true;
+      sourceFile.replaceChildren();
+      options.open = guidance.hidden = false;
+      system.value = '';
+      systemField.firstElementChild.textContent = 'Issuing system for a single file';
+      submit.hidden = automatic;
+      selectionInfo.hidden = !dropped;
+      if (dropped) {
+        const label = dropped.length === 1 && fileName(dropped[0]) || x.count(dropped.length,'file');
+        selectionInfo.replaceChildren('Dropped · ',el('bdi',{},label));
+      } else selectionInfo.replaceChildren();
+    }
+    const review = form('Check files', async current => {
+      const selected = dropped || Array.from(file.files);
+      const resume = pending;
+      const issuer = resume ? system.value.trim() : '';
+      clearSource();
+      if (!selected.length || selected.some(f=>!f.size)) throw Error('Choose nonempty local files.');
+      if (selected.some(f=>f.size > 48*1024*1024))
+        throw Error('Request a smaller export. The limits are 16 MiB per FHIR file, 48 MiB per package and 4 MiB per CSV.');
       if (selected.reduce((n,f)=>n+f.size,0) > 48*1024*1024)
         throw Error('Choose up to 48 MiB at a time. Add the remaining files in another batch.');
-      const issuer = system.value.trim();
-      if (issuer && (selected.length > 1 || /[?#@]/.test(issuer) || /^(?!https:)[a-z][a-z0-9.+-]*:\/\//i.test(issuer))) {
-        options.open = true;
-        throw Error('Use a verified system label or HTTPS service base for one file only. Leave out sign-in details, parameters and fragments.');
-      }
-      const docs = [];
+      if (resume && (resume.selected.length !== selected.length || selected.some((f,i)=>resume.selected[i] !== f)))
+        throw Error('The selection changed. Choose the files again to check their sources.');
+      const docs = resume?.docs || [];
+      const verified = resume?.verified || new Map();
       try {
         status.hidden = false;
-        for (const f of selected) {
-          status.textContent = 'Reading file '+(docs.length+1)+' of '+selected.length+'…';
-          const raw = await readFile({files:[f]},48);
+        if (resume) {
+          status.textContent = 'Checking the source of file '+(docs.length+1)+'…';
+          if (!issuer) throw Error('A verified issuing system is required.');
+          // Exact copies must never acquire different identities through
+          // manual labels. Never infer a source from a name or another file.
+          const prior = verified.get(resume.raw);
+          if (prior && prior.issuer !== issuer)
+            throw Error('This file is identical to file '+prior.number+' but the issuing systems differ. Check the original exports.');
+          docs.push(await Fhir.parse(resume.raw,{issuer}));
           if (!current()) return;
-          docs.push(await decode(raw,{issuer}));
+          verified.set(resume.raw,{issuer,number:docs.length});
+        }
+        while (docs.length < selected.length) {
+          const f = selected[docs.length];
+          status.textContent = 'Reading file '+(docs.length+1)+' of '+selected.length+'…';
+          const type = await fileType(f);
+          if (!current()) return;
+          if (type === 'csv' && selected.length !== 1)
+            throw Error('Choose a results CSV on its own. Add other files separately.');
+          const raw = await readFile({files:[f]},type === 'csv' ? 4 : 48);
+          if (!current()) return;
+          if (type === 'csv') return x.stageFlatFile(raw,false);
+          try {
+            docs.push(await decode(raw,{}));
+          } catch (err) {
+            if (!current()) return;
+            if (err.message.startsWith('Enter a stable issuing system.')) {
+              if (practice) throw Error('Choose a matching fictional package for this practice record.');
+              pending = {selected,docs,verified,raw};
+              const number = (docs.length+1)+' of '+selected.length;
+              systemField.firstElementChild.textContent = selected.length === 1
+                ? 'Issuing system for a single file' : 'Issuing system for file '+number;
+              const name = fileName(f);
+              sourceFile.hidden = !name;
+              if (name) sourceFile.replaceChildren('File '+number+' · ',el('bdi',{},name));
+              options.open = guidance.hidden = true;
+              source.hidden = submit.hidden = false;
+              throw Error('The file does not identify its issuing system. Your selection is still here. Enter the verified source above and choose Check files.');
+            }
+            // Only an isolated Observation without an ID can take the basic
+            // route. Re-read the exact text with the strict decimal reader.
+            if (selected.length === 1 && f.size <= 4*1024*1024 &&
+                err.message === 'A valid FHIR resource ID is needed.') {
+              const doc = Ledger.parse(raw);
+              if (doc.resourceType === 'Observation' && !Object.hasOwn(doc,'id'))
+                return x.stageFlatFile(raw,true);
+            }
+            throw err;
+          }
           if (!current()) return;
         }
-        status.textContent = 'Checking sources and changes…';
-        return await stage(x,docs);
+        status.textContent = 'Checking sources, repeats and corrections…';
+        const fileNames = selected.map(fileName);
+        return await stage({...x,fileNames},docs);
       } catch (err) {
-        if (/issuer|system label|server base|namespace/i.test(err.message)) options.open = true;
+        if (!current()) return;
+        let message = err.message;
+        if (resume && !pending) {
+          submit.hidden = false;
+          message += ' Source entries were cleared. Choose Check files to restart this selection.';
+        }
         const which = docs.length < selected.length ? 'File '+(docs.length+1)+' of '+selected.length+' · ' : '';
-        throw Error(which+err.message+' No changes were made. Your local agent can check the export. Keep the original file intact.');
+        if (!pending && which && selected.length > 1 && fileName(selected[docs.length])) {
+          selectionInfo.hidden = false;
+          selectionInfo.replaceChildren('File '+(docs.length+1)+' · ',el('bdi',{},fileName(selected[docs.length])));
+        }
+        throw Error(which+message+' No changes were made.');
       } finally { status.hidden = true; }
-    }, title(x.data.patient ? 'Update this record' : 'Bring records together','h3'),
-    line('Choose one or more JSON files for the same person. The viewer checks for repeats and corrections on this device.'),
-    div('intake-picker',field('EHR exports or prepared packages (.json)',file)),
-    options,status);
+    },line(practice ? 'Keep personal records separate.' : automatic
+      ? 'Choose records for one person. The viewer checks for repeats and corrections on this device, then asks you to confirm the person.'
+      : 'Select records for one person and choose Check files. You’ll confirm the person before importing.'),
+    picker,status,!practice && options,
+    line('After import, save an encrypted dashboard to keep your changes. There is no autosave.'));
+    const submit = review.querySelector('button[type=submit]');
+    submit.hidden = automatic;
+    function chosen() {
+      clearSource();
+      if (automatic && (dropped || file.files.length)) review.requestSubmit();
+    }
+    file.addEventListener('change',()=>{
+      if (dropped) file.required = true;
+      dropped = null;
+      chosen();
+    });
+    picker.addEventListener('dragover',event=>event.preventDefault());
+    picker.addEventListener('drop',event=>{
+      event.preventDefault();
+      if (file.disabled) return;
+      const items = event.dataTransfer?.files;
+      if (!items?.length) return;
+      dropped = Array.from(items);
+      file.value = '';
+      file.required = false;
+      chosen();
+    });
+    return review;
   }
 
   // Optional and read-only. Bound both the amount displayed and the number
@@ -295,11 +489,24 @@ const PackageReview = (() => {
     const visits = notes.filter(a=>a.entry.meta.id).length;
     const links = results.filter(a=>a.entry.meta.visitId).length;
     const totals = (n,label) => div('intake-total',el('strong',{},String(n)),' '+label);
+    const dates = audit.map(item=>item.entry.row.date).filter(Intake.calendar).sort();
+    const period = dates[0] === dates.at(-1) ? dates[0] : dates[0]+' to '+dates.at(-1);
+    function chartSource(chart,i) {
+      const files = fileMap.get(chart.issuer);
+      const label = files ? 'File '+files.join(', ') : 'Saved chart';
+      return div('intake-chart',
+        el('strong',{},charts.length > 1 && 'Chart '+(i+1)+' · ',el('bdi',{},chart.patient)),
+        el('span',{},el('bdi',{},chart.issuer)),
+        (charts.length > 1 || s.files > 1) && line(label));
+    }
     const summary = div('stack intake-summary',
       practice && line('Fictional practice · Keep personal information out of this record.','notice'),
+      !practice && next !== x.data && line('Check each chart against its original. If you’re unsure who it belongs to, cancel and keep the records separate.'),
       div('intake-charts',line(join([count(s.files,'file'),count(charts.length,'source chart')]),'eyebrow'),
-        charts.map((chart,i)=>div('intake-chart',el('strong',{},(charts.length>1?'Chart '+(i+1)+' · ':'')+chart.patient),el('span',{},chart.issuer),
-          charts.length>1 && line(fileMap.has(chart.issuer) ? 'File '+fileMap.get(chart.issuer).join(', ') : 'Saved chart','muted')))),
+        charts.map(chartSource),
+        x.fileNames?.some(Boolean) && el('details',{class:'intake-files'},el('summary',{},'Selected file names'),
+          el('ol',{},x.fileNames.map(name=>el('li',{},el('bdi',{},name || 'Unnamed file')))))),
+      x.data.patient && !migration && line('Open record · '+x.data.patient),
       migration && line('The open record '+migration+' will use the alias '+patient+'. Original source references stay separate.','notice'),
       div('intake-totals',totals(s.added,'new'),totals(s.updated,'updated'),totals(s.unchanged,'unchanged'),totals(s.held,'held')),
       s.older > 0 && line(count(s.older,'older or blocked version')+' kept out of current views.'),
@@ -307,21 +514,26 @@ const PackageReview = (() => {
       heldResults > 0 && line('Conflicting values for '+count(heldResults,'result')+' will stay out of trends and summaries. Source versions go to History. Ask the source for clarification.','notice'),
       s.heldNotes > 0 && line(clinical(s.heldNotes,'changed ')+
         ' set aside. Conflicting medication versions go to History. Other saved entries may be outdated. See source notices.','notice'),
-      s.labels > 0 && line('Agent labels · '+s.labels+' checked against the local catalog. These help you find tests. Source values stay unchanged.'),
       warnings.length > 0 && el('details',{class:'intake-warnings'},
         el('summary',{},'Source notices and possible omissions · '+warnings.length),
         el('ul',{},warnings.map(w=>el('li',{},w)))),
       el('details',{},el('summary',{},'What is in these files?'),
         line(join([count(results.length,'result'),clinical(notes.length),
           count(visits,'visit')+' with details',count(links,'visit link'),episodes && 'Episodes of care · '+episodes])),
+        period && line('Dated entries · '+period),
+        s.labels > 0 && line('Agent labels · '+s.labels+' checked across the resulting record against the local catalog. These help you find tests. Source values stay unchanged.'),
         line('Counts include repeats across exports. Earlier versions of updated results stay in History. Attachments and unsupported fields may be absent. Keep the original files.')),
       inspect(x,audit));
     const confirm = input('checkbox',{required:true});
     const action = next === x.data
       ? div('stack',summary,line('The current record is unchanged.'),div('actions',button('Done',dismiss,'primary')))
-      : form('Import records',()=>()=>x.accept(next,s),summary,
-        check(practice ? 'I checked this fictional chart and will keep personal records separate.'
-          : 'I checked the original charts. All listed sources and the open record, if any, belong to the same person.',confirm));
+      : form('Import records',()=>{
+          if (!confirm.checked) throw Error('Confirm the original charts belong to the same person.');
+          return ()=>x.accept(next,s);
+        },summary,
+        check(practice ? 'I checked the fictional charts and will keep personal records separate.'
+          : x.data.patient ? 'I checked the original charts. They all belong to the person in the open record.'
+          : 'I checked the original charts. All these files belong to the same person.',confirm));
     modal('Confirm source charts',action,true);
   }
   return Object.freeze({inputForm,stage,prepare,decode,resolves});
