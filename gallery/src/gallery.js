@@ -60,7 +60,7 @@ const Gallery = (() => {
         el('h1', {id:'welcome-title'}, 'Your medical records, ', el('em', {}, 'one offline dashboard.'))),
       div('gallery-start',
         el('p', {}, 'Ask your AI assistant to use this open-source GitHub project to organize visits, lab results and notes. ',
-          'Download one password-protected HTML dashboard per person.'),
+          'Create one password-protected HTML file per person. This file contains the data you include in encrypted form. You choose where to save it. Synced folders and automatic backups may create extra copies. This is health data, so treat it accordingly. You are responsible for keeping every copy safe. The guide recommends AES-256 encryption, but depending on when you’re reading this, you may need to upgrade it.'),
         div('row', copy, button('View prompt', () => showPrompt(x, prompt)),
           privateActions && el('a', {class:'gallery-jump', href:'#offline-viewer'},
             'Use your files', el('span', {'aria-hidden':'true'}, ' ↓'))),
