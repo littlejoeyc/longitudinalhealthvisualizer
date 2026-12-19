@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 import unittest
 import zipfile
 
@@ -155,6 +156,9 @@ const {Vault, Ledger} = vm.runInNewContext(source + '\n;({Vault, Ledger});',
         for other in (b'SS', b'PI', b'mr', b'MR&Other'):
             with self.assertRaises(ValueError):
                 read(typed.replace(b'^MR', b'^' + other))
+        for missing in (b'""^^^issuer', b'fiction^^^""'):
+            with self.assertRaises(ValueError):
+                read(message().replace(b'fiction^^^issuer', missing))
 
     def test_oru(self):
         pkg = read(message())
@@ -162,16 +166,83 @@ const {Vault, Ledger} = vm.runInNewContext(source + '\n;({Vault, Ledger});',
         self.assertEqual(a['row']['value'], '<7')
         self.assertEqual((a['row']['low'], a['row']['high']), ('2', '8'))
         self.assertEqual(a['row']['flag'], 'L')
-        self.assertEqual(a['meta']['accession'], 'Order-A')
+        self.assertEqual(a['meta']['fillerOrder'], 'Order-A')
+        self.assertEqual(a['meta']['accession'], '')
+        self.assertEqual(a['meta']['effective'], '2024-03-02')
         self.assertEqual(a['meta']['unitCode'], 'u')
         self.assertEqual(a['meta']['system'], 'local')
         revised = read(message().replace(b'|F\r', b'|C\r'))['results'][0]
         self.assertEqual(a['meta']['id'], revised['meta']['id'])
         self.assertEqual(revised['row']['status'], 'corrected')
         for bad in (message() + message(), message().replace(b'|F\r', b'|P\r'),
-                    message().replace(b'ORU', b'ADT'), message().replace(b'^^^issuer', b'')):
+                    message().replace(b'ORU', b'ADT'), message().replace(b'^^^issuer', b''),
+                    message().replace(b'Order-A', b'^Namespace')):
             with self.assertRaises(ValueError):
                 read(bad)
+
+    def test_oru_provenance_and_versioned_identifiers(self):
+        def result(version, site=b'', key=b''):
+            data = message().replace(b'2.5.1', version)
+            fields = data.rstrip(b'\r').split(b'\r')
+            obx = fields[-1].split(b'|') + [b''] * 10
+            obx[14], obx[20], obx[21] = b'20240302120000+0200', site, key
+            fields[-1] = b'|'.join(obx)
+            return read(b'\r'.join(fields))['results'][0]
+
+        for version in (b'2.5.1', b'2.5', b'2.invalid'):
+            with self.assertRaises(ValueError):
+                result(version, key=b'instance')
+            with self.assertRaises(ValueError):
+                result(version, site=b'Left')
+        with self.assertRaises(ValueError):
+            result(b'2.6', key=b'^Namespace')
+        a = result(b'2.6', b'L^Left', b'instance^system')
+        b = result(b'2.8.1', b'R^Right', b'other^system')
+        self.assertEqual(a['meta']['bodySite'], 'L^Left')
+        self.assertEqual(b['meta']['bodySite'], 'R^Right')
+        self.assertNotEqual(a['meta']['id'], b['meta']['id'])
+        self.assertEqual(a['meta']['effective'], '2024-03-02T12:00:00+02:00')
+        self.assertIn('OBR-7 observation time 20240302', a['row']['note'])
+        self.assertEqual(result(b'2.6')['meta']['id'], read(message())['results'][0]['meta']['id'])
+
+    def test_oru_withdrawal_preflight(self):
+        first = message()
+        header, final = first.split(b'OBX|')
+        sibling = b'OBX|' + final.replace(b'A^Index A', b'B^Index B')
+        for code in (b'D', b'W'):
+            notice = b'OBX|' + final.replace(b'|F\r', b'|' + code + b'\r').replace(b'<^7', b'')
+            for body in (notice, sibling + notice, notice + sibling, notice + notice,
+                         notice + sibling.replace(b'|F\r', b'|C\r')):
+                for action in (read, documents.probe):
+                    with self.assertRaisesRegex(documents.ORUWithdrawal, 'Earlier saved results'):
+                        action(header + body)
+        prelim = b'OBX|' + final.replace(b'|F\r', b'|P\r')
+        self.assertEqual(len(read(header + prelim + sibling)['results']), 1)
+
+    def test_oru_withdrawal_cli_and_atomic_batch(self):
+        root = Path(__file__).resolve().parents[1]
+        with tempfile.TemporaryDirectory() as directory:
+            first, update, output = [Path(directory) / n for n in ('first', 'update', 'out')]
+            first.write_bytes(message())
+            update.write_bytes(message().replace(b'|F\r', b'|W\r'))
+            def invoke(script, *args):
+                run = subprocess.run([sys.executable, '-B', 'scripts/' + script, *args, '--out', output],
+                                     cwd=root, capture_output=True, text=True)
+                self.assertNotEqual(run.returncode, 0)
+                self.assertFalse(output.exists())
+                self.assertNotIn('fiction', run.stdout + run.stderr)
+                self.assertNotIn(str(directory), run.stdout + run.stderr)
+                return run
+            for script in ('agent.py', 'prepare.py'):
+                run = invoke(script, '--document', update, '--issuer', 'Lab', '--document-id', 'Report')
+                self.assertIn(documents.ORUWithdrawal.guidance, run.stderr)
+            for sources in ([], ['--source', '2', 'Lab']):
+                run = invoke('agent.py', '--batch', first, update, '--source', '1', 'Lab', *sources)
+                report = json.loads(run.stdout)
+                self.assertEqual(report['written'], 0)
+                self.assertEqual(report['files'][0]['status'], 'checked')
+                self.assertEqual(report['files'][1]['status'], 'review-withdrawal')
+                self.assertEqual(report['files'][1]['guidance'], documents.ORUWithdrawal.guidance)
 
 
 if __name__ == '__main__':

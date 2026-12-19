@@ -11,7 +11,7 @@
 | How was it reported? | Original test name, supplied code, unit, source, specimen and available method | The source fields stay intact. A blank code stays blank. |
 | Where can I find it? | [Catalog](../clinical/groups.md) match, broad specialty, related specialties, body system, subgroup and search topics | Navigation only. An unrecognized or conflicting sample can leave a result under **Other**. |
 | What does the code mean? | The supplied system and identifier, or the original local token | A recognized system name identifies its vocabulary. The viewer has no installed vocabulary edition to certify the entry. |
-| Can I follow a trend? | Exact label, unit, source, specimen and code for one chart. Local packages also carry method, issuing system and any separate coding system. | Keep a different method, source or unit in a separate series. Unknowns require review. Panel, name or code alone cannot establish equivalence. |
+| Can I follow a trend? | Exact label, unit, source, specimen and code for one chart. Local packages also carry method, issuing system and any separate coding system. | Keep a different observation body site, method, source or unit in a separate series. Unknowns require review. Panel, name or code alone cannot establish equivalence. |
 | Was a value missing? | An explicit absence in a report | A unitless absence can mark a gap in a single matching series. If two units could fit, keep the absence separate. Never supply a unit or value. |
 
 For example, the catalog suggests **Hemoglobin** for **Hgb**. That helps readers find both labels. The chart still keeps the reported labels separate. If an assay changed under the same label and the method is absent from the export, the viewer cannot detect that change. Compare the originals before interpreting a trend. A display category does not identify the ordering clinician, establish a diagnosis or recommend care.
@@ -20,9 +20,11 @@ Choose **Has text results** in Trends to find qualitative entries. On the timeli
 
 If a supplied unit and its code disagree, review them before comparing. Those entries retain their original display unit, remain separate from other series and are excluded from numerical comparisons. A difference can arise from a spelling convention. Leave the original intact.
 
+A reported FHIR body site also separates series and missing-result matches. Local mapping rules without a body site do not apply to observations with a specified site. See [observation timing and source coding](fhir.md#observation-context-and-timing).
+
 ## Review recent flags
 
-Each clinical group in Trends shows a count of source-flagged results for the last 90 calendar days of the record. The window ends on the latest collection date across the record, even if the chart is filtered. The total counts results, so several draws from the same day can contribute. A group with no flags may have little or no data. These counts help locate reports and do not rank medical urgency.
+Each clinical group in Trends shows a count of source-flagged results for the last 90 calendar days of the record. The window ends on the latest observed or collected date across the record, even if the chart is filtered. The total counts results, so several draws from the same day can contribute. A group with no flags may have little or no data. These counts help locate reports and do not rank medical urgency.
 
 ## Use an authorized reference privately
 

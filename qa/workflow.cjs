@@ -201,7 +201,12 @@ function screen(html,url,width) {
    one('.visit-check',region).click();
    const n=downloads.length;
    one('#visit-count',dash).parentElement.click();
-   click('Print brief',dash);click('Download summary',dialog);
+   click('Print brief',dash);
+   const approval=one('.approve-readable',dialog);
+   const saveSummary=[...dialog.querySelectorAll('button')].find(b=>b.textContent==='Download summary');
+   assert(saveSummary.disabled && !approval.checked);
+   approval.click(); assert(!saveSummary.disabled);
+   click('Download summary',dialog);
    assert.equal(downloads.length,n+1);
    const file=downloads.at(-1),marker=demo?'Fictional demo':'Fictional practice';
    assert(file.name.startsWith('fictional-'+(demo?'demo':'practice')+'-visit-summary-'));

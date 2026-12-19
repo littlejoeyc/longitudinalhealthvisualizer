@@ -1,15 +1,17 @@
-# Optional dashboard interaction check
+# Dashboard interaction checks
 
-Use this developer check with the full public checkout, including its fictional gallery. The standard verification suite, viewer and local converters run independently of this check.
+Use this developer check with the full public checkout, including its fictional gallery. The core verification script, viewer and local converters run independently. CI and the release kit require all six simulations. Keep test dependencies outside the project.
 
 ## Prepare a separate test environment
 
-The check was tested with Node.js 25.6.1, Python 3.9.6 and [jsdom 26.1.0](https://github.com/jsdom/jsdom/tree/26.1.0). jsdom is an optional developer dependency under its [MIT license](https://github.com/jsdom/jsdom/blob/26.1.0/LICENSE.txt). No copy of the package or its dependencies ships in the source kit or viewer. Use a trusted installation outside the checkout. Review your tooling and its dependencies before use.
+Use Python 3.13 and Node.js 24 LTS for current verification. Older test results document compatibility only. The check was tested with Node.js 25.6.1, Python 3.9.6 and [jsdom 26.1.0](https://github.com/jsdom/jsdom/tree/26.1.0). jsdom is an optional developer dependency under its [MIT license](https://github.com/jsdom/jsdom/blob/26.1.0/LICENSE.txt). No copy of the package or its dependencies ships in the source kit or viewer. Use a trusted installation outside the checkout. Review your tooling and its dependencies before use.
 
 The following optional setup command downloads packages. Run it only on a development machine with no patient files. From the project root, use a separate, fresh tools directory next to the checkout. Skip this step if you already have the tested dependency.
 
 ```sh
-npm install --prefix ../lhv-tools --ignore-scripts --no-audit --no-fund --save-exact jsdom@26.1.0
+mkdir ../lhv-tools
+cp qa/deps/package*.json ../lhv-tools/
+npm ci --prefix ../lhv-tools --ignore-scripts --no-audit --no-fund
 ```
 
 ## Run offline

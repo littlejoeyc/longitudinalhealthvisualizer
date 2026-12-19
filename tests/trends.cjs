@@ -250,7 +250,8 @@ if (fs.existsSync('gallery')) {
     {fixtureProfiles:profiles, SamplePage:{hosted:true,prompt:'test'}, Gallery:{view(){},privacy:gallery.privacy}, document:{...document,createElement:name=>el(name),getElementById:id=>id==='main'?main:stub}, window:stub, Plot, clearTimeout(){}, setTimeout(){},
       TextEncoder, TextDecoder, atob, btoa, crypto:require('node:crypto').webcrypto});
   check.match(main.text,/Cloudflare processes connection details/);
-  check.equal(walk(main).filter(n=>n.name==='a' && n.attrs.rel==='noreferrer').length,2);
+  check.equal(walk(main).filter(n=>n.name==='a' && n.attrs.rel==='noreferrer').length,3);
+  check.match(main.text,/Terms of use · LOINC notice/);
   const expect = {
     gut:['+6',61,'Stool calprotectin','Clinic lab'],
     move:['-38',6,'School route breaks','School team'],

@@ -2,7 +2,7 @@
 // Derived measurements only. Call with the *current* reviewed rows, never history.
 const Metrics = (() => {
   'use strict';
-  const version = 'daily-1', spans = [30, 90, 180, 365];
+  const version = 'daily-2', spans = [30, 90, 180, 365];
   const dayMs = 86400000;
   const weekdays = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
 
@@ -157,7 +157,9 @@ const Metrics = (() => {
     const members = [];
     const days = Array.from(groups.values()).sort((a,b)=>a.ordinal - b.ordinal);
     const windows = spans.map(rolling);
-    let prior = null;
+    // Keep the last recorded day separate from the latest observed instant.
+    // Offsets can invert adjacent dates. A tie has no unique predecessor.
+    let prior = null, latest = null, latestUTC = null;
     for (const [index,day] of days.entries()) {
       daySummary(day);
       for (const update of windows) update(day);
@@ -183,13 +185,28 @@ const Metrics = (() => {
         }
         if (day.exact.length > 1 && (!day.ordered || day.exact[i-1]?.time === p.time
           || day.exact[i+1]?.time === p.time)) continue;
-        const last = i ? day.exact[i-1] : prior?.latest;
-        if (!last || (i > 1 && day.exact[i-2].time === last.time)) continue;
+        let last = i ? day.exact[i-1] : latest;
+        // Even the previous row on this date may precede yesterday's final instant.
+        if (i && p.clock === 'utc' && latestUTC !== null && latestUTC >= last.time) {
+          if (latestUTC === last.time) continue;
+          last = latest;
+        } else if (i > 1 && day.exact[i-2].time === last.time) continue;
+        if (!last) continue;
         const hours = last.clock === 'utc' && p.clock === 'utc' ? Number(p.time - last.time) / 3.6e12 : null;
         out.previousReading = {date:last.row.date, row:last.row, id:last.meta.id || null,
           elapsedHours:hours, ...change(p.x, last.x, day.ordinal-last.result.calendar.ordinal)};
       }
-      if (day.median !== null) prior = day;
+      if (day.median === null) continue;
+      prior = day;
+      if (!day.exact.every(p=>p.clock === 'utc')) {
+        latest = day.latest;
+        latestUTC = null;
+      } else if (latestUTC === null || day.maxTime > latestUTC) {
+        latest = day.latest;
+        latestUTC = day.maxTime;
+      } else if (day.maxTime === latestUTC) {
+        latest = null;
+      }
     }
   }
   function emptyWindow() {

@@ -182,7 +182,10 @@ def _reading(item, row, meta, warn):
     flags = _many(item, 'interpretation')
     if flags:
         _require(len(flags) == 1, 'Review multiple interpretations on one observation.')
-        row['flag'] = _text(_concept(flags[0])[0], 80)
+        label, code, _ = _concept(flags[0])
+        row['flag'] = _text(label, 80)
+        if code:
+            meta['interpretation'] = code
 
 
 def _issuer(value):
@@ -394,7 +397,8 @@ def _observations(index, path, source, document, issuer, visit_id, warn):
             origin = _text(p['display'])
     if origin == 'FHIR import':
         warn('A performer was not identified. Confirm the originating source before comparing.')
-    specimen = accession = ''
+    body_site = _dimension(source['bodySite'], 512) if 'bodySite' in source else ''
+    specimen = accession = collected = ''
     if 'specimen' in source:
         ref = source['specimen']
         _require(isinstance(ref, dict))
@@ -407,6 +411,16 @@ def _observations(index, path, source, document, issuer, visit_id, warn):
                 _require('display' in ref, 'Review the specimen type in the source before converting.')
                 specimen = _text(ref['display'])
                 warn('A specimen type was unavailable. Verify the supplied specimen display.')
+            if 'collection' in item:
+                c = item['collection']
+                _require(isinstance(c, dict))
+                if 'collectedPeriod' in c:
+                    _require('collectedDateTime' not in c, 'Review competing specimen collection times.')
+                    warn('Check the specimen collection period in the source. Only observation time was plotted.')
+                elif 'collectedDateTime' in c:
+                    collected = _stamp(c['collectedDateTime'])
+                    if collected != stamp:
+                        warn('Specimen collection and observation timestamps differ. Check both before comparing.')
             if 'accessionIdentifier' in item:
                 accession = _text(item['accessionIdentifier'].get('value'))
         else:
@@ -449,6 +463,10 @@ def _observations(index, path, source, document, issuer, visit_id, warn):
                     qualitative='', system=system, unitCode='', locator=path + suffix,
                     visitId=visit_id, lab=lab)
         meta['sourceStatus'] = status
+        if body_site:
+            meta['bodySite'] = body_site
+        if collected:
+            meta.update(effective=stamp, collected=collected)
         _updated(source, meta)
         _reading(part, row, meta, warn)
         if status != 'final':

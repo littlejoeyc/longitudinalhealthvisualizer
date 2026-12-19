@@ -275,6 +275,41 @@ async function earlierEvidence() {
   assert.equal(JSON.stringify([latest,partial,earlier]),before);
 }
 
+async function undatedRevision() {
+  // Distinct revision IDs establish identity, never chronology. A matching
+  // value cannot supply an update time for an otherwise undated version.
+  const reading=(versionId,value,day,status='final')=>fhir(observation({
+    status, valueQuantity:{unit:'u',value},
+    meta:{versionId,lastUpdated:day ? '2025-01-0'+day+'T15:00:00Z' : undefined}
+  }));
+  const a=await reading('z',1,1), c=await reading('a',3,3,'corrected');
+  const pass=crypto.randomUUID();
+  for (const [b,hold] of [[await reading('b',1),true],
+      [await reading('b',3,null,'corrected'),true],[await reading('b',1,2),false]]) {
+    const sequences=[[a,b,c],[a,c,b],[b,a,c],[b,c,a],[c,a,b],[c,b,a]];
+    for (const seq of sequences) {
+      const checkRecord=record=>{
+        assert.equal(record.rows.length,hold?0:1);
+        if (!hold) assert.equal(record.rows[0].value,'3');
+        assert.equal(record.ledger.held?.length||0,hold?1:0);
+        assert.equal(record.history.length,hold?3:2);
+        const all=[...record.ledger.results,...record.ledger.archives];
+        assert.equal(all.map(x=>x.meta.revision).sort().join(''),'abz');
+      };
+      const batch=await run(blank(),...seq);
+      assert.equal(batch.stats.held,hold?1:0);
+      checkRecord(batch.next);
+      const first=(await run(blank(),...seq.slice(0,2))).next;
+      const reopened=await Vault.open(await Vault.seal(first,pass),pass);
+      const result=(await run(reopened,seq[2])).next;
+      checkRecord(result);
+      const saved=await Vault.open(await Vault.seal(result,pass),pass);
+      checkRecord(saved);
+      assert.equal((await run(saved,...[...seq].reverse())).next,saved);
+    }
+  }
+}
+
 async function chronology() {
   const first = '2025-01-02T11:00:00.000000001Z';
   const same = '2025-01-02T12:00:00.000000001+01:00';
@@ -348,6 +383,7 @@ async function chronology() {
   await ambiguous();
   await reusedVersions();
   await earlierEvidence();
+  await undatedRevision();
   await chronology();
   console.log('PASS automatic batch intake, source chronology, held and withdrawn evidence, replay and encrypted recovery');
 })().catch(err=>{console.error(err);process.exitCode=1;});

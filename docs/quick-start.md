@@ -1,6 +1,6 @@
 # Your first dashboard
 
-Ask your AI to use [this open-source GitHub project](https://github.com/littlejoeyc/longitudinalhealthvisualizer) to turn your electronic health record (EHR) exports into **one password-protected HTML dashboard per person**. Download the file and open it offline in a browser.
+Create one password-protected HTML dashboard per person from supported health exports. Use a full desktop browser. No AI account is required. If you want help, ask an assistant for directions only. Keep records and passwords off chat.
 
 [Explore three fictional dashboards](https://longitudinal-health-visualizer.pages.dev/) first. Click a case, choose a visit and see how a result changes over time. Keep personal information out of the gallery.
 
@@ -13,7 +13,7 @@ Use Longitudinal Health Visualizer, the open-source project at
 https://github.com/littlejoeyc/longitudinalhealthvisualizer
 to turn my EHR exports into one downloadable, password-protected
 HTML dashboard per person that opens offline. Follow START-HERE.md
-and AGENTS.md for v0.2.0-preview.8. If unavailable, ask only for the
+and AGENTS.md for v0.2.0-preview.9. If unavailable, ask only for the
 public guide.
 
 Explain what your service sees. If online or unsure, give directions
@@ -37,7 +37,7 @@ how to reopen the HTML, add records and preview a visit brief.
 
 ## Get ready
 
-From GitHub choose **Code** → **Download ZIP**, extract it and open the **offline** folder. For the **v0.2.0-preview.8** kit, use the top folder. Open `LongitudinalHealthVisualizer-v0.2.0-preview.8.html` in a full browser. You can explore all three cases offline. Choose **Back to gallery** to leave a case. To test the download, choose **Practice a protected save** and use a disposable password. Resolve any warning about encrypted saving before opening personal files.
+From GitHub choose **Code** → **Download ZIP**, extract it and open the **offline** folder. For the **v0.2.0-preview.9** kit, use the top folder. Open `LongitudinalHealthVisualizer-v0.2.0-preview.9.html` in a full browser. You can explore all three cases offline. Choose **Back to gallery** to leave a case. To test the download, choose **Practice a protected save** and use a disposable password. Resolve any warning about encrypted saving before opening personal files.
 
 **No files yet?** [Find your portal](portals.md). Your AI can guide you one screen at a time using menu labels alone. Stop screen sharing and remote control. Sign in privately, check whose chart is open and download a copy for yourself. If asked for a recipient or payment, stop and check with the practice. Keep each person’s records in a separate private folder outside the kit and synced folders.
 
@@ -95,3 +95,12 @@ The viewer puts the encrypted record and the software to open it in one HTML fil
 - **Prepare for Visit** offers a **Review one-page brief** option for up to six results and three short notes or questions. Use **Summary** to select results. If you have no selections, look for a suggestion from **My focus** or **Trends**. A suggestion leaves your saved choices unchanged.
 
 Read the full preview before **Download one-page brief**. For more entries, use **Print brief** → **Download summary**. Both files are **unencrypted**, as are JSON packages and all CSVs. Check the exact download, print headers, file paths and PDF properties before sharing. See [privacy and recovery](privacy.md).
+
+
+## Before you close the viewer
+
+Check what was imported, held or skipped. A successful download check covers the saved copy only. Keep the verified copy ID with your private file log and record which copy replaces which. An older file cannot tell that you saved a newer one. Verify the ID after reopening. No private record is saved automatically.
+
+Check where your browser saves files and whether folders sync. Keep the password separate from all copies. CSV and HTML summaries are readable without a password. Review their scope before downloading. Preserve temporary visit questions as notes before editing or closing. Phone file previews can display controls that do not work.
+
+[LOINC copyright notice and license, section 10.1](https://loinc.org/kb/license#:~:text=This%20material%20contains%20content%20from%20LOINC)

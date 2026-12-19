@@ -9,9 +9,9 @@ const vm = require('node:vm');
 const {execFileSync} = require('node:child_process');
 const crypto = require('node:crypto').webcrypto;
 const root = path.resolve(__dirname, '..');
-const code = ['import','vault','ledger','fhir','treatments'].map(file =>
+const code = ['import','vault','ledger','fhir','treatments','dimensions','trends'].map(file =>
   fs.readFileSync(path.join(root, 'src', file + '.js'), 'utf8')).join('\n;\n');
-const {Fhir, Ledger, Treatments} = vm.runInNewContext(code + '\n;({Fhir,Ledger,Treatments})', {crypto, TextEncoder});
+const {Fhir, Ledger, Treatments, Dimensions, Trends} = vm.runInNewContext(code + '\n;({Fhir,Ledger,Treatments,Dimensions,Trends})', {crypto, TextEncoder});
 const issuer = 'https://example.invalid/fhir', options = {issuer, document:'Example'};
 const owner = {reference:'Patient/Fiction'};
 const sample = (changes = {}) => ({
@@ -51,7 +51,11 @@ partial.update(type='searchset', link=[{'relation':'next','url':'https://example
 withdrawn = medications()
 for entry in withdrawn['entry']:
     entry['resource']['status'] = 'entered-in-error'
-records = [full, medications(), withdrawn, episode(period={'end':'2024-04-01'}), partial, sample()]
+context = bundle(sample(bodySite={'text':'Left'}, specimen={'reference':'Specimen/a'},
+                 interpretation=[{'coding':[{'system':'http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation',
+                                              'code':'H','display':'Above interval'}]}]),
+                 {'resourceType':'Specimen','id':'a','subject':{'reference':'Patient/Fiction'},'type':{'text':'Fluid'},'collection':{'collectedDateTime':'2023-09-13'}})
+records = [context, full, medications(), withdrawn, episode(period={'end':'2024-04-01'}), partial, sample()]
 out = []
 for record in records:
     raw = json.dumps(record, ensure_ascii=False).replace('7.25', '7.2500')
@@ -277,6 +281,23 @@ async function withdrawals() {
 
 (async () => {
   await parity();
+  const system = 'http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation';
+  for (const [issuer, code, expected] of [[system,'H','flagged'],[system,'L','flagged'],[system,'N','normal'],
+                                          [system,'X','unclassified'],['urn:local','H','unclassified']]) {
+    const input = sample({bodySite:{text:'Left'},interpretation:[{coding:[{system:issuer,code,display:'Source label'}]}]});
+    const pkg = await parse(input);
+    const record = Ledger.apply({rows:[], notes:[], history:[]}, pkg);
+    const row = record.rows[0], m = Ledger.meta(record,row);
+    assert.equal(m.bodySite, 'Left');
+    assert.equal(m.interpretation,issuer+'|'+code);
+    assert.equal(row.flag,'Source label');
+    assert.equal(Trends.flag({...row,_meta:m}),expected);
+    const right = {...m,bodySite:'Right'};
+    assert.notEqual(Dimensions.key(row,m),Dimensions.key(row,right));
+    assert(!Dimensions.compatible([{...row,_meta:m},{...row,_meta:right}]));
+    const gap = {...row,unit:'',status:'missing',value:'',_meta:right};
+    assert(Dimensions.gaps([{...row,_meta:m},gap]).unmatched.has(gap));
+  }
   await revisions();
   await boundaries();
   await attributedReadings();

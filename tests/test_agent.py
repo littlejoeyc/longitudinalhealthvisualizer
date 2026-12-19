@@ -239,6 +239,49 @@ const {Agent,Ledger,PackageReview}=vm.runInNewContext(source+'\n;({Agent,Ledger,
 
 
 class AgentTests(unittest.TestCase):
+    def test_ambiguous_labels(self):
+        pkg = intake('PT', 'PT', 'PT', 'PT', 'PT', 'Sodium', 'Hemoglobin')
+        rows = [r['row'] for r in pkg['results']]
+        rows[0].update(panel='Physical therapy duration', unit='min')
+        rows[1].update(specimen='Plasma', unit='s')
+        rows[2].update(specimen='Plasma', unit='min')
+        rows[3].update(specimen='Serum', unit='s')
+        rows[4].update(specimen='Plasma', unit='seconds')
+        rows[5].update(specimen='Serum and plasma')
+        rows[6].update(specimen='Arterial and venous blood')
+        original = deepcopy(pkg)
+        wrapper = agent.enrich(pkg)
+        self.assertEqual([a['id'] for a in wrapper['labels']], ['Observation/a1', 'Observation/a4'])
+        self.assertEqual(wrapper['package'], original)
+        restricted = intake('PT')
+        agent.enrich(restricted, lambda task: self.fail('Ambiguous PT reached model'))
+        code = r"""
+const fs=require('node:fs'), vm=require('node:vm'), assert=require('node:assert/strict');
+const source=['import','catalog','vault','dimensions','ledger','agent'].map(
+  n=>fs.readFileSync('src/'+n+'.js','utf8')).join('\n;\n');
+const {Agent,Ledger,Vault,Dimensions}=vm.runInNewContext(source+'\n;({Agent,Ledger,Vault,Dimensions})',
+  {crypto:require('node:crypto').webcrypto,TextEncoder,TextDecoder,atob,btoa});
+const wrapper=Ledger.parse(fs.readFileSync(0,'utf8'));
+const data=Ledger.apply({rows:[],history:[],notes:[]},wrapper.package);
+assert.deepEqual(JSON.parse(JSON.stringify(Agent.suggest(data))),JSON.parse(JSON.stringify(Agent.verify(wrapper))));
+const row=data.rows.find(r=>r.panel==='Physical therapy duration');
+const meta=Ledger.meta(data,row);
+assert.equal(Dimensions.describe(row,meta).label,'PT');
+assert.equal(Dimensions.describe(row,meta).group,'Other');
+const item={...wrapper.labels[0],id:meta.id};
+const legacy={...item,engine:wrapper.engine,issuer:meta.issuer,patient:row.patient};
+assert.equal(Agent.verify({...wrapper,labels:[item]}).length,0);
+assert.equal(Agent.prune(data,[legacy]).length,0);
+assert.throws(()=>Agent.validate(data,[{...legacy,label:'Sodium'}]));
+(async()=>{
+  const password=require('node:crypto').randomUUID();
+  const reopened=await Vault.open(await Vault.seal({...data,agentLabels:[legacy]},password),password);
+  assert.equal(reopened.agentLabels.length,1);
+  assert.equal(Agent.label(row,meta,reopened.agentLabels),undefined);
+})().catch(error=>{console.error(error);process.exitCode=1;});
+"""
+        subprocess.run(['node', '-e', code], cwd=ROOT, check=True, input=json.dumps(wrapper).encode())
+
     def test_classifier(self):
         pkg = intake('Hgb A1c', 'Chloride, serum', 'Neutrophils abs', 'Lymphocytes pct',
                      'Glucose (fasting)', 'trig', 'Glucose', 'Glucose', 'Plasma glucose',
@@ -348,7 +391,8 @@ const copy=o=>JSON.parse(JSON.stringify(o));
 const apply=p=>Ledger.apply({rows:[],history:[],notes:[]},p);
 const hints=Agent.verify(wrapper), data=apply(wrapper.package);
 assert.equal(hints.length,5);
-assert.equal(Agent.verify(all).length,all.package.results.length);
+assert.deepEqual(all.package.results.filter(r=>!all.labels.some(a=>a.id===r.meta.id)).map(r=>r.row.test).join(','),'PT');
+assert.equal(Agent.verify(all).length,all.package.results.length-1);
 for (const w of [wrapper,all]) {
   const d=apply(w.package), before=JSON.stringify(d), verified=Agent.verify(w);
   const native=Agent.suggest(d);

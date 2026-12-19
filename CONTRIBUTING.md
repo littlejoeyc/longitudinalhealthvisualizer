@@ -2,7 +2,7 @@
 
 A helpful change starts with a task someone can try using fictional data. For example, can a reader find both draws from one day, identify the corrected value and keep the earlier copy out of a visit brief?
 
-Use the matching source folder in the local **v0.2.0-preview.8** kit. Edit source files and generate HTML with the build script. Keep the family workflow local and keep unpublished download links out of the guides.
+Use the matching source folder in the local **v0.2.0-preview.9** kit. Edit source files and generate HTML with the build script. Keep the family workflow local and keep unpublished download links out of the guides.
 
 ## Keep private work separate
 
@@ -20,11 +20,11 @@ Describe the expected behavior, what happened, the viewer version, browser and s
 
 ## Keep the GitHub starter files reproducible
 
-The only files allowed in `offline/` are the empty, matching viewer and guide. On changes to either, run `python3 -B scripts/build.py ../starter-check` with a fresh destination. Check the generated files before copying just `LongitudinalHealthVisualizer-v0.2.0-preview.8.html` and `START-HERE.html` into `offline/`. Review the two exact exceptions in `.gitignore` when changing versions. Never copy a downloads folder. Verification compares each starter byte for byte with a new build. Keep personal records outside the repository.
+The only files allowed in `offline/` are the empty, matching viewer and guide. On changes to either, run `python3 -B scripts/build.py ../starter-check` with a fresh destination. Check the generated files before copying just `LongitudinalHealthVisualizer-v0.2.0-preview.9.html` and `START-HERE.html` into `offline/`. Review the two exact exceptions in `.gitignore` when changing versions. Never copy a downloads folder. Verification compares each starter byte for byte with a new build. Keep personal records outside the repository.
 
 ## Test locally
 
-Use Python 3.9 or later and Node.js 20 or later with Web Crypto. The standard verification suite needs no installed packages. The [optional model](docs/local-agent.md) and [browser simulation](docs/browser-checks.md) have separate requirements. Run the following from the source root, choosing a new output directory outside the checkout.
+Use a maintained runtime such as Python 3.13 and Node.js 24 LTS with Web Crypto. The standard verification suite needs no installed packages. The [optional model](docs/local-agent.md) and [browser simulation](docs/browser-checks.md) have separate requirements. Use the locked simulation dependencies for release testing and run `python3 -B scripts/kit.py ../verified-kit.zip`. This also exercises the documented two-provider correction and withdrawal. Run the following from the source root, choosing a new output directory outside the checkout.
 
 ```sh
 python3 -B scripts/verify.py --require-gallery
@@ -57,33 +57,14 @@ Open the built viewer and `START-HERE.html` from the output directory. Check tha
 
 ## Refresh the fictional source material
 
-The preview uses fictional tables, artwork and scripts from `gallery/`. Its standalone build is for checking those inputs only. Always use [the public gallery steps](#check-the-public-gallery) to stage the site.
-
-When changing files under `gallery/`, follow [the gallery build instructions](gallery/README.md) to rebuild and package the source material. Review the changes to `gallery/SHA256SUMS.txt`. In `gallery/`, refresh the second inventory, which also covers that checksum file. This step uses only the entries that the gallery packager reviewed.
-
-```sh
-python3 -B - <<'PYTHON'
-from pathlib import Path
-from hashlib import sha256
-import pack
-files = pack.reviewed()
-files['SHA256SUMS.txt'] = Path('SHA256SUMS.txt').read_bytes()
-Path('MANIFEST.sha256').write_text(''.join(
-    sha256(files[name]).hexdigest() + '  ' + name + chr(10)
-    for name in sorted(files)
-))
-PYTHON
-python3 -B pack.py --verify
-```
-
-Review both inventories before running the checks from the repository root. A matching digest confirms the bytes. Review the contents separately for privacy and accuracy.
+Rebuild and review [the fictional inputs](gallery/README.md). Check each change before running `python3 -B gallery/pack.py --refresh`, then verify both inventories. Stage only with scripts/pages.py. The V4 output is archival.
 
 ## Review before transfer
 
-Inspect all changed lines, filenames, file metadata, version history, author and committer identities, workflow permissions, licenses and generated outputs. Check the release version and the exact archive contents. The following command creates an allowlisted source ZIP at a new path outside the checkout. Keep it distinct from the ready-to-use `LongitudinalHealthVisualizer-v0.2.0-preview.8.zip`.
+Inspect all changed lines, filenames, file metadata, version history, author and committer identities, workflow permissions, licenses and generated outputs. Check the release version and the exact archive contents. The following command creates an allowlisted source ZIP at a new path outside the checkout. Keep it distinct from the ready-to-use `LongitudinalHealthVisualizer-v0.2.0-preview.9.zip`.
 
 ```sh
-python3 -B scripts/verify.py --require-gallery --package ../LongitudinalHealthVisualizer-v0.2.0-preview.8-source.zip
+python3 -B scripts/verify.py --require-gallery --package ../LongitudinalHealthVisualizer-v0.2.0-preview.9-source.zip
 ```
 
 Follow the [release checks](docs/release-checks.md). Ask an independent reviewer to compare the files and checksums. Local verification does not upload anything. Get explicit authorization before publishing. See [privacy and recovery](docs/privacy.md) for release safeguards.

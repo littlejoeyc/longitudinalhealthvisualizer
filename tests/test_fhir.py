@@ -113,6 +113,29 @@ def fiction():
 
 
 class Fhir(unittest.TestCase):
+    def test_site_flag_and_distinct_collection(self):
+        system = 'http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation'
+        record = sample(bodySite={'coding':[{'system':'urn:local','code':'L','display':'Left'}]},
+                        interpretation=[{'coding':[{'system':system,'code':'L','display':'Below interval'}]}],
+                        specimen={'reference':'Specimen/s'})
+        specimen = dict(resourceType='Specimen', id='s', subject=OWNER, type={'text':'Sample'},
+                        collection={'collectedDateTime':'2023-09-13'})
+        data = read(bundle(record, specimen))
+        result = data['results'][0]
+        self.assertEqual(result['row']['flag'], 'Below interval')
+        self.assertEqual(result['meta']['interpretation'], system + '|L')
+        self.assertEqual(result['meta']['bodySite'], 'Left [urn:local|L]')
+        self.assertEqual(result['meta']['collected'], '2023-09-13')
+        self.assertEqual(result['meta']['effective'], result['row']['date'])
+        self.assertTrue(any('timestamps differ' in w for w in data['warnings']))
+        specimen['collection']['collectedPeriod'] = {'start':'2023-09-13'}
+        with self.assertRaises(ValueError):
+            read(bundle(record, specimen))
+        del specimen['collection']['collectedDateTime']
+        data = read(bundle(record, specimen))
+        self.assertNotIn('collected', data['results'][0]['meta'])
+        self.assertTrue(any('collection period' in w for w in data['warnings']))
+
     def test_panel(self):
         pkg = read(fiction())
         self.assertEqual(pkg['patient'], 'Patient/Fiction')

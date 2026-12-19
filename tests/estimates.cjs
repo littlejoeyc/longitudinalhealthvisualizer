@@ -47,6 +47,21 @@ for (const patch of [{value:'<1'},{value:'0'},{value:'-1'},{value:''},{status:'m
 const na = row('Sodium','142'), cl = row('Chloride','106'), bicarb = row('Bicarbonate','24');
 const serum = {mode:'gap',na,cl,bicarb,confirmed:true};
 assert.equal(Estimates.calculate(serum).value,12);
+const coded=(code,system='http://loinc.org')=>({...na,code:system+'|'+code});
+for (const code of ['2823-3','2345-7','1988-5','718-7','777-3'])
+  assert.throws(()=>Estimates.calculate({...serum,na:coded(code)}),/eligible Sodium/);
+assert.throws(()=>Estimates.calculate({...serum,na:{...na,code:'2823-3',_meta:{system:'LN'}}}));
+assert.throws(()=>Estimates.calculate({...serum,cl:{...cl,code:'LOINC|2951-2'}}));
+for (const test of [coded('2951-2'),coded('2823-3','Local'),coded('unrecognized'),{...na,code:'2823-3'}])
+  assert.equal(Estimates.calculate({...serum,na:test}).value,12);
+for (const field of ['bodySite','collected','effective']) {
+  assert.throws(()=>Estimates.calculate(serum,r=>({[field]:r===cl?'A':'B'})));
+  assert.throws(()=>Estimates.calculate(serum,r=>r===cl?{[field]:'A'}:{}));
+  assert.equal(Estimates.calculate(serum,()=>({[field]:field==='collected'?na.date+'T'+na.time:'A'})).value,12);
+}
+const stamp=na.date+'T'+na.time;
+assert.throws(()=>Estimates.calculate(serum,()=>({effective:stamp,collected:stamp+'Z'})));
+assert.equal(Estimates.calculate(serum,()=>({effective:stamp,collected:stamp})).value,12);
 assert.equal(Estimates.calculate({...serum,mode:'ratio',bicarb:undefined}).value,106/142);
 assert.equal(Estimates.calculate({...serum,na:{...na,value:'130.1'},cl:{...cl,value:'106.1'}}).value,0);
 assert.equal(Estimates.calculate({...serum,na:{...na,value:'129'}}).value,-1);
@@ -81,6 +96,7 @@ const pick = (label,value) => {
 pick('Calculation','gap');
 assert.match(v.text,/No eligible entry/);
 pick('Calculation','cr');
+assert.match(v.nodes.find(n=>n.attrs.label==='Creatinine').attrs.options[1][1],/Test identity unverified/);
 pick('Creatinine');
 pick('Height');
 pick('Equation sex parameter','female');

@@ -1,10 +1,10 @@
 # How to keep your record private
 
-Use the trusted offline viewer from the **v0.2.0-preview.8** kit or the repository’s `offline` folder on a private device. Keep each person’s original exports, saved dashboards and backups in a separate private folder outside GitHub, the kit and synced folders. Check where downloads and backups go before you begin.
+Use the trusted offline viewer from the **v0.2.0-preview.9** kit or the repository’s `offline` folder on a private device. Keep each person’s original exports, saved dashboards and backups in a separate private folder outside GitHub, the kit and synced folders. Check where downloads and backups go before you begin.
 
 The online gallery has fictional cases only. A private viewer or dashboard served from a remote website disables private file and password controls. Open your trusted local download instead.
 
-**A saved dashboard is one HTML file with a viewer and an encrypted record.** Only open the HTML directly if you made it yourself and trust the copy. HTML can run code. If you are unsure, open your trusted copy of `LongitudinalHealthVisualizer-v0.2.0-preview.8.html` instead. Choose **Open encrypted file** and select the saved `.html` or `.lhv`. The viewer reads the encrypted record as data without running code from the selected file.
+**A saved dashboard is one HTML file with a viewer and an encrypted record.** Only open the HTML directly if you made it yourself and trust the copy. HTML can run code. If you are unsure, open your trusted copy of `LongitudinalHealthVisualizer-v0.2.0-preview.9.html` instead. Choose **Open encrypted file** and select the saved `.html` or `.lhv`. The viewer reads the encrypted record as data without running code from the selected file.
 
 **If you use a hosted assistant, ask for directions only.** Keep records, identifying details, screenshots and sign-in information out of chat. An assistant that can use files on your computer may still send data to an online service. When unsure, use only the [public guide](../START-HERE.md) and invented examples.
 
@@ -15,7 +15,7 @@ The online gallery has fictional cases only. A private viewer or dashboard serve
 1. Stop screen sharing and remote control. Choose **Create a password for me** → **Show password**. Or choose **Use my own password** and enter a unique password of at least 15 characters twice. Never reuse your portal password.
 2. Store the password under the filename shown, separately from the record. Use a trusted password manager or paper in a secure place. Include all capital letters and hyphens. Tick **I saved this password separately.** Choose **Download dashboard**.
 3. At **Check your download**, find the filename shown in your browser’s downloads. Select the new `.html` in the viewer, or drag that one file into the box. Enter the password from your separate copy. Choose **Verify and lock** to finish or **Verify and keep working** to stay in the record.
-4. Look for **File verified**. Keep that dashboard, a protected backup and your previous verified copy. Save again after any changes. Use the viewer’s download controls. The browser’s Save Page command can capture private information and won’t verify your record.
+4. Look for **File verified**. Record the **Copy ID** and actual downloaded filename with the password in your separate password manager. Mark the latest verified entry for each person there. The browser can rename a file or save it automatically. Compare the ID after unlocking to identify the copy even after a rename. This short label comes from the encrypted record. It does not prove the file is trusted or the newest. No device-wide list of files is kept. Keep that dashboard, a protected backup and your previous verified copy. Save again after any changes. Use the viewer’s download controls. The browser’s Save Page command can capture private information and won’t verify your record.
 
 **For a data-only copy**, open **Other file option** in **Protect your record** and tick the `.lhv` option before storing the password. Choose **Download .lhv** and verify that file in the same way. Keep the matching viewer with it.
 
@@ -66,6 +66,8 @@ With [multiple providers](multi-source.md), the viewer can link source charts wi
 At **Confirm source charts**, confirm only after checking that all originals and the open record belong to the same person. Keep uncertain charts separate. After verifying your download, review which intermediate files you need to retain. Check downloads, trash, backups and synced copies separately. Lock leaves those files untouched.
 
 ## Export only what you mean to share
+
+Before downloading either HTML summary, confirm you reviewed its contents and your browser’s download destination. A synced folder or automatic backup can copy the readable file elsewhere. Change the destination first if needed.
 
 For a visit, choose **Prepare for Visit** → **Review one-page brief**. Check every entry before **Download one-page brief**. With no selections, a suggestion may include your saved focus question and up to six recent results from one series. Suggestions leave your saved selections unchanged. Check the actual download, print preview, page count, headers, paths and PDF metadata. For longer lists use **Print brief** → **Download summary**.
 

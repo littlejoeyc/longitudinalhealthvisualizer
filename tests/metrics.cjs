@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: 0BSD
 'use strict';
 const assert = require('node:assert/strict'), fs = require('node:fs'), vm = require('node:vm');
-const sources = ['import','dimensions','metrics'].map(n=>fs.readFileSync('src/'+n+'.js','utf8')).join('\n');
-const {Metrics,Intake} = vm.runInNewContext(sources+'\n;({Metrics,Intake})',{},
+const sources = ['import','catalog','dimensions','metrics','insights'].map(n=>fs.readFileSync('src/'+n+'.js','utf8')).join('\n');
+const {Metrics,Intake,Insights} = vm.runInNewContext(sources+'\n;({Metrics,Intake,Insights})',{},
   {codeGeneration:{strings:false,wasm:false}});
 
 const date = i => new Date(Date.UTC(2024,0,1+i)).toISOString().slice(0,10);
@@ -100,6 +100,24 @@ assert.equal(calculate([t1,t3]).windows[30].n,0);
 assert.equal(Metrics.inputs(calculate([t1,t3]),30).length,0);
 assert.equal(Metrics.inputs(calculate([a,c,row(1,6,{}, {method:'New'})],c),30).length,1);
 assert.equal(calculate([t1,t4]).previousReading,null);
+// The last local day and latest earlier instant need not point at the same draw.
+const west=row(0,10,{time:'23:00:00-07:00'},{id:'west'});
+const east=row(1,20,{time:'01:00:00-04:00'},{id:'east'});
+const follow=row(2,30,{time:'11:00:00-04:00'});
+for(const order of [[west,east,follow], [follow,east,west]]) {
+  const m=calculate(order,follow);
+  assert.equal(m.previousReading.row,west);
+  const flat=Insights.flat(follow,m);
+  assert.equal(flat.previous_day_value,20);
+  assert.equal(flat.previous_reading_id,'west');
+  assert.equal(flat.previous_reading_value,10);
+  assert.equal(flat.previous_reading_hours,33);
+  assert.equal(flat.previous_reading_delta,20);
+}
+const later=row(1,30,{time:'11:00:00-04:00'});
+assert.equal(calculate([west,east,later]).previousReading.row,west);
+assert.equal(calculate([t1,t4,follow]).previousReading,null);
+assert.equal(calculate([west,east,row(1,15,{time:'11:00'}),follow]).previousReading,null);
 assert.equal(Metrics.calendar(t1).utc,'2024-01-02T00:30:00.123456780Z');
 assert.equal(Metrics.calendar(t1).weekday,'Monday');
 assert.equal(Metrics.calendar(a).utc,null);

@@ -66,6 +66,8 @@ async function portable(){
    await submit('Verify and lock',()=>dialog.querySelector('[role=alert]:not([hidden])'));
    assert(!field.value && !dash.hidden && one('#record-actions').textContent.includes('Unsaved changes'));
    await verifyAndLock(file,password);
+   const originalId = createHash('sha256').update(payload).digest('hex').slice(0,12);
+   assert(one('#verified').textContent.includes(originalId));
    assert.equal(downloads.length,1);
 
    for(const hosted of [text,html]) for(const location of ['https://hosted.example.invalid/preview','blob:https://hosted.example.invalid/preview','about:srcdoc']){
@@ -89,6 +91,7 @@ async function portable(){
      copy.typePassword(input,pass);
      await copy.submit('Unlock',()=>!copy.dialog.open);
      assert(!input.value && !copy.dash.hidden);
+     assert(copy.one('#record-actions').textContent.includes(originalId));
      copy.tab('Results');
      assert.equal(copy.one('h1',copy.dash).textContent,alias);
      assert(copy.dash.textContent.includes(test) && !copy.dash.querySelector('fiction-check'));
@@ -116,6 +119,9 @@ async function portable(){
    assert(!next.text.includes(payload),'Earlier encrypted record retained');
    assert(text.replace(payload,'')===next.text.replace(next.payload,''),'Viewer changed on second save');
    await copy.verifyAndLock(updated,replacement);
+   const currentId = createHash('sha256').update(next.payload).digest('hex').slice(0,12);
+   assert.notEqual(currentId,originalId);
+   assert(copy.one('#verified').textContent.includes(currentId));
    locked();
    // The original page still contains only its original record.
    assert(copy.one('.locked-home').textContent.includes(updated.name));
@@ -127,10 +133,11 @@ async function portable(){
    locked();
    // An ordinary viewer can also open the new page as a data file.
    click('Open encrypted file');
-   setFile(new File([updated.blob],updated.name));
+   setFile(new File([updated.blob],'renamed.html'));
    typePassword(one('input[type=password]',dialog),replacement);
    await submit('Unlock',()=>!dialog.open);
    assert.equal(one('#visit-count').textContent,'1');
+   assert(one('#record-actions').textContent.includes(currentId));
    for(const view of [source,copy]) {
      assert.deepEqual(view.requests,[]);assert.deepEqual(view.errors,[]);
      assert.equal(view.downloads.length,1);
@@ -240,7 +247,18 @@ const qa=async(width)=>{
    assert(!dash.textContent.includes(long));
    assert(!dash.textContent.includes(short));
    assert(!dash.textContent.includes('Documented fiction'));
-   click('Print brief',dash);click('Download summary',dialog);
+   click('Review one-page brief',dash);
+   const briefSave=[...dialog.querySelectorAll('button')].find(b=>b.textContent==='Download one-page brief');
+   assert(briefSave.disabled);
+   one('.approve-readable',dialog).click(); assert(!briefSave.disabled);
+   one('.approve-readable',dialog).click(); assert(briefSave.disabled);
+   click('Back',dialog);
+   click('Print brief',dash);
+   const approval=one('.approve-readable',dialog);
+   const saveSummary=[...dialog.querySelectorAll('button')].find(b=>b.textContent==='Download summary');
+   assert(saveSummary.disabled && !approval.checked);
+   approval.click(); assert(!saveSummary.disabled);
+   click('Download summary',dialog);
    assert.equal(downloads.length,1);
    const brief=await downloads[0].blob.text();
    assert(brief.includes('Count A'));

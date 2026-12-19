@@ -109,9 +109,9 @@ const Insights = (() => {
           ['Vocabulary',dim.vocabulary],['Code system',dim.codingSystem],['Unit code',meta.unitCode],['Local rule',dim.version],['Rule evidence',dim.evidence],
           ['Rescaled display only',conversion && (conversion.value+' '+conversion.unit)],
           ['Rescaled limits',conversion && x.interval(conversion)],
-          ['Method',meta.method],['Issuer',meta.issuer],['Source ID',meta.originalId||meta.id],['Local ID',meta.originalId&&meta.id],['Revision',meta.revision],['Accession',meta.accession],
+          ['Body site',meta.bodySite],['Interpretation code',meta.interpretation],['Specimen collected',meta.collected],['Observation effective',meta.effective],['Filler order',meta.fillerOrder],['Method',meta.method],['Issuer',meta.issuer],['Source ID',meta.originalId||meta.id],['Local ID',meta.originalId&&meta.id],['Revision',meta.revision],['Accession',meta.accession],
           ['Document',meta.document],['Location',meta.locator],['Issued',meta.issued],['Updated',meta.updated],['Source visit',meta.visitId],
-          ['Collected',join([c.weekday,'Q'+c.quarter,c.year,'ISO week '+c.week])],['Precision',c.precision],['UTC',c.utc]]),
+          ['Observed / collected',join([c.weekday,'Q'+c.quarter,c.year,'ISO week '+c.week])],['Precision',c.precision],['UTC',c.utc]]),
         dim.review && line(dim.review))));
   }
   function legend(x) {
@@ -148,6 +148,11 @@ const Insights = (() => {
     o.updated=a.updated;
     o.source_status=a.sourceStatus;
     o.original_source_visit=a.originalVisit || a.visitId;
+    o.body_site=a.bodySite;
+    o.interpretation_code=a.interpretation;
+    o.specimen_collected=a.collected;
+    o.observation_effective=a.effective;
+    o.filler_order=a.fillerOrder;
     return o;
   }
   // Quote every field and neutralize spreadsheet formulas, including after leading whitespace.
@@ -297,7 +302,7 @@ const Insights = (() => {
       const tied=rows.filter(a=>a.date===r.date).length>1;
       const history=div('stack');
       const display=page=>{
-        const list=table('Every collection',['Collected','Reading','Prior day median','Change','Change %','Per day','Range position'],
+        const list=table('Every collection',['Observed / collected','Reading','Prior day median','Change','Change %','Per day','Range position'],
           rows.slice(page*15,page*15+15).map(row=>{
             const a=ms.get(row), prior=a.previous;
             return el('tr',{},cell(button(x.when(row),()=>x.detail(row),'small quiet')),cell(x.valueOf(row)),

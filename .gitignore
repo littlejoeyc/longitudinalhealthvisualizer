@@ -15,10 +15,13 @@
 *.html
 !src/index.html
 # Only reproducible, empty starter files. Never add a saved dashboard.
-!/offline/LongitudinalHealthVisualizer-v0.2.0-preview.8.html
+!/offline/LongitudinalHealthVisualizer-v0.2.0-preview.9.html
 !/offline/START-HERE.html
 !examples/synthetic/example.csv
 !examples/synthetic/observation.json
+!examples/two-providers/1-North.json
+!examples/two-providers/1-South.json
+!examples/two-providers/2-North-update.json
 .DS_Store
 **/__pycache__/
 node_modules/
@@ -29,6 +32,8 @@ artifacts/
 dist/
 build/
 
+!qa/deps/package.json
+!qa/deps/package-lock.json
 !resources/index.json
 !resources/portals.json
 
@@ -52,7 +57,3 @@ build/
 !/gallery/data/move-history.csv
 !/gallery/data/move-notes.csv
 !/gallery/data/move-results.csv
-!/gallery/shared/index.html
-!/gallery/dist/
-/gallery/dist/*
-!/gallery/dist/Family_Health_Demos_V4.html

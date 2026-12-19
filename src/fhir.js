@@ -223,7 +223,9 @@ const Fhir = (() => {
     const flags = many(item, 'interpretation');
     if (flags.length) {
       check(flags.length === 1, 'Review multiple interpretations on one observation.');
-      row.flag = text(concept(flags[0]).label, 80);
+      const {label, code} = concept(flags[0]);
+      row.flag = text(label, 80);
+      if (code) meta.interpretation = code;
     }
   }
 
@@ -405,7 +407,7 @@ const Fhir = (() => {
     }
     check(!Object.keys(src).some(k => k.startsWith('effective') && k !== 'effectiveDateTime'),
       'Review competing observation dates.');
-    const collected = stamp(src.effectiveDateTime), issued = own(src, 'issued') ? stamp(src.issued) : '';
+    const effective = stamp(src.effectiveDateTime), issued = own(src, 'issued') ? stamp(src.issued) : '';
     const method = own(src, 'method') ? dimension(src.method, 512) : '';
     const performers = many(src, 'performer');
     check(performers.length <= 1, 'Review the originating lab when multiple performers are present.');
@@ -413,7 +415,8 @@ const Fhir = (() => {
     if (performers.length && ('reference' in performers[0] || 'display' in performers[0]))
       origin = text(organization(index, performers[0]));
     if (origin === 'FHIR import') warn('A performer was not identified. Confirm the originating source before comparing.');
-    let specimen = '', accession = '';
+    const bodySite = own(src, 'bodySite') ? dimension(src.bodySite, 512) : '';
+    let specimen = '', accession = '', collected = '';
     if (own(src, 'specimen')) {
       const ref = src.specimen;
       check(object(ref));
@@ -424,6 +427,18 @@ const Fhir = (() => {
           check(own(ref, 'display'), 'Review the specimen type in the source before converting.');
           specimen = text(ref.display);
           warn('A specimen type was unavailable. Verify the supplied specimen display.');
+        }
+        if (own(item, 'collection')) {
+          const c = item.collection;
+          check(object(c));
+          if (own(c, 'collectedPeriod')) {
+            check(!own(c, 'collectedDateTime'), 'Review competing specimen collection times.');
+            warn('Check the specimen collection period in the source. Only observation time was plotted.');
+          } else if (own(c, 'collectedDateTime')) {
+            collected = stamp(c.collectedDateTime);
+            if (collected !== effective)
+              warn('Specimen collection and observation timestamps differ. Check both before comparing.');
+          }
         }
         if (own(item, 'accessionIdentifier')) accession = text(item.accessionIdentifier?.value);
       } else specimen = text(ref.display);
@@ -454,12 +469,14 @@ const Fhir = (() => {
         check(!seen.has(key), 'Ambiguous panel components. Confirm distinct component identifiers.');
         seen.add(key);
       }
-      const row = {patient:index.patient, date:collected.slice(0, 10), time:collected.slice(11), test:label,
+      const row = {patient:index.patient, date:effective.slice(0, 10), time:effective.slice(11), test:label,
         value:'', unit:'', low:'', high:'', source:origin, flag:'', status:status === 'final' ? 'final' : 'corrected',
         note:comment, code, specimen, panel:suffix ? parent : ''};
       const meta = {id:await token(index.issuer, index.patient, path, identity), document, issued, revision:revision(src),
         accession, method, qualitative:'', system, unitCode:'', locator:path + suffix, visitId, lab};
       meta.sourceStatus = status;
+      if (bodySite) meta.bodySite = bodySite;
+      if (collected) Object.assign(meta, {effective, collected});
       updated(src, meta);
       reading(part, row, meta, warn);
       if (status !== 'final') row.note = ('FHIR status ' + status + '. ' + row.note).trim();

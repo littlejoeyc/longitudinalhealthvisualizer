@@ -128,7 +128,7 @@ async function gallery(dir) {
     const visit = {date:sample.date,id:'test',kind:'Visit'};
     const compared = Episodes.compare([visit],[sample]);
     assert.throws(()=>Episodes.csv(compared,false,false));
-    for (const [csv,count,columns] of [[Episodes.csv(compared),1,37],[Insights.csv(saved),total,154]]) {
+    for (const [csv,count,columns] of [[Episodes.csv(compared),1,37],[Insights.csv(saved),total,159]]) {
       const header=csv.split('\r\n',1)[0];
       assert.equal(header.split(',').length,columns);
       assert.ok(header.endsWith(',"fictional_practice"'));

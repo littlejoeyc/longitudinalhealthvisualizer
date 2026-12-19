@@ -30,7 +30,7 @@ const PackageReview = (() => {
       const revised=order(meta.updated,prior.updated), published=order(meta.issued,prior.issued);
       return (meta.updated && prior.updated ? revised : published)>0 && published>=0 &&
         (!meta.revision || meta.revision!==prior.revision) && prior.visitId===meta.visitId &&
-        prior.lab===meta.lab && !old.panel && old.test===row.test && old.specimen===row.specimen &&
+        prior.lab===meta.lab && prior.bodySite===meta.bodySite && !old.panel && old.test===row.test && old.specimen===row.specimen &&
         old.code===row.code && old.source===row.source;
     });
   }
@@ -85,6 +85,15 @@ const PackageReview = (() => {
     const matches = (other,source) => same(row,other) && same(evidence(meta),evidence(source)) &&
       (!meta.sourceStatus || !source.sourceStatus || meta.sourceStatus===source.sourceStatus);
     const unchanged = matches(prior,priorMeta);
+    // An undated, distinct revision is still evidence. A repeated value
+    // cannot borrow a different revision's timestamp, whether the repeat
+    // arrived before or after the differing value. A legacy copy of the
+    // very same dated revision is already covered by that revision.
+    const undated = m => !m.updated && !m.issued;
+    const different = (a,b) => !a.revision || a.revision!==b.revision;
+    if (unchanged && history?.some(({row:old,meta:source})=>!matches(old,source)) &&
+        ((undated(meta) && different(meta,priorMeta)) ||
+         (undated(priorMeta) && different(priorMeta,meta)))) return 'held';
     // A partially dated re-export must not conceal an earlier conflict.
     // Compare incoming corrections against the archived source versions,
     // including an update that repeats the current value.
@@ -93,7 +102,9 @@ const PackageReview = (() => {
       if (meta.revision && meta.revision===source.revision) return true;
       const issued = order(meta.issued,source.issued);
       if (meta.updated && source.updated) return order(meta.updated,source.updated)<=0 || issued<0;
-      return !!(source.updated || source.issued) && issued<=0;
+      if (undated(source) && !different(source,priorMeta) &&
+          same(old,prior) && same(evidence(source),evidence(priorMeta))) return false;
+      return issued<=0;
     });
     if (unchanged) {
       // A newer identical reading is still a new ordering boundary. Losing
@@ -106,9 +117,13 @@ const PackageReview = (() => {
     }
     if ((revised && published && revised !== published) ||
         (meta.revision && meta.revision === priorMeta.revision) ||
-        e.localLink || e.changedLink || meta.visitId !== priorMeta.visitId || meta.lab !== priorMeta.lab)
+        e.localLink || e.changedLink || meta.visitId !== priorMeta.visitId || meta.lab !== priorMeta.lab ||
+        meta.bodySite !== priorMeta.bodySite)
       return 'held';
-    if (direction < 0 && correction(prior,priorMeta)) return 'older';
+    if (direction < 0 && correction(prior,priorMeta)) {
+      if (history?.some(({meta:source})=>undated(source) && different(source,priorMeta))) return 'held';
+      return 'older';
+    }
     if (direction > 0 && correction(row,meta)) return contradicted() ? 'held' : 'updated';
     return 'held';
   }

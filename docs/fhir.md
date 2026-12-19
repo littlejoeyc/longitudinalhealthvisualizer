@@ -43,6 +43,16 @@ Use one supported resource or a collection, document or searchset [Bundle](https
 
 Patient, Organization, Medication and Specimen can supply context without becoming separate clinical entries. Only an explicit standard laboratory category marks a confirmed lab. A referenced performer must identify an organization. Coded methods and specimen types keep their coding beside the label. A specimen reference needs a type or supplied display. Coded units require the UCUM system and code. The reader never converts units. Complex intervals stay in the source. Changed component identifiers, coding or order can require review.
 
+## Observation context and timing
+
+The date and time on the chart come from [Observation.effectiveDateTime](https://hl7.org/fhir/R4/observation-definitions.html). This is when the result applies. It can describe the procedure or measurement and does not prove when a specimen was collected. Issued time stays separate. When a referenced [Specimen](https://hl7.org/fhir/R4/specimen.html) supplies collection.collectedDateTime, the viewer retains both timestamps and warns if the supplied strings differ, even when different offsets represent the same instant. A collection period triggers a notice to check the original. Verify the collection time and draw before comparing measurements.
+
+A supplied Observation.bodySite stays with each result, including panel components. The viewer keeps the site label and available coding together. Different sites form separate series. A blank site does not establish which side or site was measured.
+
+A single interpretation coding stays separate from the displayed flag. For the [HL7 ObservationInterpretation system](https://terminology.hl7.org/5.5.0/CodeSystem-v3-ObservationInterpretation.html), the viewer counts H, L, HH, LL, A and AA as flagged and N as normal. A supplied code from an unknown system, an absent system or an unsupported code stays unclassified. If there is no code, the viewer checks explicit report labels. Always check a discrepancy between display text and coding against the original.
+
+Earlier imports may lack this context. Reopening an older file cannot recover missing fields. A repeat import with newly available evidence can trigger conflict review. Keep the previous verified copy and original export.
+
 ## Corrections and withdrawals
 
 A supported corrected result with clear source evidence can replace an earlier reading. The earlier version stays in **History**. An unresolved conflict keeps both result versions out of current views. A clear source correction with a timestamp newer than all earlier versions can restore a held single result. If the panel’s component set changes, the whole panel is held. Rebuild a fresh record from a definitive export in that case. A conflicting clinical note can be skipped with a warning while the earlier entry stays visible. Ambiguous imported medication administrations are set aside.

@@ -186,10 +186,14 @@ def main():
 
 
 if __name__ == '__main__':
+    from documents import ORUWithdrawal
+
     try:
         main()
     except FileExistsError:
         sys.exit('Choose a new output path. Existing files are never overwritten.')
+    except ORUWithdrawal:
+        sys.exit(ORUWithdrawal.guidance)
     except ValueError as exc:
         # Show only fixed guidance. A parser can include private values in its exception.
         if str(exc) == 'Set issuer to the exact HTTPS FHIR server base, including its path before ResourceType/id.':

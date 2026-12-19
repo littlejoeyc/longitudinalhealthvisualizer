@@ -24,7 +24,12 @@ const Client = (() => {
   let generation = 0, verifiedCopy = false;
   // Saving creates a new download. The original tab can still unlock its
   // original bytes, so make a return to the older snapshot explicit.
-  let newerCopy = '';
+  let newerCopy = '', copyId = '';
+  // A short label to compare with a private receipt, never a proof of freshness.
+  async function identifyCopy(sealed) {
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(sealed));
+    return Array.from(new Uint8Array(digest,0,6), n=>n.toString(16).padStart(2,'0')).join('');
+  }
   function rememberCopy(name, backup) {
     if (!savedPage) return;
     newerCopy = 'This is the earlier copy. For your latest verified changes, ' +
@@ -81,6 +86,16 @@ const Client = (() => {
   }
   const field = (label, control) => el('label', { class: 'field' }, el('span', {}, label), control);
   const check = (label, control) => el('label', { class: 'check' }, control, el('span', {}, label));
+  function approvedDownload(label, action) {
+    const consent = input('checkbox', {required:true, class:'approve-readable'});
+    const save = button(label, () => {
+      if (consent.checked) action();
+    }, 'primary', 'download');
+    save.disabled = true;
+    consent.addEventListener('change', () => {save.disabled = !consent.checked;});
+    return div('stack', line('Your browser may save this readable file automatically. Check Downloads, synced folders and backups before continuing.', 'notice'),
+      check('I reviewed the contents and the download destination. I want an unencrypted copy.', consent), save);
+  }
   const count = (n, noun) => n + ' ' + noun + (n === 1 ? '' : 's');
   const join = values => values.filter(Boolean).join(' · ');
   const alias = () => data.patient || data.rows[0]?.patient || '';
@@ -234,6 +249,8 @@ const Client = (() => {
     dismiss();
     notify('');
     data = blank();
+    copyId = '';
+    byId('verified')?.querySelector?.('.copy-id')?.remove();
     state = {};
     dayRange = null;
     drafts.clear();
@@ -268,7 +285,7 @@ const Client = (() => {
         button('Lock and close', exit, 'danger', 'lock'))));
   }
   window.addEventListener('beforeunload', event => {
-    if (dirty) {
+    if (dirty || drafts.size) {
       event.preventDefault();
       event.returnValue = true;
     }
@@ -351,8 +368,9 @@ const Client = (() => {
     if (administrations) state.administrations = {ids:administrations.ids.map(id),keys:[...administrations.keys]};
   }
 
-  function start(record, isDemo, practice=null) {
+  function start(record, isDemo, practice=null, id = '') {
     reset();
+    copyId = id;
     const {choices,...clinical} = record;
     // Add random link targets only after authenticating the original version.
     data = { ...clinical, patient: record.patient || record.rows[0]?.patient, notes: record.notes.map(n => ({
@@ -441,7 +459,8 @@ const Client = (() => {
         const record = await Vault.open(text, entry.pass.value);
         if (!current()) return;
         checkAlias(record.patient || record.rows[0]?.patient, Ledger.practice(record));
-        return () => start(record, false);
+        const id = await identifyCopy(text);
+        if (current()) return () => start(record, false, null, id);
       } finally {
         entry.clear();
       }
@@ -544,7 +563,10 @@ const Client = (() => {
         } catch {
           throw Error('That password didn’t open this copy. Try the password you saved, including any hyphens. Your record is still open. Choose Start over to make a new copy.');
         }
+        const id = await identifyCopy(Portable.extract(text));
+        if (!current()) return;
         return () => {
+          copyId = id;
           rememberCopy(name,backup);
           dirty = false;
           // Implicit submission (Enter) and older browsers without submitter
@@ -554,10 +576,11 @@ const Client = (() => {
             dismiss();
             renderHeader();
             header.querySelector('.save-record')?.focus({preventScroll:true});
-            notify('File verified. Save a new copy after any changes.');
+            notify('File verified. Record the copy ID with the actual filename separately. Save again after changes.');
           } else {
             reset();
             const receipt = byId('verified');
+            receipt.append(line('Copy ID '+id+' · Record this ID with the actual filename in your separate password manager. Verification cannot tell which copy is newest.', 'copy-id'));
             receipt.hidden = false;
             receipt.focus();
           }
@@ -568,6 +591,7 @@ const Client = (() => {
     }, div('protection-step', icon('shield'), '2 of 2 · Test the saved copy'),
     line('Choose your download and enter the password from where you saved it. Your record stays open until the check succeeds.'),
     div('protect-file', el('span', {}, 'Find this file'), filename),
+    line('After verification, record the copy ID and actual filename separately. Compare that ID after reopening. This viewer cannot know which copy is newest.'),
     file.node, entry.node,
     div('stack protect-help', status, div('row',
       button('Retry download', () => {
@@ -1127,7 +1151,11 @@ const Client = (() => {
             const lost = (data.focus?.keys.length||0) - (next.focus?.keys.length||0);
             resetViews(); dayRange = null;
             const message = commit(next,next.rows.length ? 'changes' : 'notes',
-              'Records imported.' + (lost ? ' Recheck your saved tests.' : ''));
+              'Records imported. ' + join([count(stats.files,'file'),stats.added+' new',stats.updated+' updated',
+                stats.unchanged+' unchanged',stats.older+' older or blocked',stats.held+' held',
+                count(stats.withdrawn,'withdrawal'),count(stats.warnings,'source notice')]) +
+              '. Counts describe import activity across files. Check the original reports for omissions.' +
+              (lost ? ' Recheck your saved tests.' : ''));
             if (data.focus) restoreFocus();
             saveFile(message);
           }};
@@ -1159,6 +1187,10 @@ const Client = (() => {
     return div('stack', title(row.test, 'h3'), line(join([when(row), row.source, row.specimen, row.panel, row.code])),
       div('row', el('strong', {}, valueOf(row)), tag(row._meta?.qualitative?'Qualitative':row.status), row.flag && tag(row.flag, true)),
       line('Reference interval · ' + interval(row) + (row.unit ? ' ' + row.unit : '')),
+      row._meta?.bodySite && line('Body site · '+row._meta.bodySite),
+      row._meta?.interpretation && line('Source interpretation (system | code) · '+row._meta.interpretation),
+      row._meta?.collected && line('Specimen collected · '+row._meta.collected),
+      row._meta?.effective && line('Observation effective time · '+row._meta.effective),
       row.note && line(row.note, 'pre'));
   }
   function pager(page, total, size, draw) {
@@ -1360,6 +1392,14 @@ const Client = (() => {
   function updateCount() {
     const n = byId('visit-count');
     if (n) n.textContent = String(picked.size + drafts.size);
+    const pending = byId('temporary-questions');
+    if (pending) {
+      pending.hidden = !drafts.size;
+      pending.textContent = draftNotice();
+    }
+  }
+  function draftNotice() {
+    return drafts.size ? count(drafts.size,'temporary question')+' · Not saved. Record edits or locking can clear these questions. Use Clinical Notes to keep them.' : '';
   }
   function setDraft(key, text) {
     if (text) drafts.set(key, text);
@@ -1483,7 +1523,7 @@ const Client = (() => {
           (demo ? '' : hasVisits ? ' Link a result to a visit only when the source confirms it.' :
             ' To link a result, first add a Visit or Episode note with an exact date.')),
           !demo && !hasVisits && button('Add note', () => addData('note'), 'small')),
-        table('Result details and visit summary selection', ['Summary', 'Collected', 'Test', 'Result', 'Reference', 'Report'],
+        table('Result details and visit summary selection', ['Summary', 'Observed / collected', 'Test', 'Result', 'Reference', 'Report'],
           batch.map(row => el('tr', {},
             cell(pickRow(row)),
             cell(button(row.date, () => detail(row), 'quiet small'), row.time && div('muted', row.time), link(row)),
@@ -1608,10 +1648,23 @@ const Client = (() => {
       div('row', !demo && button('Add a visit question', newQuestion, 'primary'), data.rows.length > 0 && button('Choose results', () => go('results'), '', 'flask'),
         data.notes.length > 0 ? button('Choose notes', () => go('notes'), '', 'note')
           : !demo && button('Add a question', () => addData('note'), '', 'plus')));
-    function remove(item) {
+    function removal(item, label) {
+      const b = iconButton(label, () => remove(item, b), 'close');
+      b.classList.add('remove-selection');
+      return b;
+    }
+    function remove(item, control) {
+      const index = [...dashboard.querySelectorAll('.remove-selection')].indexOf(control);
       if (item.key) setDraft(item.key, '');
       else if (picked.delete(item)) markDirty();
       render();
+      const remaining = dashboard.querySelectorAll('.remove-selection');
+      const target = remaining[Math.min(index, remaining.length-1)] || dashboard.querySelector('h2');
+      if (target) {
+        if (!remaining.length) target.tabIndex = -1;
+        target.focus();
+      }
+      notify('Removed from summary. '+count(picked.size + drafts.size,'item')+' remaining.');
     }
     function confirmExport() {
       if (selectedNotes.length > 1000) { notify('Select no more than 1,000 notes and questions.'); return; }
@@ -1623,12 +1676,12 @@ const Client = (() => {
         line('This HTML file is unencrypted. Review notes and source details for names or identifying information. Keep the download private.', 'notice'),
         line('To print, open ' + filename + ' in your browser. Turn off print headers and footers to omit local file paths.'),
         line('Before sharing a PDF, check its properties. Your computer may include your account name as the author.'),
-        div('actions', button('Back', dismiss, 'quiet'), button('Download summary', () => {
+        div('actions', button('Back', dismiss, 'quiet'), approvedDownload('Download summary', () => {
           const documentText = Vault.report(rows, selectedNotes.map(({date,kind,text}) => ({date,kind,text})), demo, practice);
           download(filename, documentText, 'text/html;charset=utf-8');
           dismiss();
           notify('Open ' + filename + ' to view or print your summary.');
-        }, 'primary', 'download'))));
+        }))));
     }
     return div('panel stack', div('panel-head', title(demo ? 'Fictional visit summary' : Ledger.labeled(data) ? 'Fictional practice · Visit summary' : 'Visit summary'),
       div('actions', !demo && button('Add a visit question', newQuestion, 'small'), button('Clear selection', () => {
@@ -1639,16 +1692,16 @@ const Client = (() => {
       brief,
       line('This unencrypted copy includes the details below. The record alias field, private result comments and history are omitted. Check selected text for identifying details.', 'notice'),
       !!rows.length && title(count(rows.length, 'result'), 'h3'),
-      !!rows.length && table('Selected results', ['Collected', 'Test', 'Result', 'Reference', 'Source', 'Selection'],
-        rows.map(row => el('tr', {}, cell(when(row)),
+      !!rows.length && table('Selected results', ['Observed / collected', 'Test', 'Result', 'Reference', 'Source', 'Selection'],
+        rows.map((row,i) => el('tr', {}, cell(when(row)),
           cell(row.test, div('muted', join([row.code, row.specimen, row.panel]))),
           cell(valueOf(row), row.status === 'missing' && !row._meta?.qualitative && row.unit && ' ' + row.unit, row.flag && div('muted', row.flag)),
           cell(interval(row)), cell(Ledger.displaySource(row), div('muted', row._meta?.qualitative?'Qualitative':row.status)),
-          cell(iconButton('Remove ' + row.test + ' from summary', () => remove(row), 'close'))))),
+          cell(removal(row, join(['Remove result '+(i+1)+' from summary',row.test,when(row),Ledger.displaySource(row)])))))),
       !!selectedNotes.length && title(count(selectedNotes.length, 'note'), 'h3'),
-      !!selectedNotes.length && div('compact-list', selectedNotes.map(n => div('list-item stack',
+      !!selectedNotes.length && div('compact-list', selectedNotes.map((n,i) => div('list-item stack',
         div('row between', title(join([n.kind, n.date || 'Undated']), 'h3'),
-          iconButton('Remove note from summary', () => remove(n), 'close')), line(n.text, 'pre')))),
+          removal(n,join(['Remove note '+(i+1)+' from summary',n.kind,n.date || 'Undated']))), line(n.text, 'pre')))),
       line(demo ? 'Selections clear when you leave the demo.' :
         'Save an encrypted file to keep selected results and notes. Visit-only questions clear on record changes or lock. Save lasting questions in Clinical Notes.'));
   }
@@ -1656,7 +1709,9 @@ const Client = (() => {
     header.hidden = false;
     if (demo) header.replaceChildren(tag('Fictional demo'), button(state.practice?'Back to gallery':'Exit demo', lock, 'small', 'close'));
     else header.replaceChildren(...(Ledger.labeled(data) ? [tag('Fictional practice',true)] : []),
-      line(dirty ? 'Unsaved changes' : verifiedCopy ? 'File verified · No new changes' : 'No new changes'),
+      line(join([dirty ? 'Unsaved changes' : verifiedCopy ? 'File verified · No new changes' : 'No new changes',
+        copyId && (dirty ? 'Based on copy ID ' : 'Copy ID ')+copyId])),
+      el('p',{id:'temporary-questions',role:'status',hidden:!drafts.size},draftNotice()),
       button('Save encrypted file', () => saveFile(), dirty ? 'small primary save-record' : 'small save-record', 'save'), button('Lock', lock, 'small', 'lock'));
   }
   function go(next) {
@@ -1757,7 +1812,7 @@ const Client = (() => {
   }
   function context() {
     return { get data(){return data;}, demo, state, el, div, line, title, tag, button, input, select, field, check,
-      count, join, when, valueOf, interval, notify, modal, dismiss, form, detail, include, go, render, addData, editNote, sourced, table, scrollTable, cell, pager, download, focusTest, readFile,
+      count, join, when, valueOf, interval, notify, modal, dismiss, form, detail, include, go, render, addData, editNote, sourced, table, scrollTable, cell, pager, download, approvedDownload, focusTest, readFile,
       removeNote, noteDetail, groupRows, resultsTable, chart, saveNote, rememberVisits, rememberTreatment, rememberAdministrations,
       get alias(){return alias();}, get dayRange(){return dayRange;},
       setDayRange(value){
@@ -1833,7 +1888,7 @@ const Client = (() => {
       return;
     }
     modal('About this tool', div('stack',
-      line('Longitudinal Health Visualizer · v0.2.0-preview.8', 'eyebrow'),
+      line('Longitudinal Health Visualizer · v0.2.0-preview.9', 'eyebrow'),
       title('One offline dashboard per person', 'h3'),
       line('No account or portal connection is needed. Only open records on a trusted device. Download a new password-protected dashboard after changes. Lock closes the record and clears this page.'),
       title('Reading the charts', 'h3'),
@@ -1887,7 +1942,7 @@ const Client = (() => {
     (galleryOnly ? byId('main') : welcome).append(el('details',{class:'muted'}, el('summary',{},'Terms and attribution'),
         line('Use these invented examples for learning. LOINC® identifiers accompany selected fictional results. LOINC is a registered trademark of Regenstrief Institute, Inc.'),
         el('a',{href:'https://loinc.org/kb/license#:~:text=This%20material%20contains%20content%20from%20LOINC',rel:'noreferrer',target:'_blank'},
-          'LOINC copyright notice and license · section 10.1')));
+          'Terms of use · LOINC copyright notice and license · section 10.1')));
     const privateActions = galleryOnly || remoteCopy ? undefined : {
       import: document.querySelector('[data-action="new"]'),
       open: document.querySelector('[data-action="open"]'),

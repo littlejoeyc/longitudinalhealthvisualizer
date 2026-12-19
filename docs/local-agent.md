@@ -4,6 +4,10 @@ For [FHIR R4 JSON](fhir.md) or [prepared JSON packages](intake.md), a family can
 
 For example, a result named `K, serum` can appear under **Potassium** in **Electrolytes**. The evidence is the catalog alias `Serum potassium`. The result still says `K, serum`. The label cannot assign a lab flag, diagnosis, code, specimen, treatment, reference interval or visit. It cannot make two measurements comparable. Unknown words, incompatible samples and unsupported qualifiers leave the source intact without an agent label.
 
+An abbreviation may have more than one meaning. For example, the viewer and the Python helper expand `PT` to **Prothrombin time** only with an explicit plasma specimen and a unit of `s`, `sec`, `secs`, `second` or `seconds`. This is a conservative search rule. Check the original report. A therapy-duration entry labeled `PT` in minutes stays searchable under its original wording. An old automatic PT hint can remain inside an earlier saved record for compatibility. The viewer hides that hint when supporting details are missing. The unit check runs locally before any optional model call.
+
+The catalog withholds groups for mixed specimen descriptions such as **serum and plasma**. Browsing can still use explicit context such as **random urine**. The automatic classifier accepts a narrower list of specimen names. A missing agent suggestion does not remove the original reading or prevent catalog search.
+
 ## Try the optional Python route with fiction
 
 From the extracted source directory containing the gallery tables, use Python 3.9 or newer and a fresh destination outside the kit.
@@ -31,6 +35,7 @@ Without `--out`, the command writes no handoffs. It prints a JSON report with `o
 | Status | What the local assistant does |
 | --- | --- |
 | `checked` | Check the source and any omissions privately. The viewer still validates the package and the open record. |
+| `review-withdrawal` | Stop the entire batch. [Reconcile the earlier result](documents.md#stop-on-an-oru-deletion-or-wrong-result-notice) with the issuer before reuse. No earlier dashboard is changed. |
 | `needs-source` | Verify the issuing system against the original and supply `--source N ISSUER` for that file number. Repeat for other files as needed. |
 | `chart-conflict` | Stop. One system has inconsistent spelling or chart references, or identical file contents were assigned different issuers. Check the original charts separately. Never edit source IDs to force a match. |
 | `keep-package-source` | Remove the override. An ordinary intake package already has its own issuer. |

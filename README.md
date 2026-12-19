@@ -1,6 +1,6 @@
 # Longitudinal Health Visualizer
 
-Ask your AI to use [this open-source GitHub project](https://github.com/littlejoeyc/longitudinalhealthvisualizer) to turn your electronic health record (EHR) exports into **one password-protected HTML dashboard per person**. Download it and open it offline in a browser.
+Create one password-protected HTML dashboard per person from supported health exports. Use a full desktop browser. No AI account is required. If you want help, ask an assistant for directions only. Keep records and passwords off chat.
 
 **[Explore three fictional dashboards](https://longitudinal-health-visualizer.pages.dev/)** before using your own files. Click a case to follow Crohn’s disease, spastic cerebral palsy or a repaired heart defect across visits. The gallery is read-only. Keep personal details out of it.
 
@@ -13,7 +13,7 @@ Use Longitudinal Health Visualizer, the open-source project at
 https://github.com/littlejoeyc/longitudinalhealthvisualizer
 to turn my EHR exports into one downloadable, password-protected
 HTML dashboard per person that opens offline. Follow START-HERE.md
-and AGENTS.md for v0.2.0-preview.8. If unavailable, ask only for the
+and AGENTS.md for v0.2.0-preview.9. If unavailable, ask only for the
 public guide.
 
 Explain what your service sees. If online or unsure, give directions
@@ -39,9 +39,13 @@ how to reopen the HTML, add records and preview a visit brief.
 
 ## Make your own dashboard
 
-**Only have this GitHub page?** Open the [blank viewer](offline/LongitudinalHealthVisualizer-v0.2.0-preview.8.html) and choose **Download raw file**. Or choose **Code** → **Download ZIP**, extract the ZIP and open the `offline` folder. It contains the same ready-to-use viewer and [guide](offline/START-HERE.html). No build or AI account is required.
+[LOINC notice and terms](https://loinc.org/kb/license#:~:text=This%20material%20contains%20content%20from%20LOINC) · [File support](docs/imports.md)
 
-In the **v0.2.0-preview.8** kit, both files are also at the top level. Open `LongitudinalHealthVisualizer-v0.2.0-preview.8.html` in a full desktop browser. Keep your exports and dashboards separate from the software.
+**Choose the right file.** Supported FHIR R4 JSON and prepared packages open under **EHR files**. For the viewer’s CSV template use the results CSV option. A trusted local helper can prepare supported CDA XML, XDM ZIP or HL7 ORU files. Read a PDF or photo alongside the viewer and enter only clear results manually. Do not rename a file to change its format.
+
+**Only have this GitHub page?** Open the [blank viewer](offline/LongitudinalHealthVisualizer-v0.2.0-preview.9.html) and choose **Download raw file**. Or choose **Code** → **Download ZIP**, extract the ZIP and open the `offline` folder. It contains the same ready-to-use viewer and [guide](offline/START-HERE.html). No build or AI account is required.
+
+In the **v0.2.0-preview.9** kit, both files are also at the top level. Open `LongitudinalHealthVisualizer-v0.2.0-preview.9.html` in a full desktop browser. Keep your exports and dashboards separate from the software.
 
 1. **Get your exports.** Stop screen sharing and remote control. Sign in privately to your provider’s usual portal. Check whose chart is open and download a copy for yourself. Your AI can walk you through the [portal menus](docs/portals.md) using just their labels. Keep each person’s files in a separate private folder outside GitHub, the kit and synced folders.
 2. **Import files.** In the offline viewer, choose **Use your files**, then **Import medical records** → **EHR files**. Select one or more [FHIR JSON exports](docs/fhir.md) or [prepared files](docs/intake.md) for one person. The viewer checks them automatically. If a source is missing, use the [verified issuing system](docs/fhir.md#identify-the-source) for the file shown and choose **Check files**. For [other formats](docs/imports.md), a trusted, fully local [AI assistant](docs/local-agent.md) can identify and prepare supported files. Keep original reports.
@@ -79,7 +83,7 @@ For a new viewer version, keep the previous verified dashboard and test a copy f
 
 ## Build from source
 
-Use a clean copy of the matching source with the gallery included. `src/index.html` is a template. With Python 3.9 or later and Node.js 20 or later, run these commands from the project root and choose a fresh output directory outside the checkout.
+Use a clean copy of the matching source with the gallery included. `src/index.html` is a template. With a maintained runtime such as Python 3.13 and Node.js 24 LTS, run these commands from the project root and choose a fresh output directory outside the checkout.
 
 ```sh
 python3 -B scripts/verify.py --require-gallery
@@ -93,3 +97,12 @@ This preview build writes the matching offline viewer, `Practice-Gallery.html`, 
 Original software uses [0BSD](LICENSES/0BSD.txt). Original documentation, assistant instructions, independently written clinical groupings and invented examples use [CC0-1.0](LICENSES/CC0-1.0.txt) where the project holds the rights. See [license scope](LICENSE) and [third-party notices](THIRD_PARTY_NOTICES.md).
 
 [LOINC attribution and names](THIRD_PARTY_NOTICES.md#loinc) · [Official LOINC notice, section 10.1](https://loinc.org/kb/license#:~:text=This%20material%20contains%20content%20from%20LOINC)
+
+
+## Before you close the viewer
+
+Check what was imported, held or skipped. A successful download check covers the saved copy only. Keep the verified copy ID with your private file log and record which copy replaces which. An older file cannot tell that you saved a newer one. Verify the ID after reopening. No private record is saved automatically.
+
+Check where your browser saves files and whether folders sync. Keep the password separate from all copies. CSV and HTML summaries are readable without a password. Review their scope before downloading. Preserve temporary visit questions as notes before editing or closing. Phone file previews can display controls that do not work.
+
+[LOINC copyright notice and license, section 10.1](https://loinc.org/kb/license#:~:text=This%20material%20contains%20content%20from%20LOINC)

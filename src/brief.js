@@ -30,7 +30,7 @@ const Brief = (() => {
     for (const rows of options.values()) {
       if (!rows.length) continue;
       const r = rows.find(row => row.unit) || rows[0];
-      choices.push({label:join([r.test,r.unit,Ledger.displaySource(r),r.specimen,r.code,Ledger.meta(data,r).method]),
+      choices.push({label:join([r.test,r.unit,Ledger.displaySource(r),r.specimen,r.code,Ledger.meta(data,r).method,Ledger.meta(data,r).bodySite]),
         total:rows.length, rows:rows.sort(byDate).slice(-maxRows)});
     }
     return {choices, question, dates, from:pinned || question ? 'My focus' : 'Trends'};
@@ -118,12 +118,12 @@ footer { padding-top:7px; border-top:1px solid #90aaa7 }
 @media screen { body { padding:16px 0 } }
 @media print { tr,section,figure { break-inside:avoid } }`;
 
-  function result(r, i, revised, method) {
+  function result(r, i, revised, meta) {
     const small = t => t ? '<small>'+esc(t)+'</small>' : '';
     const qual = Ledger.qualitative(r);
     const reading = qual || r.value || 'Missing';
     const status = qual ? 'Qualitative' : r.status;
-    const detail = join([r.specimen,r.code,r.panel,method]);
+    const detail = join([r.specimen,r.code,r.panel,meta.method,meta.bodySite,meta.collected && meta.collected!==meta.effective && ("Specimen collected "+meta.collected)]);
     const ref = r.low && r.high ? r.low+' – '+r.high : r.low ? 'Low '+r.low : r.high ? 'High '+r.high : '—';
     return `<tr><th scope="row">${i+1}</th><td>${esc(r.date)}${small(r.time)}</td>
 <td><b>${esc(r.test)}</b>${small(detail)}</td>
@@ -165,8 +165,8 @@ footer { padding-top:7px; border-top:1px solid #90aaa7 }
 ${fiction ? '<strong>'+fiction+' · Invented example. Do not use for patient care.</strong>' : ''}
 <p class="intro">${esc(scope)}</p>
 ${question}
-${rows.length ? trend(data,rows) + `<table aria-label="Current results"><thead><tr>${['#','Collected','Test and details','Result and unit','Reference','Source and status'].map(t=>'<th scope="col">'+t+'</th>').join('')}</tr></thead>
-<tbody>${rows.map((r,i)=>result(r,i,revised(r),Ledger.meta(data,r).method)).join('')}</tbody></table>
+${rows.length ? trend(data,rows) + `<table aria-label="Current results"><thead><tr>${['#','Observed / collected','Test and details','Result and unit','Reference','Source and status'].map(t=>'<th scope="col">'+t+'</th>').join('')}</tr></thead>
+<tbody>${rows.map((r,i)=>result(r,i,revised(r),Ledger.meta(data,r))).join('')}</tbody></table>
 <p class="info">Only exact numbers from one comparable series are plotted. Missing, qualified and qualitative results stay in the table. Limits and flags come from the source. Revised entries omit earlier versions.</p>` : ''}
 ${other.length ? section('Selected notes',other) : ''}
 <footer>${fiction ? fiction + ' · ' : ''}Partial record. ${notes.length ? 'Note dates may be approximate. ' : ''}Check gaps and corrections against original reports. Timing alone cannot establish cause. The alias, result comments and revision history are omitted.</footer>
@@ -215,11 +215,11 @@ ${other.length ? section('Selected notes',other) : ''}
         return;
       }
       actions.before(line('Open '+filename+' to print. Check the page count, turn off print headers and footers to hide local paths, and check PDF properties for identifying details.'));
-      actions.append(button('Download one-page brief',()=>{
+      actions.append(x.approvedDownload('Download one-page brief',()=>{
         download(filename,html,'text/html;charset=utf-8');
         dismiss();
         notify('Open '+filename+' to check the brief before sharing.');
-      },'primary','download'));
+      }));
     }
     return div('panel stack',title('One-page specialist brief','h3'),
       line(suggestion ? join(['Suggestion from '+suggestion.from,

@@ -51,6 +51,7 @@ def short_guide(data):
     paragraphs = [
         f'**I’m not sure.** Look for the app name or the practice’s portal name. When unsure, ask the office which system it uses. These examples come from public guides reviewed {checked}. We did not test live accounts. Local menus can differ.'
     ]
+    paragraphs.append('**Choose the right file.** Supported FHIR R4 JSON and prepared packages open under **EHR files**. For the viewer’s CSV template use the results CSV option. A trusted local helper can prepare supported CDA XML, XDM ZIP or HL7 ORU files. Read a PDF or photo alongside the viewer and enter only clear results manually. Do not rename a file to change its format.')
     for route in data['routes']:
         links = []
         for source in route['sources']:
@@ -77,6 +78,7 @@ def long_guide(data):
         '**I’m not sure.** Match the name in the app or on the portal. If the practice uses its own name, ask the office which guide applies. Similar names can lead to different systems.',
         'Choose a copy for yourself. If an address, recipient or transfer appears, back out. A menu called Send may contain a download option. Use it only if the next action clearly saves a local copy. Choose a private destination and check whether it syncs elsewhere.',
         'For an assistant, this guide grants no access to a portal or file. Give one instruction at a time. Ask only for menu labels. Never request a login, code, screenshot, passphrase, invitation or private link. Leave sign-in, requests and sending to the person. Stop after two unsuccessful attempts and refer them to official help.',
+        '**Choose the right file.** Supported FHIR R4 JSON and prepared packages open under **EHR files**. For the viewer’s CSV template use the results CSV option. A trusted local helper can prepare supported CDA XML, XDM ZIP or HL7 ORU files. Read a PDF or photo alongside the viewer and enter only clear results manually. Do not rename a file to change its format.',
         '## Find the name you see',
         '\n'.join(f"- **{r['id']}** · {r['name']}" for r in data['routes']),
         'Labels and file formats can vary by practice, version and access level. A practice example describes one installation. Where an app step is unclear, try the provider’s browser portal. A missing item can still be pending, restricted or held elsewhere.'
