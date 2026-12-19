@@ -1,10 +1,10 @@
 # Longitudinal Health Visualizer
 
-Compare lab results, see what happened around a visit and collect questions for your child’s care team. You can start with a single note.
+Compare lab results, review visits and prepare questions for your child’s care team. Start with one note.
 
-**[Download the fictional dashboards](https://github.com/littlejoeyc/longitudinalhealthvisualizer/releases/latest/download/Family_Health_Demos_V4.html)** · **[Download the offline viewer](https://github.com/littlejoeyc/longitudinalhealthvisualizer/releases/latest/download/LongitudinalHealthVisualizer-v0.1.0.html)** · [Follow the quick start](docs/quick-start.md)
+**[Explore fictional dashboards](https://longitudinal-health-visualizer.pages.dev/)** · [Download the gallery](https://github.com/littlejoeyc/longitudinalhealthvisualizer/releases/latest/download/Family_Health_Demos_V4.html) · **[Download the offline viewer](https://github.com/littlejoeyc/longitudinalhealthvisualizer/releases/latest/download/LongitudinalHealthVisualizer-v0.1.0.html)** · [Follow the quick start](docs/quick-start.md)
 
-Use the gallery for examples only. Open the downloaded viewer in a browser for your own records. No account or installation needed.
+Use the gallery for examples only. Open the offline viewer for your own records. No account or installation needed.
 
 ## Get help from an assistant
 
@@ -51,7 +51,9 @@ Try answering the first question with “I want to compare two reports.” If th
 
 ## Try it with a fictional family
 
-Open the downloaded **Family_Health_Demos_V4.html** in a browser. Choose **Open dashboard** on a story. Select a highlighted visit in **Care timeline**, then try **Results** or **Compare dates**. Choose **Gallery** to switch stories.
+Open the [online gallery](https://longitudinal-health-visualizer.pages.dev/) or [download Family_Health_Demos_V4.html](https://github.com/littlejoeyc/longitudinalhealthvisualizer/releases/latest/download/Family_Health_Demos_V4.html) and open it in a browser to explore offline.
+
+Choose **Open dashboard** on a story. Select a highlighted visit in **Care timeline**, then try **Results** or **Compare dates**. Choose **Gallery** to switch stories.
 
 The [examples](gallery/README.md) include the gallery source and instructions.
 
