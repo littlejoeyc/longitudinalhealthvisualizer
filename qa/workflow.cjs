@@ -306,6 +306,12 @@ async function practice(html,url,offline=false) {
  const {dom,d,event,errors,requests,downloads,dialog,dash,one,click,tab,wait,brief,medication,compare,scatter,history}=screen(html,url,1366);
  try {
    const home=one('#welcome');
+   if(!offline){
+     const guideLink=one('a[href$="/blob/main/START-HERE.md"]',home);
+     assert.equal(guideLink.rel,'noreferrer');
+     assert.match(guideLink.textContent,/Read the V13 guide/);
+     assert(home.textContent.includes('Guide me step by step'));
+   }
    const cases=[...home.querySelectorAll('button[data-case]')];
    const counts={gut:2652,move:2360,heart:2346};
    assert.deepEqual(cases.map(b=>b.dataset.case).sort(),Object.keys(counts).sort());

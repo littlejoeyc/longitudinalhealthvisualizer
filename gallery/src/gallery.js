@@ -59,9 +59,10 @@ const Gallery = (() => {
         div('gallery-source', repository(el, 'View on GitHub')),
         el('h1', {id:'welcome-title'}, 'Your medical records, ', el('em', {}, 'one offline dashboard.'))),
       div('gallery-start',
-        el('p', {}, privateActions ? 'The built-in guide helps you find your records, check your files and save a private copy. No account or AI service is needed. ' : 'Try the fictional stories here. For your own records, get the offline viewer from GitHub and choose Guide me step by step. ',
+        el('p', {}, privateActions ? 'The built-in guide helps you find your records, check your files and save a private copy. No account or AI service is needed. ' : 'Start with the V13 guide. Download the offline viewer from GitHub, open it on your laptop and choose “Guide me step by step” to find your portal export, check your files and practice saving a dashboard. No AI account is required. ',
           'Create one password-protected HTML file per person. The viewer encrypts the saved record with AES-256-GCM. Check where your browser saves downloads. Synced folders and automatic backups may create extra copies. Keep every copy private and store the password separately. Original exports and visit summaries need their own protection. Check for updated guidance before making a new file.'),
-        div('row', privateActions?.guide, copy, button('View prompt', () => showPrompt(x, prompt)),
+        div('row', privateActions?.guide || el('a', {href:'https://github.com/littlejoeyc/longitudinalhealthvisualizer/blob/main/START-HERE.md', rel:'noreferrer',
+            class:'btn primary', target:'_blank', 'aria-label':'Read the V13 guide on GitHub (opens in a new tab)'}, 'Read the V13 guide ↗'), copy, button('View prompt', () => showPrompt(x, prompt)),
           privateActions && el('a', {class:'gallery-jump', href:'#offline-viewer'},
             'Use your files', el('span', {'aria-hidden':'true'}, ' ↓'))),
         el('p', {class:'muted'}, privateActions ? 'Use a full desktop browser. ' : 'This site shows fictional cases only. Use the offline viewer in a full desktop browser for your own files. ', 'Use online AI for directions only. Keep records and passwords out of chat.')));
