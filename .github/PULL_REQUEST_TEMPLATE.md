@@ -8,7 +8,7 @@ Describe one task this change improves. Leave out personal stories and medical d
 
 ## How can someone check it?
 
-Give brief steps using fictional data, the expected result and the checks you ran. Mention any checks still needed.
+List the steps to try with invented data and the expected result. Say which checks passed, failed or still need to run.
 
 ## Before submitting
 

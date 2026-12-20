@@ -216,6 +216,12 @@ const Chart = (() => {
   }
 
   function plot(rows, notes = []) {
+    if (rows.length > 1500) {
+      const title = 'Open Trends to explore the full series';
+      return frame(title, 'All results remain in the table.', 96, 4,
+        '<g text-anchor="middle"><text x="50%" y="36">Large series · ' + rows.length +
+        ' results</text><text x="50%" y="62">See Trends or the table below</text></g>');
+    }
     const all = rows.map((row, index) => ({
       row, index, day: Date.parse(row.date + 'T00:00:00Z') / 86400000,
       value: row.status === 'missing' ? null : number(row.value),
@@ -255,7 +261,7 @@ const Chart = (() => {
     const refs = references(all, gaps, notes);
     const title = p0.row.test + ' (' + p0.row.unit + ') by date';
     const desc = 'Select a point to view the result. Lines stop at missing, qualified and multiple results on one day. ' +
-      'Lines also stop across procedures, episode starts with linked treatment and gaps over ' + maxLineDays + ' days. ' +
+      'Lines also stop for gaps over ' + maxLineDays + ' days or a procedure, surgery or episode start strictly between reading dates. An episode must have linked treatment on its first day. ' +
       (refs.guides.length ? 'Thin guides join matching limits across readings without numeric limits. No limits are inferred. ' : '') + omitted;
     const grid = ticks.map(t => `<line x2="100%" y1="${t.y}" y2="${t.y}" stroke="var(--line)"/>
       <text x="-14" y="${t.y + 4}" text-anchor="end">${t.label}</text>`).join('');

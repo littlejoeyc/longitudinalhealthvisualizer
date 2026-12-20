@@ -17,7 +17,7 @@ def dump(value):
     return json.dumps(value,ensure_ascii=False,separators=(',',':')).replace('<','\\u003c').replace(chr(8232),'\\u2028').replace(chr(8233),'\\u2029')
 import subprocess, io
 TITLES = {
-    'gut':('Does less pain mean my bowel has healed?',
+    'gut':('How do my symptoms compare with my test results?',
            'Compare pain at home with blood and stool tests through flare-ups and years of treatment.',
            'Pain and inflammatory markers can tell different stories. The record includes a missing report, a corrected result and ongoing follow-up.',
            ['ECCO–ESPGHAN guideline update on pediatric Crohn’s disease, 2021.','MedlinePlus educational guides on complete blood counts and metabolic panels.']),

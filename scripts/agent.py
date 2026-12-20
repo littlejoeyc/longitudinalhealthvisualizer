@@ -337,6 +337,8 @@ class _Stop(Exception):
 def _route(raw, issuer, info, digest, identifier_types):
     """Use content, never a suffix, to select a reader. Keep the original decimal tokens."""
     prefix = raw.removeprefix(b'\xef\xbb\xbf').lstrip()
+    if prefix[:15].lower() == b'<!doctype html>' and b'id="lhv-data"' in prefix:
+        raise _Stop('open-separately')
     if prefix.startswith(b'{'):
         info['kind'] = 'json'
         try:
@@ -345,7 +347,7 @@ def _route(raw, issuer, info, digest, identifier_types):
             # Intake has no numeric tokens. FHIR quantities need the decimal reader.
             package = None
         if isinstance(package, dict) and 'format' in package:
-            if package['format'] in ('lhv-agent-1', 'lhv-1') or 'practice' in package or 'origins' in package:
+            if package['format'] in ('lhv-agent-1', 'lhv-1', 'lhv-2') or 'practice' in package or 'origins' in package:
                 raise _Stop('open-separately')
             if package['format'] != 'lhv-intake-1':
                 raise _Stop('unsupported')

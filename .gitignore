@@ -15,7 +15,7 @@
 *.html
 !src/index.html
 # Only reproducible, empty starter files. Never add a saved dashboard.
-!/offline/LongitudinalHealthVisualizer-v0.2.0-preview.11.html
+!/offline/LongitudinalHealthVisualizer-v0.2.0-preview.14.html
 !/offline/START-HERE.html
 !examples/synthetic/example.csv
 !examples/synthetic/observation.json

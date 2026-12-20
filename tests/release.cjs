@@ -7,32 +7,28 @@ const path = require('node:path');
 const web = require('node:crypto').webcrypto;
 const read = p => fs.readFileSync(p,'utf8');
 const prompt = read('PROMPT.txt').trim();
-const version = '0.2.0-preview.11';
+const version = '0.2.0-preview.14';
 for(const doc of ['START-HERE.md','README.md','docs/quick-start.md']){
  const s=read(doc);
  assert(s.includes('v'+version),doc);
  assert(!s.includes('v'+version+'-rc.'),doc+' references an outdated release');
- assert.equal(s.split(prompt).length,2,doc+' must have one matching prompt');
+ if(doc==='START-HERE.md') assert.equal(s.split(prompt).length,2);
+ else {
+   assert(!s.includes(prompt) && s.includes('START-HERE.md#copy-the-ai-prompt'));
+   assert(s.split(/\s+/).length <= (doc==='README.md'?550:150));
+ }
 }
-const opening = '> We built this tool to the best of our ability and are sharing it in the hope that others find it useful. The source code is available for anyone to inspect, modify and improve under the accompanying license. It is provided as-is, without guarantees. You are responsible for evaluating its suitability for your needs and protecting your data.';
+const opening = '> We did our best to build something useful, and we hope it helps you. We share the code as is, without guarantees. Please decide whether it meets your needs. You are responsible for protecting your data. See the licenses and third-party notices.';
 assert.equal(read('README.md').split('\n\n')[1],opening);
-const intro = '## Download and open the blank viewer';
 const filename = 'LongitudinalHealthVisualizer-v'+version+'.html';
-function instructions(doc) {
- const content=read(doc);
- assert.equal(content.split(intro).length,2);
- const section=content.split(intro)[1].split('\n## ')[0].split('[Explore three fictional dashboards]')[0].trim();
- const prefix=doc.startsWith('docs/')?'../':'';
- assert(section.includes('[Download the blank viewer]('+prefix+'offline/'+filename+')'));
- assert(section.includes('`'+filename+'`'));
- assert.deepEqual([...section.matchAll(/^### Step (\d)/gm)].map(m=>m[1]),['1','2','3','4']);
- return section.replace('](../offline/','](offline/');
+for(const doc of ['README.md','START-HERE.md']){
+ const s=read(doc);
+ assert(s.includes('(offline/'+filename+')') && s.includes('`'+filename+'`'));
+ assert(s.includes('Download raw file') && s.includes('Guide me step by step'));
+ assert(s.includes('Export your records') && s.includes('Import the supported files') && s.includes('encrypts the imported data'));
+ assert(s.includes('automatic backups') && s.includes('no password reset'));
 }
-const tutorial=instructions('README.md');
-assert.equal(instructions('START-HERE.md'),tutorial);
-assert.equal(instructions('docs/quick-start.md'),tutorial);
-assert.ok(read('README.md').replace(opening+'\n\n','').replace(tutorial,'').indexOf(prompt) < 920);
-assert(read('README.md').indexOf('#copy-this-prompt-for-your-ai') < 650);
+assert(read('START-HERE.md').split('## Find your portal')[0].split(/\s+/).length<=600);
 for(const doc of ['resources/index.json','resources/portals.json']) assert.equal(JSON.parse(read(doc)).release,'v'+version);
 assert.equal(JSON.parse(read('resources/portals.json')).routes.length,10);
 for(const file of ['src/index.html','src/app.js']){

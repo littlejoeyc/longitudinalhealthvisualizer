@@ -76,7 +76,7 @@ async function run() {
     }
     assert.equal(control('Days on each side').value,'7');
     assert.match(control('Measurement').selectedOptions[0].textContent,/^Beta/);
-    assert.match(one('.ep-episode',dash).textContent,/Family confirmed.*35 calendar days.*Change between first results \+8 g/);
+    assert.match(one('.ep-episode',dash).textContent,/Family confirmed.*35 calendar days.*First eligible follow-up result minus first eligible acute result · \+8 g/);
   }
   function checkTreatment(restored) {
     tab('Medications');

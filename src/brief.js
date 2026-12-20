@@ -10,7 +10,7 @@ const Brief = (() => {
   const count = (n, name) => n + ' ' + name + (n === 1 ? '' : 's');
   const byDate = (a,b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time);
   const day = r => Date.parse(r.date + 'T00:00:00Z') / 86400000;
-  const exact = (r,meta) => r.status !== 'missing' && !/^[<>]/.test(r.value) && !Dimensions.conflict(r,meta);
+  const exact = (r,meta) => !meta.qualitative && r.status !== 'missing' && !!r.value && !/^[<>]/.test(r.value) && !Dimensions.conflict(r,meta);
   const tooLarge = 'This selection needs more space. Choose fewer entries or use Print brief for the detailed copy.';
 
   // Only suggest a single series. A saved question alone must not pull in
@@ -68,17 +68,17 @@ const Brief = (() => {
       return '<p class="info">A trend needs comparable, exact numeric results on two or more dates. See the table for the selected evidence.</p>';
     const first = points[0].r, last = points.at(-1).r;
     const values = points.map(p => +p.r.value);
-    const lo = Math.min(...values), hi = Math.max(...values);
+    const lo = values.reduce((a,b)=>Math.min(a,b)), hi = values.reduce((a,b)=>Math.max(a,b));
     const labels = [...new Set([hi,lo])].map(v => points[values.indexOf(v)].r.value);
     const left = Math.max(54, Math.max(...labels.map(s => s.length))*9 + 16);
     const x = r => (left + (628-left)*(day(r)-day(first))/(day(last)-day(first))).toFixed(2);
     const y = v => hi === lo ? 48 : (12 + 70*(hi-v)/(hi-lo)).toFixed(2);
-    const gap = Math.max(...points.slice(1).map(({r},i) => day(r) - day(points[i].r)));
+    const gap = points.reduce((m,{r},i)=>i ? Math.max(m,day(r)-day(points[i-1].r)) : m,0);
     const name = join([first.test,first.unit,Ledger.displaySource(first)]);
     const caption = 'Table rows ' + points.map(p=>p.n).join(', ') + ' · Longest interval between plotted dates ' + count(gap,'day');
     return `<figure><h2>${esc(name)}</h2>
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 116" role="img" aria-labelledby="chart-title chart-desc">
-<title id="chart-title">${esc(name)} by collection date</title>
+<title id="chart-title">${esc(name)} by recorded date</title>
 <desc id="chart-desc">${caption}. See the table for exact readings. Dots on the same date may overlap.</desc>
 ${labels.map(v => `<line x1="${left}" x2="628" y1="${y(v)}" y2="${y(v)}" stroke="#97aaa8"/>
 <text x="${left-12}" y="${+y(v)+4}" text-anchor="end">${esc(v)}</text>`).join('')}
@@ -125,10 +125,10 @@ footer { padding-top:7px; border-top:1px solid #90aaa7 }
     const status = qual ? 'Qualitative' : r.status;
     const issue = Dimensions.coding(r,meta).issue;
     const detail = join([r.specimen,r.code,r.panel,meta.method,meta.bodySite,meta.collected && meta.collected!==meta.effective && ("Specimen collected "+meta.collected)]);
-    const ref = r.low && r.high ? r.low+' – '+r.high : r.low ? 'Low '+r.low : r.high ? 'High '+r.high : '—';
+    const ref = r.low && r.high ? r.low+' – '+r.high : r.low ? 'Lower limit '+r.low : r.high ? 'Upper limit '+r.high : '—';
     return `<tr><th scope="row">${i+1}</th><td>${esc(r.date)}${small(r.time)}</td>
 <td><b>${esc(r.test)}</b>${small(detail)}</td>
-<td><b>${esc(reading)} ${esc(r.unit)}</b>${small(r.flag && 'Flag '+r.flag)}${small(issue)}${small(issue && meta.interpretation && 'Source interpretation: '+meta.interpretation)}</td>
+<td><b>${esc(reading)} ${esc(r.unit)}</b>${small(r.flag && 'Flag '+r.flag)}${small(issue)}${small(meta.unitCode && meta.unitCode!==r.unit && 'Unit label and code differ. Check original report.')}${small(issue && meta.interpretation && 'Source interpretation: '+meta.interpretation)}</td>
 <td>${esc(ref)}</td><td>${esc(Ledger.displaySource(r))}${small(status)}${revised ? '<strong>Revised entry</strong>' : ''}</td></tr>`;
   }
 
@@ -150,8 +150,10 @@ footer { padding-top:7px; border-top:1px solid #90aaa7 }
     const patient = data.patient || data.rows[0]?.patient;
     const fiction = demo || patient === 'Patient/Demo' ? 'Fictional demo' :
       Ledger.labeled(data) || Ledger.practiceAlias(patient) ? 'Fictional practice' : '';
+    const choice = suggestion?.choices?.find(c=>c.rows.length===selected.length && c.rows.every((r,i)=>r===selected[i]));
     const scope = !rows.length ? 'Questions and notes only' : join([
       (suggestion ? 'Latest matching results from '+suggestion.from : 'Selected results'),
+      choice && 'Latest '+rows.length+' of '+choice.total+' · '+(suggestion.dates ? suggestion.dates.join(' – ') : 'All dates'),
       count(rows.length,'result'), rows[0].date === rows.at(-1).date ? rows[0].date : rows[0].date + ' – ' + rows.at(-1).date]);
     const question = questions.length ? section('Questions for the specialist',questions) :
       section(suggestion?.question ? 'Question from My focus' : 'Suggested question',
@@ -166,9 +168,9 @@ footer { padding-top:7px; border-top:1px solid #90aaa7 }
 ${fiction ? '<strong>'+fiction+' · Invented example. Do not use for patient care.</strong>' : ''}
 <p class="intro">${esc(scope)}</p>
 ${question}
-${rows.length ? trend(data,rows) + `<table aria-label="Current results"><thead><tr>${['#','Observed / collected','Test and details','Result and unit','Reference','Source and status'].map(t=>'<th scope="col">'+t+'</th>').join('')}</tr></thead>
+${rows.length ? trend(data,rows) + `<table aria-label="Current results"><thead><tr>${['#','Recorded date','Test and details','Result and unit','Reference','Source and status'].map(t=>'<th scope="col">'+t+'</th>').join('')}</tr></thead>
 <tbody>${rows.map((r,i)=>result(r,i,revised(r),Ledger.meta(data,r))).join('')}</tbody></table>
-<p class="info">Only exact numbers from one comparable series are plotted. Missing, qualified and qualitative results stay in the table. Limits and flags come from the source. Revised entries omit earlier versions.</p>` : ''}
+<p class="info">When several series qualify on two or more dates, the chart shows one with the most eligible readings. Missing, qualified and qualitative results stay in the table. Limits and flags come from the source. Revised entries omit earlier versions.</p>` : ''}
 ${other.length ? section('Selected notes',other) : ''}
 <footer>${fiction ? fiction + ' · ' : ''}Partial record. ${notes.length ? 'Note dates may be approximate. ' : ''}Check gaps and corrections against original reports. Timing alone cannot establish cause. The alias, result comments and revision history are omitted.</footer>
 </main></body></html>`;

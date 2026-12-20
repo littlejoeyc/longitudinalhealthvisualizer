@@ -100,7 +100,7 @@ const Estimates = (() => {
   }
   function ageAt(origin,date) {
     if (!origin) return null;
-    requireInput(Intake.calendar(origin) && origin <= date,'Check the optional birth date against the collection dates.');
+    requireInput(Intake.calendar(origin) && origin <= date,'Check the optional birth date against the recorded dates.');
     const years = Number(date.slice(0,4)) - Number(origin.slice(0,4));
     return years - (date.slice(4) < origin.slice(4) ? 1 : 0);
   }
@@ -133,7 +133,7 @@ const Estimates = (() => {
       const value = scaled(r.value);
       const below = a !== null && value < a, above = b !== null && value > b;
       const distance = below ? a-value : above ? value-b : 0n;
-      entries.push({row:r,side:below ? 'Below' : above ? 'Above' : kind==='point' ? 'At target' : 'In range',
+      entries.push({row:r,side:below ? 'Below' : above ? 'Above' : kind==='point' ? 'At target' : kind==='min' ? 'Meets minimum' : kind==='max' ? 'Meets maximum' : 'In range',
         distance:Number(distance)/1e12,age:ageAt(birth,r.date)});
     }
     entries.sort((l,r)=>l.row.date.localeCompare(r.row.date));
@@ -202,12 +202,12 @@ const Estimates = (() => {
         targetKinds.get(kind.value)+' '+(kind.value==='min' ? low.value : high.value);
       output.replaceChildren(title('Documented target · '+measurements.get(series.value)+' · '+label+' '+result.unit,'h3'),
         line(join([n.date,n.source||n.author,start.value+' through '+end.value])),
-        line(entries.length+' eligible readings across '+days+' collection days · '+excluded+' unavailable in this period.'),
+        line(entries.length+' eligible readings across '+days+' recorded dates · '+excluded+' excluded in this period.'),
         line('Distance is the amount beyond the nearest applicable limit, or zero at the target or inside the range. '+
           'Readings on a date keep their record order. A shared date cannot establish which came first.'),body);
       function draw(page) {
-        const headers=['Collection','Reading','Position','Distance ('+result.unit+')'];
-        if (birth.value) headers.push('Age in years');
+        const headers=['Recorded date','Reading','Position','Distance ('+result.unit+')'];
+        if (birth.value) headers.push('Age in completed years');
         body.replaceChildren(table('Documented target comparisons',headers,
           entries.slice(page*20,page*20+20).map(e=>el('tr',{},
             cell(button(when(e.row),()=>x.detail(e.row),'quiet small')),cell(x.valueOf(e.row)),
@@ -221,7 +221,7 @@ const Estimates = (() => {
     box.append(field('Measurement',series),field('Dated care-plan source',note),source,
       div('grid two',field('Target type',kind),field('Exact unit in the care plan',unit)),limits,
       div('grid two',field('First day, included',start),field('Last day, included',end)),
-      ...(x.demo || x.data.ledger?.practice ? [] : [el('details',{},el('summary',{},'Optional age at each collection'),
+      ...(x.demo || x.data.ledger?.practice ? [] : [el('details',{},el('summary',{},'Optional age on each recorded date'),
         line('If helpful, enter the documented birth date to see completed years during this comparison only. It stays out of the saved record.'),
         field('Birth date (optional)',birth))]),
       check('I verified this target, unit, site, measurement method and full calendar days against the original care plan. The plan applies throughout the chosen period.',confirm),
@@ -274,10 +274,11 @@ const Estimates = (() => {
       for (const item of [confirmed,stable,assays]) item.addEventListener('change',()=>output.replaceChildren());
       pane.append(div('grid two',fields));
       if (kidney) pane.append(
-        line('CKiD U25 uses age and sex at collection. For a historical review, use only the documented context at that date. ' +
+        line('CKiD U25 uses age and sex at collection. This viewer accepts ages from 1.0 through 25.0 years, including fractions. For a historical review, use only the documented context at that date. ' +
           'Leave this blank during dialysis, acute kidney injury, changing kidney function or uncertain eligibility.', 'notice'),
         div('grid two',field('Age at collection in years, including fractions',age),field('Equation sex parameter',sex)),
         check('The care team confirmed stable mild-to-moderate chronic kidney disease and suitability of this equation at collection. No dialysis or acute kidney injury.',stable),
+        line('Check the assay method separately from standardization. '+[keys.includes('cr') && 'NIDDK recommends enzymatic creatinine testing in children when possible.', keys.includes('cys') && 'NIDDK recommends a nephelometric method for cystatin C.'].filter(Boolean).join(' ')),
         check('I verified the selected assay standards on the source report ('+
           [keys.includes('cr') && 'IDMS-traceable creatinine',keys.includes('cys') && 'IFCC-standardized cystatin C'].filter(Boolean).join(' and ')+').',assays));
       pane.append(check('I checked the person, measurements, units and date against the originals. The serum readings come from one draw.',confirmed),
@@ -292,7 +293,7 @@ const Estimates = (() => {
             output.replaceChildren(line(e.message,'error'));
             return;
           }
-          output.replaceChildren(title((kidney ? 'Estimated eGFR' : result.label)+' ≈ '+
+          output.replaceChildren(title((kidney ? 'Estimated kidney filtration (eGFR)' : result.label)+' ≈ '+
             (kidney ? Math.round(result.value) : +result.value.toPrecision(6))+' '+result.unit,'h3'),
             line(join([result.label,result.formula,result.version])),
             kidney ? line('Age '+result.age+' years · '+ result.sex + ' parameter. Estimates have uncertainty. Compare with the original report and ask the care team about differences.') :

@@ -10,7 +10,7 @@
 
 Keep real information out of the report, even in attachments. Exclude records, encrypted files, screenshots, personal filenames, logs, identifiers, credentials and passphrases. Never post a vulnerability in a public pull request, issue, discussion or comment.
 
-The project cannot recover a passphrase or review clinical records. For questions about a result, contact the reporting care team.
+The project cannot recover a file password or review clinical records. For questions about a result, contact the reporting care team.
 
 ## For maintainers
 

@@ -7,12 +7,12 @@ import sys
 import guide
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = '0.2.0-preview.11'
+VERSION = '0.2.0-preview.14'
 ARTIFACT = f'LongitudinalHealthVisualizer-v{VERSION}.html'
 MODULES = ('import.js', 'fhir.js', 'vault.js', 'chart.js', 'catalog.js', 'agent.js',
            'plot.js', 'analysis.js', 'trends.js', 'notebook.js', 'care.js', 'journey.js',
            'dimensions.js', 'ledger.js', 'withdraw.js', 'combine.js', 'package.js', 'metrics.js', 'episodes.js',
-           'estimates.js', 'treatments.js', 'localmap.js', 'insights.js', 'mobile.js', 'brief.js', 'protect.js', 'portable.js', 'onboarding.js', 'app.js')
+           'estimates.js', 'treatments.js', 'localmap.js', 'insights.js', 'mobile.js', 'brief.js', 'protect.js', 'portable.js', 'saving.js', 'onboarding.js', 'app.js')
 STYLES = ('style.css', 'plot.css', 'analysis.css', 'trends.css', 'notebook.css', 'care.css', 'journey.css',
           'episodes.css', 'insights.css', 'intake.css', 'mobile.css')
 
@@ -28,9 +28,21 @@ def render(gallery=False):
     html = text('index.html')
     script = "\n(function () {\n'use strict';\n" + '\n;\n'.join(
         text(f) for f in MODULES) + "\n})();\n"
+    if not gallery:
+        # Expose fixed module factories to the local worker without duplicating
+        # the reader code or executing text taken from an import.
+        for module in ('Fhir', 'Ledger', 'PackageReview'):
+            start = 'const ' + module + ' = (() => {'
+            if script.count(start) != 1:
+                raise ValueError('Reader factory changed')
+            prefix, body = script.split(start)
+            source, end = body.split('\n})();', 1)
+            script = (prefix + 'const make' + module + ' = () => {' + source +
+                      '\n};\nconst ' + module + ' = make' + module + '();' + end)
+        html = html.replace("frame-src 'none'", "frame-src 'none'; worker-src blob:")
     # Only editorial portal instructions are bundled. No patient or account inputs.
     import portals
-    routes = [{k:r[k] for k in ('name','formats','prerequisite','browser','app','next','expected','pending','stop','fallback')}
+    routes = [{k:r[k] for k in ('name','formats','prerequisite','browser','app','next','expected','pending','stop','fallback','update')}
               for r in portals.load()['routes']]
     token = '/*@@LOCAL_ROUTES@@*/ []'
     if script.count(token) != 1:
@@ -42,10 +54,10 @@ def render(gallery=False):
     marker = "/*@@PORTABLE_SHELL@@*/ ''"
     shell = html[:html.index('<div id="entry">')] + """<section class="panel stack locked-home">
         <p class="eyebrow">Private dashboard · Saved copy</p>
-        <h1>Unlock your medical dashboard</h1>
-        <p>Use the password for this file. If you saved a newer copy, open that download instead.</p>
+        <h1>Unlock your dashboard</h1>
+        <p>Use the password for this file. Check that this is the copy you want to update. Stop screen sharing before entering your password.</p>
         <div><button type="button" class="btn primary" data-action="unlock">Unlock dashboard</button></div>
-        <p class="muted">Changes are saved as new downloads. This file keeps its original contents.</p>
+        <p class="muted">Locked. After unlocking, enable AutoSave if available or save a new encrypted copy.</p>
       </section>
     </div>
     <div id="lhv-data" hidden>@@SEALED@@</div>
@@ -106,9 +118,13 @@ def build(destination):
 if __name__ == '__main__':
     if sys.argv[1:] == ['--sync-viewer-names']:
         import re
+        prompt = guide.source('PROMPT.txt')
+        (ROOT/'gallery/shared/PROMPT.txt').write_text(prompt, encoding='utf-8')
         for name in ('README.md', 'START-HERE.md', 'docs/quick-start.md'):
             original = guide.source(name)
             updated = re.sub(r'LongitudinalHealthVisualizer-v[0-9.]+-preview[.][0-9]+[.]html', ARTIFACT, original)
+            if name == 'START-HERE.md':
+                updated = re.sub(r'```text\n.*?```', lambda _: '```text\n' + prompt + '```', updated, flags=re.S)
             if original != updated:
                 (ROOT/name).write_text(updated, encoding='utf-8')
         sys.exit(0)

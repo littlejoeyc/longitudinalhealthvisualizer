@@ -8,7 +8,7 @@ const crypto = require('node:crypto').webcrypto;
 const source = ['import','catalog','dimensions','agent','withdraw','vault','ledger','fhir','combine','package']
   .map(name=>fs.readFileSync('src/'+name+'.js','utf8')).join('\n;\n');
 const {PackageReview:Review,Ledger,Vault} = vm.runInNewContext(source+'\n;({PackageReview,Ledger,Vault})',
-  {crypto,TextEncoder,TextDecoder,atob,btoa},{codeGeneration:{strings:false,wasm:false}});
+  {crypto,TextEncoder,TextDecoder,atob,btoa,DecompressionStream:globalThis.DecompressionStream,setTimeout},{codeGeneration:{strings:false,wasm:false}});
 const blank = () => ({rows:[],notes:[],history:[]});
 const issuer = 'https://fiction.example.invalid/r4', patient = 'Patient/Invented';
 const pack = (row={},meta={}) => ({
@@ -411,6 +411,13 @@ async function chronology() {
   altered.results[0].row.value='3';
   assert.equal((await run(corrected.next,altered)).stats.held,1);
   const second = {...initial,issuer:'Another test chart'};
+  const ranges=[{issuer,from:'',through:'2025-03-11'}];
+  const datedSource=Vault.record({...corrected.next,exports:ranges});
+  const migrated=(await run(datedSource,second)).next;
+  const reopenedDated=await Vault.open(await Vault.seal(migrated,'test export dates'),'test export dates');
+  assert.equal(JSON.stringify(reopenedDated.exports),JSON.stringify(ranges));
+  assert.equal(JSON.stringify((await run(reopenedDated,initial)).next.exports),JSON.stringify(ranges));
+  assert.throws(()=>Vault.record({...migrated,exports:[{issuer,from:'2025-03-12',through:'2025-03-11'}]}));
   const paired = (await run(blank(),initial,second,await update(last))).next;
   const repeated = await run(paired,renamed);
   assert.equal(repeated.next,paired);
@@ -436,6 +443,27 @@ async function chronology() {
   assert.equal(withdrawn.next.notes[0].status,'entered-in-error');
   assert(!withdrawn.next.notes[0].text.includes('Amended'));
   assert.equal(withdrawn.next.ledger.priorNotes.length,2);
+  const originalReport=await report('Original',first), amendedReport=await report('Amended',last);
+  const reversedReport=(await run(blank(),amendedReport,originalReport)).next;
+  assert.equal(reversedReport.ledger.priorNotes.length,1);
+  assert.match(reversedReport.ledger.priorNotes[0].note.text,/Original/);
+  assert.match(reversedReport.notes[0].text,/Amended/);
+  for (const order of [[0,1,2],[1,0,2],[2,0,1],[2,1,0],[1,2,0],[0,2,1]]) {
+    const versions=[originalReport,amendedReport,cancelled];
+    const retiredReport=(await run(blank(),...order.map(i=>versions[i]))).next;
+    assert.equal(retiredReport.notes[0].status,'entered-in-error');
+    assert.equal(retiredReport.ledger.priorNotes.length,2);
+    assert.equal((await run(retiredReport,...versions)).next,retiredReport);
+    const observations=[initial,await update(last),removed];
+    const late=(await run(blank(),...order.map(i=>observations[i]))).next;
+    assert.equal(late.rows.length,0);
+    assert.equal(late.history.length,2);
+    assert.equal(late.ledger.archives.length,2);
+    assert.equal((await run(late,...observations)).next,late);
+  }
+  const lateReopened=await Vault.open(await Vault.seal(reversedReport,'test report history'),'test report history');
+  assert.equal((await run(lateReopened,originalReport)).next,lateReopened);
+
   const demo = site=>Review.decode(JSON.stringify(observation({subject:{reference:'Patient/Fiction-'+site}})),
     {issuer:'https://'+site.toLowerCase()+'.example.invalid/fhir/R4'});
   const north=await demo('NorthPractice'),south=await demo('SouthPractice');
@@ -447,7 +475,57 @@ async function chronology() {
   await assert.rejects(run(corrected.next,south));
 }
 
+async function archives() {
+  const {execFileSync}=require('node:child_process');
+  const make=(names,method=0)=>execFileSync('python3',['-B','-c',`
+import io,sys,zipfile
+out=io.BytesIO()
+with zipfile.ZipFile(out,'w',compression=int(sys.argv[1])) as zip:
+ for path in sys.argv[2:]: zip.writestr(path,sys.stdin.buffer.readline())
+sys.stdout.buffer.write(out.getvalue())
+`,String(method),...names],{input:names.map(()=>JSON.stringify(pack())+'\n').join('')});
+  const current=()=>true;
+  const expand=raw=>Review.expandFiles([new Blob([raw])],current);
+  const paths=['records/one.json','records/two.json'];
+  const [one,two]=await expand(make(paths));
+  assert.match(one.name,/one.json$/);
+  const checked=await run(blank(),...await Promise.all([one,two].map(async entry=>
+    Review.decode(await Review.readJson(entry,current),{}))));
+  assert.equal(checked.next.rows.length,1);
+  assert.equal(checked.stats.unchanged,1);
+  const compressed=(await expand(make(paths,8)))[0];
+  let supportsRaw=false;
+  try {supportsRaw=!!new DecompressionStream('deflate-raw');} catch {}
+  if (supportsRaw) assert.equal(await Review.readJson(compressed,current),JSON.stringify(pack())+'\n');
+  const changed=make(paths);
+  changed[30+paths[0].length+5]^=1;
+  await assert.rejects(Review.readJson((await expand(changed))[0],current),/checksum/);
+  for(const bad of ['a.pdf','a.csv','records/../a.json','/a.json','records/two.JSON','inner.zip'])
+    await assert.rejects(expand(make([paths[1],bad])));
+  await assert.rejects(expand(make(paths).subarray(0,-1)));
+  const mixed=await Review.expandFiles([new Blob([make(paths)]),new Blob([JSON.stringify(pack())])],current);
+  assert.equal(mixed.length,3);
+  await assert.rejects(Review.expandFiles([new Blob(['{}']),new Blob([make(['one.json','two.pdf'])])],current),/non-JSON/);
+  const excess=make(paths,8);
+  const central=excess.indexOf(Buffer.from('504b0102','hex'));
+  excess.writeUInt32LE(512*1024*1024+1,central+24);
+  await assert.rejects(expand(excess),/Expanded files exceed/);
+  const compressedLie=make(paths,8);
+  compressedLie.writeUInt32LE(2,central+24);compressedLie.writeUInt32LE(2,22);
+  const invalid=(await expand(compressedLie))[0];
+  await assert.rejects(Review.readJson(invalid,current));
+  const encrypted=make(paths);
+  encrypted[encrypted.indexOf(Buffer.from('504b0102','hex'))+8]|=1;
+  await assert.rejects(expand(encrypted),/unencrypted/);
+  await assert.rejects(Review.expandFiles(new Array(5001).fill(new Blob(['{}'])),current),/5,000/);
+  await assert.rejects(Review.expandFiles([{size:2**31+1}],current),/2 GiB/);
+  const many=' '.repeat(1024*1024-1)+'µ';
+  assert.equal(await Review.readJson(new Blob([many]),current),many);
+  await assert.rejects(Review.readJson(new Blob([new Uint8Array([255])]),current),/UTF-8/);
+}
+
 (async()=>{
+  await archives();
   await files();
   await ambiguous();
   await reusedVersions();

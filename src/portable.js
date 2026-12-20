@@ -14,8 +14,8 @@ const Portable = (() => {
   function safe(text) {
     // Strictly inert characters. Vault.open independently authenticates the
     // complete canonical envelope and validates the result before any use.
-    if (typeof text !== 'string' || text.length > 64 * 1024 * 1024 ||
-        !text.startsWith('{"format":"lhv-1",') || /[^a-zA-Z0-9+/=,:{}"-]/.test(text)) fail();
+    if (typeof text !== 'string' || text.length > 768 * 1024 * 1024 ||
+        !/^\{"format":"lhv-[12]",/.test(text) || /[^a-zA-Z0-9+/=,:{}"-]/.test(text)) fail();
     return text;
   }
   function extract(file) {

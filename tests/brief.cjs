@@ -59,7 +59,9 @@ assert.equal(suggested.choices.length,1);
 assert.equal(suggested.choices[0].total,7);
 assert.deepEqual(Array.from(suggested.choices[0].rows),rows.slice(1,7));
 const draft = Brief.report(data,suggested.choices[0].rows,[],false,suggested);
-assert.ok(draft.includes('DoNotPrintSavedQuestion') && !draft.includes('DoNotPrintSource') && !draft.includes('2023-01-01'));
+assert.ok(draft.includes('DoNotPrintSavedQuestion') && !draft.includes('DoNotPrintSource') && !draft.includes('23:56:00-08:00'));
+assert.match(draft,/Latest 6 of 7 · 2023-01-01 – 2026-04-06/);
+assert.doesNotMatch(draft,/<td>2023-01-01|0\.00<\/b>/); // Window start only, never the excluded reading.
 assert.equal(Brief.suggest({...data,focus:{...data.focus,keys:[]}},[key]).choices.length,0);
 const f = Brief.suggest({...data,focus:undefined},[key],['2023-01-01','2023-01-02']);
 assert.equal(f.choices[0].rows.length,2);
@@ -90,6 +92,14 @@ for (const output of [Brief.report(conflicted,[item],[],false), Vault.report([it
   assert.match(output,/ObservationInterpretation\|H/);
 }
 assert.equal(JSON.stringify(item),original);
+const mixed = Ledger.apply({rows:[],notes:[],history:[]},{...pkg,results:[{
+  row:{...pkg.results[0].row,low:''},meta:{...pkg.results[0].meta,unitCode:'mg/dL',method:'Example method',
+  collected:'2022-12-31T23:00:00Z',effective:'2023-01-01T23:56:00-08:00'}}]});
+const warning = Brief.report(mixed,mixed.rows,[],false);
+assert.match(warning,/Unit label and code differ/);
+assert.match(warning,/Upper limit 9/);
+assert.match(warning,/Example method/);
+assert.match(warning,/Specimen collected 2022-12-31/);
 const repaired = Vault.repair(data,rows[0],{...rows[0],date:'2022-12-31'});
 const corrected = Brief.report(repaired,[repaired.rows[0]],[],false);
 assert.match(corrected,/Revised entry/);

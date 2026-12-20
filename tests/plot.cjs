@@ -443,4 +443,45 @@ for(const [start,disruption,end,lo,hi,topic,duration] of [
     });
   }
 }
+// Dense overviews must never interpolate between retained points, change
+// the time window, drop table access, or suggest all results are plotted.
+{
+  const dates = ['1926-01-01','2025-12-31'];
+  const n = 2000;
+  const start = Date.parse(dates[0]), span = Date.parse(dates[1])-start;
+  const samples = Array.from({length:n}, (_,i) => {
+    const date = new Date(start + span*i/(n-1)).toISOString().slice(0,10);
+    if (i === 111) return row(date,'999',limits);
+    if (i === 112) return row(date,'-99',limits);
+    if (i === 113) return row(date,'<4',limits);
+    if (i === 114) return row(date,'3',{...limits,status:'corrected',flag:'H'});
+    if (i === 115) return row(date,'',{status:'missing'});
+    return row(date,'2',limits);
+  });
+  const history = group(samples);
+  const dense = plot([history],dates,{advanced:true,domain:dates,onRange:()=>{}});
+  const visible = dense('point');
+  assert.ok(visible.length <= 96*11);
+  assert.match(root.textContent,/Overview only/);
+  assert.equal(dense('link').length,0);
+  assert.equal(dense('band').length,0);
+  assert.equal(dense('flag').length,1);
+  assert.equal(dense('corrected').length,1);
+  assert(dense('rug')[0].children.length <= 1201);
+  for (const i of [0,111,112,113,114,115,n-1]) {
+    const marker = visible.find(p => p.attrs['aria-label'].includes(samples[i].date));
+    assert.ok(marker);
+    marker.fire('keydown',{key:'Enter'});
+    assert.equal(opened,samples[i]);
+  }
+  let sourceRows;
+  context.resultsTable = rows => { sourceRows=rows; return el('table'); };
+  root.all().find(e=>e.name==='button' && e.textContent.includes('View all '+n)).attrs.click();
+  assert.equal(sourceRows.length,n);
+  assert(sourceRows.every((r,i)=>r===samples[n-1-i]));
+  delete context.resultsTable;
+  const close = plot([history],[samples[100].date,samples[119].date]);
+  assert.equal(close('point').length,20);
+  assert.doesNotMatch(root.textContent,/Overview only/);
+}
 console.log('Plot checks passed.');

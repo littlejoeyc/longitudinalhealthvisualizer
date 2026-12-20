@@ -154,7 +154,7 @@ const Analysis = (() => {
   }
 
   const concise = value => String(+value.toPrecision(6));
-  const rLabel = r => r === null ? '—' : (Math.round(r * 1000) / 1000).toFixed(3);
+  const rLabel = r => r === null ? '—' : '≈ ' + r.toFixed(3);
   const name = (x, s) => x.join([s.first.test, s.first.unit || 'No unit']);
   const source = (x, s) => x.join([s.first.source, s.first.specimen, s.first.code, s.first._meta?.method, s.first._meta?.bodySite, s.first._meta?.issuer,
     s.first._meta?.unitCode && s.first._meta.unitCode !== s.first.unit && 'Check unit code ' + s.first._meta.unitCode]);
@@ -222,7 +222,8 @@ const Analysis = (() => {
   }
 
   function axis(values) {
-    const lo = Math.min(...values), hi = Math.max(...values);
+    let lo = Infinity, hi = -Infinity;
+    for (const value of values) { lo = Math.min(lo,value); hi = Math.max(hi,value); }
     if (lo === hi) return {ticks:[[50, String(lo)]], position:() => 50};
     const middle = (lo + hi) / 2;
     const roomy = concise(lo) !== concise(middle) && concise(hi) !== concise(middle);
@@ -298,12 +299,15 @@ const Analysis = (() => {
         pairs.length > 0 && button('View all pairs', () =>
           x.modal('Paired readings', pairsTable(x, a, b, pairs), true), 'small')),
       pairs.length>0 && pairs.length<10 && line('Only '+count(pairs.length,'pair')+
-        '. A single visit can change the pattern. These points cannot show what caused a change.','notice'),
+        '. One pair can change the pattern.','notice'),
+      pairs.length > 0 && r===null && line(pairs.length<3 ? 'Pearson r needs at least three pairs.' : 'Pearson r is unavailable because at least one test has no variation.'),
+      pairs.length > 0 && line('Both tests can change over time. A correlation cannot establish cause. A rounded value of 1.000 or −1.000 can hide small differences.'),
       skipped > 0 && el('details', {}, el('summary', {}, count(skipped, 'date') + ' skipped'),
         el('ul', {}, Object.entries(reasons).map(([reason, n]) =>
           el('li', {}, reason + ' · ' + count(n, 'date'))))),
-      pairs.length > 0 && scatterPlot(x, a, b, pairs),
-      pairs.length > 0 && line('Choose a dot for both results. A number on a dot counts dates with the same values. Use arrow keys to move between dots.'),
+      pairs.length > 1500 && line('The calculation uses every eligible pair. Choose View all pairs for exact values or narrow the dates to 1,500 pairs or fewer to see the scatter plot.', 'notice'),
+      pairs.length > 0 && pairs.length <= 1500 && scatterPlot(x, a, b, pairs),
+      pairs.length > 0 && pairs.length <= 1500 && line('Each pair comes from a matched date. Choose a dot for both results. A number on a dot counts dates with the same values. Use arrow keys to move between dots.'),
       !pairs.length && line('Try another pair or a wider date range.'),
       x.state.trends?.advanced && pairs.length > 0 && pairsTable(x, a, b, pairs));
   }
@@ -360,7 +364,7 @@ const Analysis = (() => {
     return div('stack an-panel', title('Pearson correlation', 'h3'),
       line('Choose a cell to inspect its scatter plot. Each cell counts matched pairs (n) and dates skipped.'),
       table(x, 'Pearson correlation matrix', ['Test', ...items.map(s => heading(x, s))], body),
-      line('A dash marks the same test or an unavailable correlation. Values range from −1 for opposite directions to +1 for the same direction.'));
+      line('A dash marks the same test or an unavailable correlation. At +1 all pairs lie on a rising straight line. At −1 they lie on a falling straight line.'));
   }
 
   function heatmap(x, items) {
@@ -372,14 +376,16 @@ const Analysis = (() => {
     function cell(s, i, date) {
       const rows = s.days.get(date);
       if (!rows) return el('td', {'aria-label':'No entry'}, '—');
+      if (rows.length > 20) return el('td', {}, x.button('View all ' + rows.length + ' readings',
+        () => x.modal(s.first.test + ' · ' + date, x.resultsTable([...rows]), true), 'small'));
       return el('td', {}, rows.map(row => {
         const cls = exact(row) ? 'an-shade-' + Math.round(scales[i].position(+row.value) / 25) : '';
         return reading(x, row, cls, rows.length > 1);
       }));
     }
     return div('stack an-panel', div('row between', title('Readings by date', 'h3'),
-      line(n + ' shaded · ' + skipped + ' unshaded')),
-      line('Stronger shading means a higher reading within that column and date range. Color carries no clinical judgment.'),
+      line(n + ' eligible for shading · ' + skipped + ' excluded')),
+      line('Compare color within one column. Darker means a higher reading in this date range. Color carries no clinical judgment.'),
       line('A dash means no entry. Text, missing values, bounds, unknown sources and code conflicts stay unshaded. Choose a reading to see the report details.'),
       paged(x, dates, batch => table(x, 'Readings by date', ['Date', ...items.map(s => heading(x, s))],
         batch.map(date => el('tr', {}, el('th', {scope:'row'}, date), items.map((s, i) => cell(s, i, date)))))));
@@ -420,11 +426,11 @@ const Analysis = (() => {
     if (!items.some(s => s.rows.length)) return line('No results for these tests in this window. Try All or change the dates.');
     if (mode === 'heatmap') return heatmap(x, items);
     if (mode === 'distribution') return div('stack an-panel', title('Frequency of readings', 'h3'),
-      line('Each exact result counts once. Text, missing results, bounds, unknown sources and code conflicts are skipped. Bar lengths compare counts within a test. Choose a bar to see dates and values.'),
+      line('Each eligible reading counts. Five readings on one date count five times here. Changes uses one median per date for baselines. Text, missing results, bounds, unknown sources and code conflicts are skipped. Bar lengths compare counts within a test. Choose a bar to see dates and values.'),
       div('an-dists', items.map((s, i) => histogram(x, s, i))));
     if (items.length < 2) return line('Choose Compare and select at least two tests for paired readings.');
     return div('stack an-panel', mode === 'correlation' ? correlation(x, items) : scatter(x, items),
-      line('A pair requires one entry per test on the same date, two exact readings, identical recorded times and matching sources and issuers. Timing details and body sites must agree, as must methods for the same test. Matching timestamps alone cannot prove a shared draw. Unknown times and the generic “FHIR import” source are excluded.'),
+      x.el('details',{},x.el('summary',{},'How dates are matched'),line('Dates with repeated entries are skipped. A pair requires one entry per test on the same date, two exact readings, identical recorded times and matching sources and issuers. Timing details and body sites must agree, as must methods for the same test. Matching timestamps alone cannot prove a shared draw. Unknown times and the generic “FHIR import” source are excluded.')),
       line('Pearson r describes a straight-line relationship. This viewer shows r only for at least three pairs with variation in both tests. Two varying pairs always give +1 or −1. Few pairs or shared time trends can be misleading. A correlation cannot establish cause.'));
   }
   return Object.freeze({view, series, compare, distribution, example, focusLabels});

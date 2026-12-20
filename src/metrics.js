@@ -220,20 +220,34 @@ const Metrics = (() => {
     const fraction = date.utc.match(/\.(\d+)/)?.[1] || '';
     return {clock:'utc', time:BigInt(Date.parse(base+'Z')) * 1000000n + BigInt(fraction.padEnd(9,'0'))};
   }
+  function eligibleValue(row,meta,date) {
+    let x = fixed(row.value);
+    const reason = meta.qualitative ? 'Qualitative result' : row.status === 'missing' ? 'Missing result'
+      : !['final','corrected'].includes(row.status) ? 'Unverified result'
+      : !date ? 'Missing recorded date' : !row.unit ? 'No unit'
+      : x === null ? 'Qualified or nonnumeric result'
+      : meta.unitCode && meta.unitCode !== row.unit ? 'Unit and unit code differ'
+      : Dimensions.coding(row,meta).issue || (!row.source || /^FHIR import$/i.test(row.source) ? 'Unknown source' : '');
+    if (reason) x = null;
+    return {x,reason};
+  }
+
+  // A position chart only needs each visible reading's own reference.
+  // Avoid building rolling windows for every other series in the record.
+  const references = Object.freeze({
+    get(row) {
+      const {x} = eligibleValue(row,row._meta || {},calendar(row));
+      return {reference:interval(row,x)};
+    }
+  });
+
   function compute(rows, metaFor = r => r._meta) {
     const series = new Map(), output = new Map();
     const metadata = new Map(rows.map(row => [row, metaFor(row) || {}]));
     const gaps = Dimensions.gaps(rows, r=>metadata.get(r));
     for (const row of rows) {
       const meta = metadata.get(row), date = calendar(row);
-      let x = fixed(row.value);
-      const reason = meta.qualitative ? 'Qualitative result' : row.status === 'missing' ? 'Missing result'
-        : !['final','corrected'].includes(row.status) ? 'Unverified result'
-        : !date ? 'Missing collection date' : !row.unit ? 'No unit'
-        : x === null ? 'Qualified or nonnumeric result'
-        : meta.unitCode && meta.unitCode !== row.unit ? 'Unit and unit code differ'
-        : Dimensions.coding(row,meta).issue || (!row.source || /^FHIR import$/i.test(row.source) ? 'Unknown source' : '');
-      if (reason) x = null;
+      const {x,reason} = eligibleValue(row,meta,date);
       const result = {version, row, eligible:x !== null, reason, calendar:date,
         reference:interval(row,x), windows:{}, previous:null, previousReading:null, daily:null};
       output.set(row,result);
@@ -252,5 +266,5 @@ const Metrics = (() => {
     for (const grouped of series.values()) compareDays(grouped);
     return output;
   }
-  return Object.freeze({compute, inputs, calendar, version, spans:Object.freeze(spans)});
+  return Object.freeze({compute, references, inputs, calendar, version, spans:Object.freeze(spans)});
 })();

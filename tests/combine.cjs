@@ -78,7 +78,10 @@ async function bulk() {
   const initial = await stage(empty(),a,b);
   parity(initial.pkg);
   assert.equal(initial.entries.filter(e => e.simultaneous).length,2);
-  const opened = await reopen(initial.apply());
+  const windows = [{issuer:a.issuer,from:'',through:'2025-01-31'},
+    {issuer:b.issuer,from:'2024-12-31',through:'2025-01-31'}];
+  const opened = await reopen({...initial.apply(),exports:windows});
+  assert.equal(JSON.stringify(opened.exports),JSON.stringify(windows));
   assert.equal(opened.rows.length,2);
   assert.equal(opened.notes.length,8);
   assert.equal(new Set(opened.rows.map(r => Ledger.series(opened,r))).size,2);
@@ -102,6 +105,7 @@ async function bulk() {
   const another = await stage(corrected,chart('Aardvark','Patient/test-B'));
   parity(another.pkg);
   const expanded = await reopen(another.apply());
+  assert.equal(JSON.stringify(expanded.exports),JSON.stringify(windows));
   assert.equal(expanded.patient,opened.patient);
   assert.equal(expanded.rows.length,3);
   assert.equal(Ledger.meta(expanded,expanded.history[0]).issuer,b.issuer);

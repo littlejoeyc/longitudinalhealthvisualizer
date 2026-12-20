@@ -94,8 +94,19 @@ for(const extra of [{note:' \n\u200b=SUM(2,3)'},{code:'＋command'},{flag:'@test
   assert.throws(()=>Insights.resultsCsv({rows:[{...basic[0],...extra}]}),/formula-like text/);
 const largeNote='界'.repeat(2000);
 const oversized=Array.from({length:700},(_,i)=>({...basic[0],panel:'Set '+i,note:largeNote}));
-assert.throws(()=>Insights.resultsCsv({rows:oversized}),/4 MiB.*No partial/);
+assert.equal(Intake.csv(Insights.resultsCsv({rows:oversized})).length,700);
+const tiny=vm.runInNewContext(source.replace('bytes>256*1024*1024','bytes>4096')+'\n;Insights',{TextEncoder});
+assert.throws(()=>tiny.resultsCsv({rows:oversized}),/256 MiB.*No partial/);
 const limit=Array.from({length:5000},(_,i)=>({...basic[1],panel:'Set '+i}));
 assert.equal(Intake.csv(Insights.resultsCsv({rows:limit})).length,5000);
-assert.throws(()=>Insights.resultsCsv({rows:[...limit,basic[0]]}),/5,000/);
+assert.equal(Intake.csv(Insights.resultsCsv({rows:[...limit,basic[0]]})).length,5001);
+// Force the large-record path for a small, unambiguous oracle. Its answers
+// must match the full-table computation even after switching units and back.
+const lazy=vm.runInNewContext(source.replaceAll('rows.length>15000','rows.length>1')+'\n;Insights',{TextEncoder});
+assert.equal(lazy.csv(data),exported);
+for(const mixed of [data.rows,[...data.rows,{...data.rows[0],unit:'mg/L'}]]) {
+  const selected={rows:mixed,notes:[]};
+  const complete=Insights.metrics(selected), indexed=lazy.metrics(selected);
+  for (const row of [...mixed,mixed[0]]) assert.equal(JSON.stringify(indexed.get(row)),JSON.stringify(complete.get(row)));
+}
 console.log('Analytical export, safe CSV round trip, recovery, limits, source links and private fields checked.');

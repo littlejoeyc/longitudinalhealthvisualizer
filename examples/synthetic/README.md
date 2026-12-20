@@ -4,13 +4,13 @@ Every date, measurement, interval, flag, source and note was invented from scrat
 
 ## Explore the built-in demo
 
-Open the demo to view seven fictional collection dates from February 2024 through August 2025. The alias is `Patient/Demo`. Each of six series has seven rows. There are 40 exact results, one missing result and one upper limit. The demo also includes nine dated notes, five medication reviews and one superseded result. The medication examples use invented names.
+In a blank viewer, choose **Import medical records**. Select [example.csv](example.csv) alone and choose **Preview demo**. Explore six series over seven dates from February 2024 through August 2025. Of 42 rows, 40 have exact results, one is missing and one has an upper bound.
 
 | Try this | What to check |
 | --- | --- |
 | Find creatinine | The January 2025 result carries a supplied H flag. |
 | Look up Hgb | The October 2024 hemoglobin carries a supplied L flag. |
-| Inspect potassium | The August 2024 sample has no value. The April 2025 result changed from 4.7 to 4.1 mmol/L. Only 4.1 belongs in the active series. |
+| Inspect potassium | The August 2024 sample has no value. The April 2025 result is 4.1 mmol/L. |
 | Search for UACR | The October 2024 urine result reads `<8` mg/g. The value cannot be plotted as an exact 8. |
 | Compare height and calcium | Height has no reference interval. Calcium includes invented limits. |
 
@@ -18,8 +18,8 @@ Open the demo to view seven fictional collection dates from February 2024 throug
 
 The app reserves `Patient/Demo` for fictional data. Importing either file opens a read-only example. Leave that example before opening the other one. You cannot add results, edit values or combine the files in this profile.
 
-- [example.csv](example.csv) contains the 42 current rows and their comments. The notes, medication reviews and the superseded potassium value appear only in the built-in demo.
-- [observation.json](observation.json) contains one FHIR Observation for cystatin C at 0.84 mg/L. Its collection time includes a time zone, and its reference interval has two invented limits.
+- [example.csv](example.csv) contains the 42 current rows and comments. Separate developer fixtures exercise notes, medication reviews and a superseded result.
+- Leave the CSV example before selecting [observation.json](observation.json). Its single FHIR Observation reports cystatin C at 0.84 mg/L with two invented limits. The observation time includes a time zone. The file supplies no separate specimen collection time.
 
 ## Check duplicate and conflict handling
 

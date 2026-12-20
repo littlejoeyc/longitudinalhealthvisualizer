@@ -11,8 +11,8 @@ Choose **Compare with a documented care target**. This is an arithmetic check of
 1. Select one measurement series. Check the original name, specimen, method, source, code and unit.
 2. Select the dated clinical entry that documents the care team's goal. Read the full text and confirm it against the original. The entry must have a source or author, and its date must be on or before the first chosen day. The viewer cannot establish whether the goal was approved, changed or withdrawn.
 3. Enter the exact value, inclusive range, minimum or maximum and the matching reported unit. Use only the full calendar days documented as applicable, including both endpoint dates. Stop before a later change. A strict inequality, partial-day change or uncertain period is outside this tool's scope.
-4. If useful, enter a birth date to display completed years on each collection date. The viewer compares calendar month and day, so February 29 advances on March 1 during a non-leap year. This optional input is temporary and never feeds the U25 estimates.
-5. Verify the selections and choose **Compare with documented target**. Select a collection date to inspect its source. Change an input to clear the comparison.
+4. If useful, enter a birth date to display completed years on each recorded date. The viewer compares calendar month and day, so February 29 advances on March 1 during a non-leap year. This optional input is temporary and never feeds the U25 estimates.
+5. Verify the selections and choose **Compare with documented target**. Select a recorded date to inspect its source. Change an input to clear the comparison.
 
 The table keeps each eligible draw and counts distinct days separately. It shows the unsigned distance from a single value, or the amount beyond the applicable limit. Distance is zero at the target or anywhere inside the documented bounds. Boundaries count as included. For a one-sided target, zero means the stated limit was met. No severity or treatment decisions follow from the distances. The [measurement eligibility rules](metrics.md) apply. Measurements from other series or outside the period are left out entirely. The unavailable count covers excluded rows in the selected series and period.
 
@@ -31,6 +31,8 @@ For these calculations the project deliberately supports a narrow set of records
 - All calculated numbers are approximations. A blank or unavailable estimate is a reason to check the documentation. It says nothing about disease severity.
 
 ## CKiD U25
+
+[NIDDK](#methods-and-public-references) recommends enzymatic creatinine measurement. IDMS traceability alone cannot identify the assay method. Check with the laboratory if the method is unclear.
 
 Use the care team's guidance for applicability. The tool requires confirmation of stable mild-to-moderate chronic kidney disease and suitability of the equation at the time of collection. Leave the estimate blank during dialysis, acute kidney injury, unstable kidney function or any uncertainty. These checks require a person's review. The viewer cannot determine those facts from a list of results.
 

@@ -64,7 +64,7 @@ const Agent = (() => {
     check(shape(wrapper,['format','engine','package','labels']) && wrapper.format==='lhv-agent-1' &&
       engines.includes(wrapper.engine));
     const {package:pkg,engine,labels} = wrapper;
-    check(pkg?.format==='lhv-intake-1' && Array.isArray(pkg.results) && pkg.results.length<=15000 &&
+    check(pkg?.format==='lhv-intake-1' && Array.isArray(pkg.results) && pkg.results.length<=1000000 &&
       Array.isArray(labels) && labels.length<=pkg.results.length);
     const rows = new Map(), refs = new Map(), output = new Map(), seen = new Set();
     if (pkg.origins) for (const item of pkg.origins.entries) {

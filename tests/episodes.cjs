@@ -149,7 +149,7 @@ const x = {
 };
 const ui = Episodes.view(x);
 assert.equal(ui.withClass('ep-card').length,1);
-assert.match(ui.text,/Change -3.5 u/);
+assert.match(ui.text,/Last minus first eligible reading within visit · -3.5 u/);
 assert.match(ui.text,/1 visit left out/);
 assert.match(ui.text,/Check follow-up/);
 assert.match(ui.text,/2 of 6 linked/);
@@ -360,7 +360,7 @@ assert.equal(detail,linkedRows[0]);
 linkedUI.button('Confirm pair').attrs.onclick();
 assert.equal(pairState.episodes.pairs.get('ed'),'clinic');
 assert.equal(changes,1);
-assert.match(linkedUI.text,/Change between first results -0.35 u/);
+assert.match(linkedUI.text,/First eligible follow-up result minus first eligible acute result · -0.35 u/);
 linkedUI.nodes.find(n=>n.attrs.label==='Days on each side').attrs.onchange({target:{value:'1'}});
 assert.match(linkedUI.text,/Family confirmed.*6 calendar days from start/);
 const laterVisit = linkedUI.nodes.find(n=>n.attrs.label?.startsWith('Later visit for '));

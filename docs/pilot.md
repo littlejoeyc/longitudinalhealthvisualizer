@@ -4,7 +4,9 @@ Use invented exports only. Participation is voluntary. Do not collect names, scr
 
 ## Devices
 
-Use a desktop browser, physical iPhone and tablet. Record OS, browser, file-manager path and version. Open the local HTML from Downloads, then through the browser where supported. Distinguish a static preview from a running viewer. Repeat in a private, disconnected test session. Test keyboard-only operation, a screen reader, 200 percent zoom, touch scrolling, focus after deselection, print preview and portrait layout. Verify same-day removal names, return focus and a readable table without using color. Check the OS picker, a deliberate wrong file, retry, verification and reopening after quitting. Mark blocked tasks and retain their denominators.
+Keep a separate device checklist for desktop, physical iPhone and tablet. Record OS and browser versions and a generic route such as Downloads → browser. Omit personal paths and device identifiers. Distinguish a static preview from a running viewer. Repeat offline in a private session. Test keyboard navigation, a screen reader, 200 percent zoom, touch scrolling, focus after deselection, print preview and portrait layout. Check same-day removal labels, return focus and table readability without color. Try the system picker, a wrong file, retry, verification and reopening after quitting.
+
+Count a blocked start as an incomplete attempt in the denominator for that task and household. Report refusals separately from attempts. The target below is proposed. No results have been collected.
 
 ## Households
 
