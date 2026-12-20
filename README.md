@@ -2,15 +2,13 @@
 
 ## Guide me step by step
 
-**[Read the V13 guide](START-HERE.md)** or **[get the offline viewer](offline/LongitudinalHealthVisualizer-v0.2.0-preview.11.html)** to follow along. The built-in guide helps you find your portal export, check your files and create one password-protected HTML dashboard per person. No AI account is required.
+**[Read the V13 guide](START-HERE.md)** to find your portal export, check your files and save one password-protected dashboard per person. No AI account is required.
 
-1. On GitHub, choose **Download raw file** on the viewer page.
-2. Open the downloaded HTML file in a full desktop browser and choose **Guide me step by step**.
-3. Try **Practice a protected save** with a fictional note, or follow the guide with your own supported files offline.
+1. [Get the offline viewer](offline/LongitudinalHealthVisualizer-v0.2.0-preview.11.html) and choose **Download raw file**.
+2. Open it in a desktop browser and choose **Guide me step by step**.
+3. Try **Practice a protected save** with a fictional note or use your own supported files offline.
 
-Keep records and passwords out of chat. Use online AI for directions only.
-
-**[Explore three fictional dashboards](https://longitudinal-health-visualizer.pages.dev/)** in the read-only gallery. Keep personal details out of it.
+[Explore three fictional dashboards](https://longitudinal-health-visualizer.pages.dev/) in the read-only gallery.
 
 ## Copy this prompt for your AI
 
