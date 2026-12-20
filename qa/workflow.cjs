@@ -339,9 +339,9 @@ async function practice(html,url,offline=false) {
 
    const isolated=()=>{
      assert(!d.querySelector('input[type=file],input[type=password]'));
-     const actions=[...d.querySelectorAll('[data-action=new],[data-action=open],[data-action=rehearsal]')];
+     const actions=[...d.querySelectorAll('[data-action=guide],[data-action=new],[data-action=open],[data-action=rehearsal]')];
      if(offline) {
-       assert.deepEqual(actions.map(b=>b.dataset.action).sort(),['new','open','rehearsal']);
+       assert.deepEqual(actions.map(b=>b.dataset.action).sort(),['guide','new','open','rehearsal']);
        for(const b of actions) assert(home.contains(b) && !!b.closest('[hidden]')===home.hidden);
      } else {
        assert(!actions.length);
@@ -351,7 +351,7 @@ async function practice(html,url,offline=false) {
        assert(!notice.closest('[hidden]'));
      }
      assert(![...d.querySelectorAll('button')].some(b=>!actions.includes(b) &&
-       ['My focus','Import medical records','Open encrypted file','Practice a protected save','Save encrypted file','Add data','Export all results',
+       ['My focus','Guide me step by step','Import medical records','Open encrypted file','Practice a protected save','Save encrypted file','Add data','Export all results',
          'Export for re-import','Export comparison','Correct result','Add note','Edit note','Add a visit question',
          'Link to a visit','Change visit link','Choose mapping file'].includes(b.textContent.trim())));
    };

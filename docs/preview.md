@@ -1,10 +1,14 @@
-# V12.2 review build · v0.2.0-preview.10
+# V13 review build · v0.2.0-preview.11
 
 Start with START-HERE.html in the extracted kit on a desktop browser. The hosted gallery is for fictional examples only. Keep all private files outside the kit, repository and synced folders.
 
 [LOINC notice and license, section 10.1](https://loinc.org/kb/license#:~:text=This%20material%20contains%20content%20from%20LOINC) · [Public project](https://github.com/littlejoeyc/longitudinalhealthvisualizer)
 
 ## What changed
+
+V13 adds an offline guide for new dashboards and updates. It uses the same file readers and encryption as direct import. Ten portal examples and a records-office request help locate downloads. The guide uses fixed local instructions and does not access accounts, run a model or contact a server. Sign in separately. Menus and file availability vary.
+
+## Retained protections
 
 - Check revisions with different timestamp fields before relying on them. Inspect the original if a measurement was held. Older exports may have omitted a collection site. Reimport from the source to restore missing details.
 - Check the specimen collection site as well as the observation site. Resolve contradictory test labels, identifiers or interpretations with the source. A blank statistic can mean that the comparison was withheld.

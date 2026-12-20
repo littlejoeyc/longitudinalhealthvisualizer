@@ -1,6 +1,6 @@
 # Bring results, visits and notes into one record
 
-**v0.2.0-preview.10 · EHR files**
+**v0.2.0-preview.11 · EHR files**
 
 1. In the offline viewer, choose **Import medical records** → **EHR files**. To update a dashboard you created and trust, open the latest verified HTML file directly, unlock it privately and choose **Add data** → **EHR files**.
 2. Select one or more [FHIR R4 JSON exports](fhir.md#coverage), prepared packages or [local agent handoffs](local-agent.md) for **one person**. The viewer checks them automatically and can combine [multiple providers](multi-source.md) in memory.

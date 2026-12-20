@@ -9,7 +9,7 @@ import re
 import build
 
 # Update only after reviewing the new practice build and testing its read-only UI.
-REVIEWED_SHA256 = 'fa168c21b8cc3d9bad1702cab716b57e658cfd98b04e1d7b54adb1cb2a3a5a6c'
+REVIEWED_SHA256 = '286522375c5bd9f5e499036976c0835e9a0a7ff7c74ed12b46d15f47d84b42b3'
 REPOSITORY = 'https://github.com/littlejoeyc/longitudinalhealthvisualizer'
 NOTICE = 'https://loinc.org/kb/license#:~:text=This%20material%20contains%20content%20from%20LOINC'
 

@@ -57,3 +57,25 @@
   .intake-totals { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .intake-total:nth-child(3) { border-left: none; }
 }
+
+/* Offline setup shares the viewer's theme and native keyboard controls. */
+.guide-progress ol { list-style:none; display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:.4rem; margin:.25rem 0; padding:0; }
+.guide-progress li { font-size:.84rem; color:var(--muted); border-top:4px solid var(--line); padding-top:.25rem; }
+.guide-progress .reached { border-color:var(--teal); }
+.guide-progress [aria-current] { font-weight:750; color:var(--ink); }
+.guide-choice { display:grid; grid-template-columns:1fr auto; gap:.2rem .9rem; text-align:left; padding:1rem; font:inherit; background:var(--faint); color:var(--ink); border:1px solid var(--edge); border-radius:.85rem; cursor:pointer; }
+.guide-choice b { grid-column:2; grid-row:1/3; align-self:center; font-size:1.4rem; color:var(--teal); }
+.guide-choice span { color:var(--muted); font-size:.94rem; }
+.guide-choice:hover,.guide-choice:focus-visible { background:var(--tint); border-color:var(--teal); }
+.guide-choice:focus-visible { outline:3px solid var(--focus); outline-offset:2px; }
+.guide-flow select { width:100%; min-width:0; max-width:100%; }
+.guide-directions,.guide-files { background:var(--faint); padding:1rem; border-radius:.8rem; overflow-wrap:anywhere; margin:0; }
+.guide-directions h3,.guide-steps { margin:0; }
+.guide-steps { padding-left:1.3rem; }
+.guide-steps li+li,.guide-files li+li { margin-top:.5rem; }
+.guide-files ol { padding-left:1.35rem; }
+.guide-files bdi { font-weight:bold; }
+.guide-request summary { cursor:pointer; font-weight:650; }
+@media(max-width:480px){.guide-progress ol{gap:.17rem}.guide-progress li{font-size:.7rem;overflow-wrap:anywhere}.guide-choice{padding:.8rem}}
+
+.guide-request textarea { width:100%; margin:.6rem 0; resize:vertical; }

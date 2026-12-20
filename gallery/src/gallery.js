@@ -59,9 +59,9 @@ const Gallery = (() => {
         div('gallery-source', repository(el, 'View on GitHub')),
         el('h1', {id:'welcome-title'}, 'Your medical records, ', el('em', {}, 'one offline dashboard.'))),
       div('gallery-start',
-        el('p', {}, 'Ask your AI assistant to use this open-source GitHub project to organize visits, lab results and notes. ',
+        el('p', {}, privateActions ? 'The built-in guide helps you find your records, check your files and save a private copy. No account or AI service is needed. ' : 'Try the fictional stories here. For your own records, get the offline viewer from GitHub and choose Guide me step by step. ',
           'Create one password-protected HTML file per person. The viewer encrypts the saved record with AES-256-GCM. Check where your browser saves downloads. Synced folders and automatic backups may create extra copies. Keep every copy private and store the password separately. Original exports and visit summaries need their own protection. Check for updated guidance before making a new file.'),
-        div('row', copy, button('View prompt', () => showPrompt(x, prompt)),
+        div('row', privateActions?.guide, copy, button('View prompt', () => showPrompt(x, prompt)),
           privateActions && el('a', {class:'gallery-jump', href:'#offline-viewer'},
             'Use your files', el('span', {'aria-hidden':'true'}, ' ↓'))),
         el('p', {class:'muted'}, privateActions ? 'Use a full desktop browser. ' : 'This site shows fictional cases only. Use the offline viewer in a full desktop browser for your own files. ', 'Use online AI for directions only. Keep records and passwords out of chat.')));
@@ -72,7 +72,7 @@ const Gallery = (() => {
       el('h2', {}, heading), el('p', {}, text), action);
     return el('section', {class:'gallery-guide', id:'offline-viewer', tabindex:'-1', 'aria-label':'Using the offline viewer'},
       step('Start with your EHR export',
-        'Download your electronic health record from your patient portal. In the offline viewer, choose FHIR JSON files or a package prepared by a trusted local assistant.',
+        'Use the guide for help finding a download in your portal. Already have files? Choose Import medical records in the offline viewer for a direct file check.',
         privateActions?.import),
       step('One file per person',
         'Check that the records belong to the same person before combining them. To add new records, reopen that person’s verified dashboard and choose Add data.',

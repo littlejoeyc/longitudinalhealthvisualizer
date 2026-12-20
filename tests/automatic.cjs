@@ -329,6 +329,18 @@ async function undatedRevision() {
 async function panelAndClockEvidence() {
   const stamp=n=>'2025-02-0'+(n===2?1:n)+'T15:00:00Z';
   const orders=([a,b,c])=>[[a,b,c],[a,c,b],[b,a,c],[b,c,a],[c,a,b],[c,b,a]];
+  const repeated = await Promise.all([0,1,2].map(i=>fhir(observation({
+    status:i?'corrected':'final',meta:{versionId:i?'b':'a',lastUpdated:stamp(i?3:1)},
+    valueQuantity:{value:i?2:1,unit:'u'},issued:i===2?stamp(3):undefined
+  }))));
+  for(const seq of orders(repeated)){
+    const {next}=await run(blank(),...seq);
+    assert.equal(next.rows[0].value,'2');
+    assert.equal(Ledger.meta(next,next.rows[0]).issued,stamp(3));
+    assert.equal((await run(next,...seq)).next.rows[0].value,'2');
+    const prefix=(await run(blank(),...seq.slice(0,2))).next;
+    assert.equal((await run(prefix,seq[2])).next.rows[0].value,'2');
+  }
   for (const ids of [[undefined,undefined,undefined],['a','a','b']]) {
     const series=await Promise.all(ids.map((versionId,i)=>fhir(observation({
       valueQuantity:{unit:'u',value:i===2?3:1},status:i===2?'corrected':'final',

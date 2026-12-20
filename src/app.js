@@ -482,7 +482,7 @@ const Client = (() => {
     const suffix = Array.from(bytes, n => n.toString(16).padStart(2, '0')).join('');
     return (Ledger.labeled(data) ? 'fictional-practice-record-' : 'record-') + suffix + (dataOnly ? '.lhv' : '.html');
   }
-  function saveFile(importMessage = '') {
+  function saveFile(importMessage = '', guided = false) {
     if (!active || demo) return;
     if (!globalThis.crypto?.subtle || !globalThis.crypto?.getRandomValues) {
       modal('Encryption unavailable', div('stack',
@@ -499,7 +499,8 @@ const Client = (() => {
       if (!current()) return;
       const contents = backup ? sealed : await Portable.wrap(sealed);
       return () => verifyDownload(contents, filename.textContent, backup);
-    }, div('protection-step', icon('shield'), '1 of 2 · Save a private copy'),
+    }, guided && line('Step 5 of 5 · Protect and verify your dashboard','eyebrow'),
+    div('protection-step', icon('shield'), '1 of 2 · Save a private copy'),
     typeof importMessage === 'string' && importMessage && line(importMessage, 'notice'),
     line('Pause screen sharing and remote control. This viewer encrypts your record on your device.'),
     line('Your download is one password-protected HTML file. Open it in a browser to explore your record offline. Each save makes a new copy.'),
@@ -1082,7 +1083,7 @@ const Client = (() => {
     line(fhir ? 'One person per file. Full records can be up to 16 MiB, with at most 5,000 current results and 1,000 clinical entries per FHIR file. Use JSON, not a ZIP.'
       : 'One person per record. UTF-8 files up to 4 MiB. A record can hold up to 5,000 current results. The viewer skips uncertain matches.'));
   }
-  function stageFlatFile(text, fhir) {
+  function stageFlatFile(text, fhir, guide) {
     if (Ledger.labeled(data)) throw Error('Use a matching fictional package for updates to this practice record.');
     if (!fhir) Insights.checkCsvHeader(text);
     let rows;
@@ -1107,11 +1108,11 @@ const Client = (() => {
     }
     checkAlias(rows[0].patient);
     const stage = data.ledger ? Ledger.stage(data,rows) : Intake.stage(data.rows, rows);
-    return () => confirmFlatFile(stage, fhir);
+    return () => confirmFlatFile(stage, fhir, guide);
   }
   // Flat files cannot prove revision order. Admit only unambiguous new
   // rows. Keep the source record unchanged when a file repeats a result.
-  function confirmFlatFile(entries, fhir) {
+  function confirmFlatFile(entries, fhir, guide) {
     const alerts = Intake.analyze(data,entries);
     const additions = entries.filter(e => e.kind==='new' && !alerts.has(e)).map(e=>e.row);
     const same = entries.filter(e => e.kind==='duplicate').length;
@@ -1123,6 +1124,8 @@ const Client = (() => {
     const dates = entries.map(e => e.row.date).sort();
     const period = dates[0] === dates.at(-1) ? dates[0] : dates[0] + ' to ' + dates.at(-1);
     const summary = div('stack intake-summary',
+      guide && guide.header(4),
+      guide && line('This file provides results only. Check the chart, dates and skipped entries before importing. Notes and visit details need separate records.'),
       div('intake-charts stack',line(fhir ? 'Basic FHIR results' : 'CSV results','eyebrow'),
         title(patient,'h3'),line(join([count(entries.length,'result'), period])),
         line(join(sources.slice(0,3))),sources.length > 3 && el('details',{},
@@ -1135,18 +1138,23 @@ const Client = (() => {
       const next = {...data,rows:[...data.rows,...additions],patient};
       validateSize(next);
       Vault.record(next);
-      return () => saveFile(commit(next,'trends',totals+'.',additions[0]));
+      return () => saveFile(commit(next,'trends',totals+'.',additions[0]),!!guide);
     },summary,check('I checked that the results and any open record belong to the same person.',confirm))
       : div('stack',summary,line('The current record is unchanged.'),button('Done',dismiss,'primary'));
     modal('Confirm results file',content,true);
   }
 
-  function addData(initial = 'package') {
+  function guidedImport() {
+    if (demo || galleryOnly || remoteCopy || (!active && savedPage) || !encryptionAvailable()) return;
+    Onboarding.start(context(),active,openFile,actions.rehearsal);
+  }
+  function addData(initial = 'package', guide = null) {
     if (demo) return;
     const drafts = new Map();
     function show(mode) {
       const back = () => show(mode);
-      const packageContext={...context(),readFile,pager,checkAlias,validateSize,stageFlatFile,
+      const packageContext={...context(),readFile,pager,checkAlias,validateSize,guide,
+          stageFlatFile:(raw,basic)=>stageFlatFile(raw,basic,guide),
           enrich: (next,wrappers) => {
             const prior = next.agentLabels || [];
             const labels = Agent.prune(next,[...wrappers.flatMap(w=>Agent.verify(w)),...prior,...Agent.suggest(next)]);
@@ -1164,7 +1172,7 @@ const Client = (() => {
               '. Counts describe import activity across files. Check the original reports for omissions.' +
               (lost ? ' Recheck your saved tests.' : ''));
             if (data.focus) restoreFocus();
-            saveFile(message);
+            saveFile(message,!!guide);
           }};
       if (!drafts.has(mode)) drafts.set(mode, mode === 'manual' ? manualForm(null, back)
         : mode === 'package' ? PackageReview.inputForm(packageContext)
@@ -1183,6 +1191,8 @@ const Client = (() => {
       modal(active ? 'Add data' : heading,
         div('stack intake-flow',
           !available && line('This browser cannot save encrypted files here. Open the app in a browser with Web Crypto before entering private records.', 'notice'),
+          main && guide && guide.header(3),
+          main && !guide && !Ledger.labeled(data) && button('Guide me step by step',guidedImport,'small'),
           !main && methods,
           !active && !main && available && line('Keep a separate dashboard for each person. Save an encrypted copy before leaving. There is no autosave.', 'notice'),
           draft), true);
@@ -1940,7 +1950,7 @@ const Client = (() => {
       return;
     }
     modal('About this tool', div('stack',
-      line('Longitudinal Health Visualizer · v0.2.0-preview.10', 'eyebrow'),
+      line('Longitudinal Health Visualizer · v0.2.0-preview.11', 'eyebrow'),
       title('One offline dashboard per person', 'h3'),
       line('No account or portal connection is needed. Only open records on a trusted device. Download a new password-protected dashboard after changes. Lock closes the record and clears this page.'),
       title('Reading the charts', 'h3'),
@@ -1954,6 +1964,7 @@ const Client = (() => {
       div('actions', button('Done', dismiss, 'primary'))));
   }
   const actions = {
+    guide: guidedImport,
     new: () => { if (!active && !galleryOnly && !savedPage && encryptionAvailable()) addData(); },
     demo: () => {
       if (!active) {
@@ -1994,6 +2005,7 @@ const Client = (() => {
     if (galleryOnly) byId('main').append(Gallery.privacy({el}));
     (galleryOnly ? byId('main') : welcome).append(attribution());
     const privateActions = galleryOnly || remoteCopy ? undefined : {
+      guide: document.querySelector('[data-action="guide"]'),
       import: document.querySelector('[data-action="new"]'),
       open: document.querySelector('[data-action="open"]'),
       protect: document.querySelector('[data-action="rehearsal"]')
