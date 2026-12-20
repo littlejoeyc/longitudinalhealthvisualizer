@@ -306,6 +306,11 @@ async function practice(html,url,offline=false) {
  const {dom,d,event,errors,requests,downloads,dialog,dash,one,click,tab,wait,brief,medication,compare,scatter,history}=screen(html,url,1366);
  try {
    const home=one('#welcome');
+   if (!offline) {
+     const notice=one('.project-notice',d);
+     assert.equal(notice.textContent,fs.readFileSync('README.md','utf8').split('\n\n')[1].slice(2));
+     assert(notice.compareDocumentPosition(home) & 4);
+   }
    if(!offline){
      const guideLink=one('a[href$="/blob/main/START-HERE.md"]',home);
      assert.equal(guideLink.rel,'noreferrer');

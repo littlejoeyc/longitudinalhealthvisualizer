@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: 0BSD
 """Build a local gallery from reviewed examples through the same package and viewer."""
+from html import escape
 import json
 import subprocess
 import sys
@@ -71,7 +72,20 @@ def adapt(html, script, style, module, hosted=True):
     script = script.replace(marker, gallery + marker)
     art = ''.join('<template id="art-'+k+'">'+read(k+'.svg')+'</template>' for k in CASES)
     if hosted:
-        html = html[:html.index('<div id="welcome">')] + '<div id="welcome"></div>\n    ' + html[html.index('<div id="dashboard"'):]
+        # Keep the public introduction identical to the opening README quote.
+        quote = (ROOT/'README.md').read_text('utf-8').split('\n\n', 2)[1]
+        if not quote.startswith('> ') or '\n' in quote:
+            raise ValueError('Expected one opening README statement')
+        notice = '<p class="project-notice">' + escape(quote[2:]) + '</p>'
+        style += """
+.project-notice {
+  margin: 1.15rem 0 0; padding: .85rem 1.15rem;
+  background: var(--faint); color: var(--ink); border-inline-start: 3px solid var(--teal);
+  font-size: .98rem; line-height: 1.55; text-wrap: pretty;
+}
+main:has(#welcome[hidden]) .project-notice { display: none; }
+"""
+        html = html[:html.index('<div id="welcome">')] + notice + '<div id="welcome"></div>\n    ' + html[html.index('<div id="dashboard"'):]
         html = html.replace('<title>Longitudinal Health Visualizer</title>', '<title>Practice gallery · Fictional records</title>')
         html = html.replace('Works offline', 'Fictional examples').replace('About this tool', 'About these examples')
     html = html.replace('<div id="welcome">', art+'<div id="welcome">')

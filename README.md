@@ -1,5 +1,7 @@
 # Longitudinal Health Visualizer
 
+> We built this tool to the best of our ability and are sharing it in the hope that others find it useful. The source code is available for anyone to inspect, modify and improve under the accompanying license. It is provided as-is, without guarantees. You are responsible for evaluating its suitability for your needs and protecting your data.
+
 ## Guide me step by step
 
 **[Read the V13 guide](START-HERE.md)** to find your portal export, check your files and save one password-protected dashboard per person. No AI account is required.
