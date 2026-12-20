@@ -107,9 +107,9 @@ run();
 assert.match(v.text,/Check the person/);
 v.nodes.filter(n=>n.attrs.type==='checkbox').forEach(n=>n.checked=true);
 run();
-assert.match(v.text,/Estimated eGFR/);
+assert.match(v.text,/Estimated kidney filtration \(eGFR\)/);
 years.events.input();
-assert.doesNotMatch(v.text,/Estimated eGFR/);
+assert.doesNotMatch(v.text,/Estimated kidney filtration \(eGFR\)/);
 assert.equal(JSON.stringify(x.data),before);
 console.log('U25 age boundaries, precision, source and specimen checks, explicit selection and temporary outputs passed.');
 
@@ -135,6 +135,8 @@ for (const [kind,expected] of [['point',[0.1,0,0.1]],['min',[0.1,0,0]],['max',[0
   const comparison = Estimates.target(record,{...spec,kind,birth:''});
   assert.deepEqual(Array.from(comparison.entries.slice(0,3),e=>e.distance),expected);
   assert.equal(comparison.entries[0].age,null);
+  if (kind==='min') assert.equal(comparison.entries[1].side,'Meets minimum');
+  if (kind==='max') assert.equal(comparison.entries[1].side,'Meets maximum');
 }
 assert.equal(Estimates.target(record,{...spec,start:'2020-04-06'}).entries.length,0);
 for (const patch of [{note:{...note}},{start:'2020-03-31'},{birth:'2020-04-02'},{series:'unrelated'},
@@ -193,8 +195,8 @@ set('Birth date (optional)','2010-04-03');
 v.nodes.find(n=>n.attrs.type==='checkbox').checked=true;
 const compare = v.nodes.find(n=>n.tag==='button' && n.text==='Compare with documented target').attrs.run;
 compare();
-assert.match(v.text,/6 eligible readings across 5 collection days/);
-assert.match(v.text,/Age in years/);
+assert.match(v.text,/6 eligible readings across 5 recorded dates/);
+assert.match(v.text,/Age in completed years/);
 set('Lower value, included','0.5');
 assert.doesNotMatch(v.text,/eligible readings/);
 compare();

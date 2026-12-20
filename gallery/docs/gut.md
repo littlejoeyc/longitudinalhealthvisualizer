@@ -1,4 +1,4 @@
-# Crohn’s disease | Does less pain mean healing?
+# Crohn’s disease | How do my symptoms compare with my test results?
 
 This fictional history follows a child from an evaluation for cramps in February 2016 through a visit at age 17 in April 2026. All people, reports, intervals and treatment decisions are invented. The example shows one possible course. It cannot predict how a child will do or establish which treatment caused a change.
 
@@ -26,7 +26,7 @@ The stool marker was still high. The October 13 report and October 17 follow-up 
 
 ## What the counts mean
 
-There are 129 encounters and 2,567 numeric laboratory components on 70 dates. They come from 70 timed blood collections and 28 timed stool collections. Blood and serum tests from the same collection share a time. A hospital draw and an evening recheck on May 15 are separate. Several days have both blood and stool results. The record gives no count of needle sticks or tubes.
+The dashboard shows 130 encounters, including a separate emergency assessment before admission, and 2,567 numeric laboratory components on 70 dates. They come from 70 timed blood collections and 28 timed stool collections. Blood and serum tests from the same collection share a time. A hospital draw and an evening recheck on May 15 are separate. Several days have both blood and stool results. The record gives no count of needle sticks or tubes.
 
 | Panel or group | Numeric components |
 | --- | ---: |
@@ -42,7 +42,7 @@ A laboratory component may be an index calculated from other results on the same
 
 ### Keep the original evidence distinct
 
-The generator retains all five series at the 28 dates in the earlier example, including the April 11, 2023 gap in stool calprotectin. The missing entry has no collection time or numeric value. The lab amended the July 10 hemoglobin from 11.3 to 10.3 g/dL. The original is in the history only. The 11.3 g/dL on January 10, 2024 is a different draw. The earlier summary omitted drug names. The expanded example adds fictional source notes, drug decisions, explicit sample times and selected laboratory intervals. It uses serum for C-reactive protein and whole blood for the blood count. The family’s weekly log remains a separate source.
+The generator retains all five series at the 28 dates in the earlier example, including the April 11, 2023 gap in stool calprotectin. The missing entry has no collection time or numeric value. In the practice history, the earlier July 10 hemoglobin entry shows 11.3 g/dL in a comment. Its numeric field is empty. The corrected 10.3 g/dL counts once. The 11.3 g/dL on January 10, 2024 is a different draw. The earlier summary omitted drug names. The expanded example adds fictional source notes, drug decisions, explicit sample times and selected laboratory intervals. It uses serum for C-reactive protein and whole blood for the blood count. The family’s weekly log remains a separate source.
 
 The dates of treatment decisions, collection, reporting and follow-up can differ. A later note may explicitly refer back to an earlier encounter. Gaps between readings carry no assumed values. The invented laboratory flags describe individual reports. They cannot define treatment goals or the importance of a finding.
 

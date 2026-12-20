@@ -10,7 +10,7 @@ These examples show how to read a record. They cannot predict a child’s course
 
 ## What was authored
 
-The table counts individual results in the current practice packages. A coded result has a source test identifier, coding system, method, specimen and unit. Some coded results have no reported interval. Some uncoded results have one.
+The table counts the three finished cases. The kit contains four files because the digestive case includes a second version for practicing a correction. Count only the corrected version here. A coded result has a source test identifier, coding system, method, specimen and unit. Some coded results have no reported interval. Some uncoded results have one.
 
 | Example | Coded results | Lab results with both limits | Explicit flags |
 | --- | ---: | ---: | ---: |
@@ -21,7 +21,7 @@ The table counts individual results in the current practice packages. A coded re
 
 The fictional clinic and hospital labs and Center B provide selected serum chemistry, C-reactive protein, hemoglobin and platelet results. The structured details follow whole series, including the hospital sodium draws and the C-reactive protein reports. A transfer-day report with no collection time still identifies the assay. The Crohn’s correction exercise keeps the same test identity while withholding the disputed number.
 
-The [practice generator](../scripts/enrich_demo.py) adds these details while preparing the three fictional packages. It leaves the original gallery source tables untouched. Personal imports never use it. The viewer retains supplied codes, signals when local verification is absent and keeps each source, specimen, method and unit separate. See [how to check dimensions](dimensions.md) and [how to review a local match](localmap.md).
+The [practice generator](../scripts/enrich_demo.py) adds these details while preparing the fictional packages. It leaves the original gallery source tables untouched. Personal imports never use it. The viewer retains supplied codes, signals when local verification is absent and keeps each source, specimen, method and unit separate. See [how to check dimensions](dimensions.md) and [how to review a local match](localmap.md).
 
 ## How to read the intervals and flags
 

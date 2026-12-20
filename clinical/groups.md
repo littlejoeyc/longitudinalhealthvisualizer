@@ -1,6 +1,6 @@
 # Find a result across specialties
 
-Start with the report's exact wording. If the lab used another name, try a search below. **Other** keeps unfamiliar labels visible. The group menu shows only groups present in the record. A test can match several searches and still has one group.
+Search for the test name on your report. If you cannot find it, try a name below. **Other** keeps unfamiliar labels visible. The group menu shows only groups present in the record. A test can match several searches and still has one group.
 
 | Browse under | Try searching for | What to check on the report |
 | --- | --- | --- |

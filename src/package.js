@@ -142,6 +142,9 @@ const PackageReview = (() => {
     if (outcome === 'updated' && e.disputed) return 'resolve';
     if (outcome === 'updated' && e.localLink) return 'replace-linked';
     if (outcome === 'updated' || outcome === 'withdrawn') return 'replace';
+    // A withdrawal remains authoritative even when its matching evidence
+    // arrives later. Never restore that evidence to the current chart.
+    if (e.lateReading && outcome==='older') return 'archive-withdrawn';
     if (e.kind !== 'conflict') return 'keep';
     if (e.type === 'result') {
       // Preserve distinct versions even when the measurement matches
@@ -151,6 +154,8 @@ const PackageReview = (() => {
           e.meta.issued !== e.priorMeta.issued) return 'archive';
     } else if (outcome === 'older' && medication(e.prior) && e.prior.source === e.row.source &&
         e.prior.status !== 'entered-in-error' && !e.prior.review && !e.row.review) return 'archive-medication';
+    else if (outcome==='older' && e.row.source===e.prior.source && e.row.kind===e.prior.kind &&
+        !e.prior.review && !e.row.review) return 'archive-earlier';
     return 'keep';
   }
 
@@ -246,6 +251,7 @@ const PackageReview = (() => {
   async function decode(raw, options) {
     // Only use the package parser for package material. FHIR needs its own
     // decimal-preserving decoder, including when the JSON is deeply nested.
+    if (/^\s*\{\s*"resourceType"\s*:/.test(raw)) return Fhir.parse(raw,options);
     let doc;
     try { doc = Ledger.parse(raw); }
     catch (err) {
@@ -282,8 +288,158 @@ const PackageReview = (() => {
     return () => confirm(x,plan);
   }
 
+  // Read only local JSON members. Never extract paths, open nested archives,
+  // trust MIME types or skip unsupported members. All lengths are bounded
+  // before expansion, then rechecked while reading the actual output.
+  const MiB = 1024*1024, maxFiles = 5000, maxBatch = 2048*MiB, maxJson = 512*MiB;
+  const crcTable = Uint32Array.from({length:256},(_,n)=>{
+    for (let i=0;i<8;i++) n = (n>>>1) ^ ((n&1) ? 0xedb88320 : 0);
+    return n;
+  });
+  const checkZip = (ok,message) => {
+    if (!ok) throw Error(message || 'Incomplete or unsupported ZIP. Choose original JSON files from a trusted export instead.');
+  };
+  async function zipEntries(file,current,remaining) {
+    const view = async (start,len)=>{
+      checkZip(start>=0 && len>=0 && start+len<=file.size);
+      return new DataView(await file.slice(start,start+len).arrayBuffer());
+    };
+    const u16 = (d,i)=>d.getUint16(i,true), u32 = (d,i)=>d.getUint32(i,true);
+    const tailLength=Math.min(file.size,65557), tail=await view(file.size-tailLength,tailLength);
+    let end=-1;
+    for (let i=tailLength-22;i>=0;i--) {
+      if (u32(tail,i)===0x06054b50 && i+22+u16(tail,i+20)===tailLength) {
+        checkZip(end===-1);
+        end=i;
+      }
+    }
+    checkZip(end>=0 && !u32(tail,end+4));
+    const count=u16(tail,end+10), length=u32(tail,end+12), offset=u32(tail,end+16);
+    checkZip(count && count===u16(tail,end+8) && count<=maxFiles && length<=16*MiB &&
+      offset+length===file.size-tailLength+end);
+    const directory=await view(offset,length), entries=[], names=new Set();
+    let pos=0, expanded=0;
+    for (let n=0;n<count;n++) {
+      checkZip(pos+46<=length && u32(directory,pos)===0x02014b50 && !u16(directory,pos+34));
+      const flags=u16(directory,pos+8), method=u16(directory,pos+10), crc=u32(directory,pos+16),
+        compressed=u32(directory,pos+20), size=u32(directory,pos+24), span=u16(directory,pos+28),
+        start=u32(directory,pos+42), mode=(u32(directory,pos+38)>>>28);
+      const next=pos+46+span+u16(directory,pos+30)+u16(directory,pos+32);
+      checkZip(next<=length && span>0 && span<=1024 && start+30+compressed<=offset);
+      checkZip((method===0 || method===8) && !(flags & ~0x080e) && (method || compressed===size),
+        'Use an unencrypted ZIP containing stored or deflated JSON files, or choose the original JSON files individually.');
+      const bytes=new Uint8Array(directory.buffer,pos+46,span);
+      checkZip((flags & 0x800) || bytes.every(b=>b<128));
+      const name=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(bytes);
+      const folder=name.endsWith('/');
+      const path=(folder ? name.slice(0,-1) : name).normalize('NFC').toLowerCase();
+      checkZip(!names.has(path) && !/[\\:\x00-\x1f\x7f-\x9f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/.test(path) &&
+        path.split('/').every(s=>s && s!=='.' && s!=='..') && (!mode || mode===(folder?4:8)));
+      names.add(path);
+      if (folder) checkZip(!size && !crc && compressed===(method===8 ? 2 : 0));
+      else {
+        checkZip(path.endsWith('.json') && size>0,
+          'This ZIP includes an empty or non-JSON file. Use only JSON exports here. For XDM ZIP, use the trusted offline preparation kit. No files were imported.');
+        expanded+=size;
+        checkZip(size<=maxJson && expanded<=remaining,
+          'Expanded files exceed the 512 MiB JSON or 2 GiB selection limit. Request smaller exports.');
+      }
+      entries.push({name,folder,start,size,crc,method,flags,compressed,bytes});
+      pos=next;
+    }
+    checkZip(pos===length && expanded>0);
+    const files=[];
+    entries.sort((a,b)=>a.start-b.start);
+    let expected=0;
+    for (const {name,folder,start,size,crc,method,flags,compressed,bytes} of entries) {
+      if (!current()) return [];
+      checkZip(start===expected);
+      const local=await view(start,30+bytes.length);
+      checkZip(u32(local,0)===0x04034b50 && u16(local,6)===flags && u16(local,8)===method &&
+        u16(local,26)===bytes.length && bytes.every((b,i)=>local.getUint8(i+30)===b));
+      const begin=start+30+bytes.length+u16(local,28);
+      expected=begin+compressed;
+      checkZip(expected<=offset);
+      const matches=(d,i)=>u32(d,i)===crc && u32(d,i+4)===compressed && u32(d,i+8)===size;
+      if (flags&8) {
+        const descriptor=await view(expected,16);
+        const skip=u32(descriptor,0)===0x08074b50 ? 4 : 0;
+        checkZip(matches(descriptor,skip));
+        expected+=12+skip;
+      } else checkZip(matches(local,14));
+      if (folder && method===8) checkZip(u16(await view(begin,2),0)===3);
+      if (!folder) files.push({name:(file.name || 'Archive')+' → '+name,size,crc,method,
+        member:file.slice(begin,begin+compressed)});
+    }
+    checkZip(expected===offset);
+    return files;
+  }
+
+  async function expandFiles(files,current) {
+    if (files.length>maxFiles) throw Error('Choose up to 5,000 files per selection.');
+    if (files.reduce((n,f)=>n+f.size,0)>maxBatch) throw Error('Choose up to 2 GiB per selection.');
+    const output=[];
+    let total=0;
+    for (const f of files) {
+      if (!current()) return [];
+      const zip=/\.zip$/i.test(f.name||'') || (await f.slice(0,4).text()).startsWith('PK\x03\x04');
+      let expanded;
+      try { expanded=zip ? await zipEntries(f,current,maxBatch-total) : [f]; }
+      catch (err) { throw Error('File '+(files.indexOf(f)+1)+' · '+err.message); }
+      for (const item of expanded) {
+        total+=item.size;
+        if (output.length>=maxFiles || total>maxBatch || item.size>maxJson)
+          throw Error('Choose up to 5,000 files, 512 MiB per JSON and 2 GiB together after expansion.');
+        output.push(item);
+      }
+    }
+    return output;
+  }
+
+  async function readJson(f,current) {
+    const blob=f.member || f;
+    const decoder=new TextDecoder('utf-8',{fatal:true});
+    const parts=[];
+    let bytes=0, crc=0xffffffff, lastYield=Date.now();
+    const append=chunk=>{
+      bytes+=chunk.length;
+      checkZip(bytes<=f.size,'More bytes than expected. Request a fresh export.');
+      if (f.member) for (let i=0;i<chunk.length;i++) crc=(crc>>>8)^crcTable[(crc^chunk[i])&255];
+      parts.push(decoder.decode(chunk,{stream:true}));
+    };
+    if (f.method===8 && (typeof DecompressionStream==='undefined' || !blob.stream))
+      throw Error('This browser cannot open deflated ZIP files. Choose original JSON files.');
+    try {
+      if (f.method===8) {
+        const reader=blob.stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader();
+        try {
+          while (current()) {
+            const {done,value}=await reader.read();
+            if (done) break;
+            append(value);
+            if (Date.now()-lastYield>40) {await new Promise(done=>setTimeout(done,0));lastYield=Date.now();}
+          }
+        } finally { await reader.cancel().catch(()=>{}); }
+      } else {
+        for (let i=0;current() && i<blob.size;i+=MiB)
+          append(new Uint8Array(await blob.slice(i,i+MiB).arrayBuffer()));
+      }
+      parts.push(decoder.decode());
+    } catch {
+      throw Error('Unable to read complete UTF-8 JSON. Check for a damaged archive or file, or choose the original JSON separately.');
+    }
+    if (!current()) return '';
+    checkZip(bytes===f.size && (!f.member || ((crc^0xffffffff)>>>0)===f.crc),
+      'File length or ZIP checksum failed. Request a fresh export.');
+    return parts.join('');
+  }
+
   function inputForm(x) {
-    const {el,div,line,input,form,field,readFile} = x;
+    const {el,div,line,input,form,field} = x;
+    const decodeFile = (raw,options)=>{
+      if (x.profile) options={...options,profile:x.profile};
+      return raw.length>MiB && x.backgroundDecode ? x.backgroundDecode(raw,options) : decode(raw,options);
+    };
     const practice = Ledger.labeled(x.data);
     const file = input('file',{multiple:true,required:true,'aria-describedby':'intake-help'});
     const system = input('text',{maxlength:256,autocapitalize:'off',list:'known-systems'});
@@ -297,33 +453,34 @@ const PackageReview = (() => {
       el('datalist',{id:'known-systems'},known.map(s=>el('option',{value:s.issuer}))));
     source.hidden = true;
     const guidance = div('stack',
-        line('Select FHIR R4 JSON exports up to 16 MiB each or prepared JSON packages, up to 48 MiB together. The viewer reads the issuing system when available.'),
-        line('A single results CSV from Export for re-import or the CSV template can be up to 4 MiB. Import it separately.'),
+        line('Choose FHIR R4 JSON exports or prepared JSON packages, loose or in a ZIP containing only JSON files. Use up to 5,000 files, 512 MiB each and 2 GiB together before and after expansion. Large histories can exceed available memory or saved-record limits. Start with smaller batches when needed.'),
+        line('A single results CSV from Export for re-import or the CSV template can be up to 256 MiB. Import it separately.'),
         line('For CDA XML, XDM ZIP or ORU files, a trusted AI assistant running entirely on this device can prepare a JSON package with the offline kit. Keep private files out of hosted chats and online converters.'),
-        line('For PDFs, images or spreadsheets, ask the provider for a FHIR R4 JSON export. To copy one result from a report, open More ways to add data and choose Manual.'));
+        line('For PDFs, images or spreadsheets, ask the provider for a FHIR R4 JSON export. To copy one result from a report, open Advanced options and choose Manual.'));
     const options = el('details',{},el('summary',{},'File types and source details'),source,guidance);
     const status = el('p',{class:'muted',role:'status',hidden:true});
     const selectionInfo = el('p',{class:'muted',hidden:true});
     const picker = div('intake-picker stack',
       field(x.guide ? 'Choose your files' : practice ? 'Matching fictional package (.json)' : 'EHR files',file),selectionInfo,
       el('p',{id:'intake-help',class:'muted'},x.guide ? 'Drop your files here or use the button above. You can replace your selection before import.' : practice ? 'Choose a package for this practice case only.'
-        : 'Choose or drop one or more FHIR JSON files or prepared packages here. You can also choose one results CSV.'));
+        : 'Choose or drop FHIR JSON files, prepared packages or a JSON-only ZIP here. You can also choose one results CSV.'));
     let dropped = null;
     const fileName = f=>(f.name || '').replace(/[\x00-\x1f\x7f-\x9f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,'');
     // A short prefix is enough to explain common unsupported downloads. File
     // names and MIME types never supply identity or bypass the full readers.
     async function fileType(f) {
+      if (f.member) return 'json';
       const header = await f.slice(0,4096).text().catch(()=>null);
       if (header === null) throw Error('Cannot read this download. Choose a local copy and try again.');
       const prefix = header.trimStart();
       const name = f.name || '';
-      if (/^\{\s*"format"\s*:\s*"lhv-1"/.test(prefix) || /^<(?:!doctype\s+html|html\b)/i.test(prefix))
+      if (/^\{\s*"format"\s*:\s*"lhv-[12]"/.test(prefix) || /^<(?:!doctype\s+html|html\b)/i.test(prefix))
         throw Error('To reopen a saved dashboard or .lhv, choose Open encrypted file. Other HTML files cannot be imported.');
       if (!prefix || prefix.startsWith('{') || prefix.startsWith('[')) return 'json';
       if (/^%PDF-/.test(prefix) || /\.(?:pdf|png|jpe?g|gif|tiff?|heic|webp|xlsx?|ods)$/i.test(name))
-        throw Error('PDFs, images and spreadsheets need a structured export. Ask for FHIR R4 JSON, or use More ways to add data → Manual for one result.');
+        throw Error('PDFs, images and spreadsheets need a structured export. Ask for FHIR R4 JSON, or use Advanced options → Manual for one result.');
       if (/^PK[\x03\x05\x07]/.test(prefix) || /\.zip$/i.test(name))
-        throw Error('ZIP files cannot be read here. Use original JSON files from a trusted export. A trusted local assistant can prepare an XDM ZIP with the offline kit.');
+        return 'zip';
       if (/^(?:<|MSH\|)/.test(prefix) || /\.(?:xml|hl7|oru)$/i.test(name))
         throw Error('For supported CDA XML or ORU records, have a trusted assistant on this device prepare a JSON package with the offline kit.');
       if (prefix.split(/[\r\n]/,1)[0].includes(',') || /\.csv$/i.test(name)) {
@@ -339,7 +496,7 @@ const PackageReview = (() => {
     const findings = div('guide-files');
     findings.hidden = true;
     async function checkSelection(selected,current) {
-      if (selected.length > 100) throw Error('Check up to 100 files at once. Keep additional files for a separate update.');
+      if (selected.length > maxFiles) throw Error('Choose up to 5,000 files at once.');
       const rows = [];
       let blocked = false;
       for (const [i,f] of selected.entries()) {
@@ -347,10 +504,10 @@ const PackageReview = (() => {
         let advice;
         try {
           const type = await fileType(f);
-          if (type === 'csv' && (selected.length !== 1 || f.size > 4*1024*1024)) {
+          if (type === 'csv' && (selected.length !== 1 || f.size > 256*MiB)) {
             blocked = true;
-            advice = 'Choose this results table separately, up to 4 MiB.';
-          } else advice = type === 'csv' ? 'Results table · needs a full check.' : 'Possible record file · needs a full check.';
+            advice = 'Choose this results table separately, up to 256 MiB.';
+          } else advice = type === 'zip' ? 'ZIP · all members must be supported JSON files.' : type === 'csv' ? 'Results table · needs a full check.' : 'Possible record file · needs a full check.';
         } catch (err) {
           blocked = true;
           advice = err.message || 'Cannot read this file. Try a fresh local download.';
@@ -382,25 +539,24 @@ const PackageReview = (() => {
       } else selectionInfo.replaceChildren();
     }
     const review = form('Check files', async current => {
-      const selected = dropped || Array.from(file.files);
+      const original = dropped || Array.from(file.files);
       const resume = pending;
       const issuer = resume ? system.value.trim() : '';
       clearSource();
-      if (!selected.length || selected.some(f=>!f.size)) throw Error('Choose nonempty local files.');
-      if (selected.some(f=>f.size > 48*1024*1024))
-        throw Error('Request a smaller export. The limits are 16 MiB per FHIR file, 48 MiB per package and 4 MiB per CSV.');
-      if (selected.reduce((n,f)=>n+f.size,0) > 48*1024*1024)
-        throw Error('Choose up to 48 MiB at a time. Add the remaining files in another batch.');
-      if (resume && (resume.selected.length !== selected.length || selected.some((f,i)=>resume.selected[i] !== f)))
+      if (!original.length || original.some(f=>!f.size)) throw Error('Choose nonempty local files.');
+      if (resume && (resume.original.length !== original.length || original.some((f,i)=>resume.original[i] !== f)))
         throw Error('The selection changed. Choose the files again to check their sources.');
-      if (guide && !resume) {
+      let selected;
+      try {
         status.hidden = false;
         status.textContent = 'Checking file types on this device…';
-        try { await checkSelection(selected,current); }
-        finally { status.hidden = true; }
+        if (guide && !resume) await checkSelection(original,current);
         if (!current()) return;
+        status.textContent = 'Checking downloads and ZIP contents…';
+        selected = resume?.selected || await expandFiles(original,current);
         findings.hidden = true;
-      }
+        if (!current()) return;
+      } finally {status.hidden = true;}
       const docs = resume?.docs || [];
       const verified = resume?.verified || new Map();
       try {
@@ -410,12 +566,14 @@ const PackageReview = (() => {
           if (!issuer) throw Error('A verified issuing system is required.');
           // Exact copies must never acquire different identities through
           // manual labels. Never infer a source from a name or another file.
-          const prior = verified.get(resume.raw);
+          const fingerprint = String(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(resume.raw))));
+          if (!current()) return;
+          const prior = verified.get(fingerprint);
           if (prior && prior.issuer !== issuer)
             throw Error('This file is identical to file '+prior.number+' but the issuing systems differ. Check the original exports.');
-          docs.push(await Fhir.parse(resume.raw,{issuer}));
+          docs.push(await decodeFile(resume.raw,{issuer}));
           if (!current()) return;
-          verified.set(resume.raw,{issuer,number:docs.length});
+          verified.set(fingerprint,{issuer,number:docs.length});
         }
         while (docs.length < selected.length) {
           const f = selected[docs.length];
@@ -424,16 +582,16 @@ const PackageReview = (() => {
           if (!current()) return;
           if (type === 'csv' && selected.length !== 1)
             throw Error('Choose a results CSV on its own. Add other files separately.');
-          const raw = await readFile({files:[f]},type === 'csv' ? 4 : 48);
+          if (type === 'csv') return x.stageFlatFile(f,false);
+          const raw = await readJson(f,current);
           if (!current()) return;
-          if (type === 'csv') return x.stageFlatFile(raw,false);
           try {
-            docs.push(await decode(raw,{}));
+            docs.push(await decodeFile(raw,{}));
           } catch (err) {
             if (!current()) return;
             if (err.message.startsWith('Enter a stable issuing system.')) {
               if (practice) throw Error('Choose a matching fictional package for this practice record.');
-              pending = {selected,docs,verified,raw};
+              pending = {original,selected,docs,verified,raw};
               const number = (docs.length+1)+' of '+selected.length;
               systemField.firstElementChild.textContent = selected.length === 1
                 ? 'Issuing system for a single file' : 'Issuing system for file '+number;
@@ -489,7 +647,7 @@ const PackageReview = (() => {
       line('Going back clears this file selection. Your original files stay on your device.'),
       x.button('Back to portal instructions',guide.portal,'quiet small')),
     !practice && options,
-    line('After import, save an encrypted dashboard to keep your changes. There is no autosave.'));
+    line('After import, save an encrypted dashboard to keep your changes. Check the AutoSave status before closing.'));
     const submit = review.querySelector('button[type=submit]');
     submit.hidden = automatic;
     function chosen() {
@@ -580,6 +738,7 @@ const PackageReview = (() => {
         (charts.length > 1 || s.files > 1) && line(label));
     }
     const summary = div('stack intake-summary',
+      x.profile && line('Dashboard · '+join([x.profile.name,x.profile.birthDate])+' — Check the person on each original. Files may omit names or birth dates.','notice'),
       x.guide && x.guide.header(4),
       x.guide && div('guide-directions stack',
         el('h3',{},'What I found'),
@@ -588,7 +747,7 @@ const PackageReview = (() => {
         line(s.withdrawn ? 'Check which results are being withdrawn. Verify the updated record against the source before relying on it.' : !results.length ? 'No measurements found in this selection. Check whether you need a separate test results download.'
           : !notes.length ? 'No clinical entries found in this selection. Visits and notes may need another download.'
           : 'Check dates and a familiar result against the original. Counts alone cannot establish that your record is complete.'),
-        line(next===x.data ? 'No changes to save. Choose Done to return to your record.' : 'After you confirm, choose a password and download the dashboard. Cancel to leave the record unchanged.')),
+        line(next===x.data ? 'No clinical changes. Choose Save export dates to record a new request window, or Done to leave the saved record unchanged.' : 'After importing, check the save status. If AutoSave is off, save and verify a new copy.')),
       practice && line('Fictional practice · Keep personal information out of this record.','notice'),
       !practice && next !== x.data && line('Check each chart against its original. If you’re unsure who it belongs to, cancel and keep the records separate.'),
       div('intake-charts',line(join([count(s.files,'file'),count(charts.length,'source chart')]),'eyebrow'),
@@ -614,16 +773,33 @@ const PackageReview = (() => {
         line('Counts include repeats across exports. Earlier versions of updated results stay in History. Attachments and unsupported fields may be absent. Keep the original files.')),
       inspect(x,audit));
     const confirm = input('checkbox',{required:true});
+    const fields = practice || typeof Onboarding==='undefined' || !Onboarding.exportFields ? []
+      : [...fileMap.keys()].map(issuer=>Onboarding.exportFields(x,issuer));
+    function withRanges(requireDate) {
+      const ranges=fields.map(field=>field.read()).filter(Boolean);
+      if (!ranges.length && requireDate) throw Error('Enter an export end date for at least one source.');
+      if (!ranges.length) return next;
+      const record=Vault.record({...next,exports:[...(x.data.exports||[]),...ranges]});
+      x.validateSize(record);
+      return record;
+    }
+    const datesOnly = () => modal('Save export dates',form('Save export dates',()=>{
+      if (!confirm.checked) throw Error('Confirm that these dates belong to this record.');
+      const record=withRanges(true);
+      return ()=>x.accept(record,s);
+    },line('The clinical record is unchanged. Save dates only for the exports you checked.'),
+      fields.map(field=>field.view),check('I verified these exports belong to the person in this record.',confirm)),true);
     const action = next === x.data
-      ? div('stack',summary,line('The current record is unchanged.'),div('actions',button('Done',dismiss,'primary')))
+      ? div('stack',summary,line('The current record is unchanged.'),div('actions',fields.length>0 && button('Save export dates',datesOnly,'small'),button('Done',dismiss,'primary')))
       : form('Import records',()=>{
           if (!confirm.checked) throw Error('Confirm the original charts belong to the same person.');
-          return ()=>x.accept(next,s);
-        },summary,
+          const record=withRanges(false);
+          return ()=>x.accept(record,s);
+        },summary,fields.map(field=>field.view),
         check(practice ? 'I checked the fictional charts and will keep personal records separate.'
           : x.data.patient ? 'I checked the original charts. They all belong to the person in the open record.'
           : 'I checked the original charts. All these files belong to the same person.',confirm));
     modal('Confirm source charts',action,true);
   }
-  return Object.freeze({inputForm,stage,prepare,decode,resolves});
+  return Object.freeze({inputForm,stage,prepare,decode,resolves,expandFiles,readJson});
 })();

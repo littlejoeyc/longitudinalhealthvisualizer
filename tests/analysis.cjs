@@ -141,7 +141,7 @@ assert.match(view('distribution', [limits]).text, /No exact readings/);
 assert.match(view('scatter',[ambiguous,right]).text,/This viewer shows r only for at least three pairs/);
 assert.equal(analyze(fallback(left)).numbers.length,0);
 assert.match(view('distribution',[fallback(left)]).text,/0 · 4 skipped/);
-assert.match(view('heatmap',[fallback(left)]).text,/0 shaded · 4 unshaded/);
+assert.match(view('heatmap',[fallback(left)]).text,/0 eligible for shading · 4 excluded/);
 for(const field of ['bodySite','collected','effective']) {
   const tagged=(g,value)=>group(g.rows.map(r=>({...r,_meta:{[field]:value}})));
   assert.equal(compare(tagged(left,'A'),tagged(right,'B')).pairs.length,0);
@@ -252,3 +252,8 @@ for (const [mode,cls] of [['scatter','an-point'],['correlation','an-cell'],['hea
   assert.equal(Analysis.distribution(analyze(chemistry('LN|2951-2'))).mean,143);
   assert.equal(Analysis.distribution(analyze(chemistry('local|2823-3'))).mean,143);
 }
+
+const nearLine=view('scatter',[left,numbers('Almost',[1,2,3,4.01])]);
+assert.match(nearLine.text,/≈ 1\.000/);
+assert.match(nearLine.text,/One pair can change/);
+assert.match(view('scatter',[left,numbers('Constant',[2,2,2,2])]).text,/no variation/);

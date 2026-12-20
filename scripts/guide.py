@@ -185,7 +185,7 @@ def render():
              'If you extracted the complete kit, the blank viewer is next to this guide. '
              'If you downloaded the repository ZIP, look in the offline folder. '
              'The filename is `' + filename[1] + '`. If you only have this guide, '
-             'visit the project on GitHub and follow Download the blank viewer → Download raw file.\n\n'
+             'visit the project on GitHub and follow Get the blank template → Download raw file.\n\n'
              + guide[end:])
     intro, *parts = guide.replace(fence, marker).split('\n## ')
     title, subtitle, intro_text = intro.strip().split('\n\n', 2)

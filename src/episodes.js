@@ -100,6 +100,22 @@ const Episodes = (() => {
       const exact = eligible(row);
       return {row, exact, day:day(row.date), time:stamp(row), seen:0};
     }).sort((a,b) => a.day-b.day);
+    // Keep visit links independent of collection dates, even for records
+    // outside the requested range. Find each window in the sorted series.
+    const linked = new Map();
+    for (const e of entries) if (e.row._visit) {
+      if (!linked.has(e.row._visit)) linked.set(e.row._visit, []);
+      linked.get(e.row._visit).push(e);
+    }
+    function lowerBound(target) {
+      let lo = 0, hi = entries.length;
+      while (lo < hi) {
+        const mid = Math.floor((lo + hi) / 2);
+        if (entries[mid].day < target) lo = mid + 1;
+        else hi = mid;
+      }
+      return lo;
+    }
     const events = visits.map(visit => {
       const from = visit.start || visit.date;
       const through = visit.end || visit.through || visit.date;
@@ -109,12 +125,10 @@ const Episodes = (() => {
         date !== visit.date || (visit.through && visit.through !== last) ||
         (consistent(v.start,v.end) && v.start.ns > v.end.ns)) throw Error('Check the visit dates and times.');
       const bins = {before:[], during:[], after:[], uncertain:[]};
-      const outside = [];
-      for (const e of entries) {
-        if (e.day < v.a-days || e.day > v.b+days) {
-          if (e.row._visit === visit.id) outside.push(e.row);
-          continue;
-        }
+      const outside = (linked.get(visit.id) || [])
+        .filter(e => e.day < v.a-days || e.day > v.b+days).map(e => e.row);
+      for (let i = lowerBound(v.a-days); i < entries.length && entries[i].day <= v.b+days; i++) {
+        const e = entries[i];
         const phase = classify(e,v);
         bins[phase].push(e);
         ++e.seen;
@@ -436,14 +450,14 @@ const Episodes = (() => {
       const empty = () => small(data.rows.length ? 'No eligible readings' : 'No results');
       const entry = (r,name) => r ? result(r,event,name,edgeName === 'first') :
         small(name + ' reading unclear');
-      return div('ep-cell',div('row between',el('strong',{},label),small(data.exact + ' of ' + data.rows.length + ' exact')),
+      return div('ep-cell',div('row between',el('strong',{},label),small(data.exact + ' of ' + data.rows.length + ' eligible')),
         !data.exact ? empty() : edgeName ? entry(data[edgeName],'Nearest') :
-          data.exact === 1 ? entry(data.first,'Only reading') :
+          data.exact === 1 ? entry(data.first,'Only eligible reading') :
           !tied && data.rows.length <= 8 ? div('ep-pair',data.rows.map(r =>
             result(r,event,r === data.first ? 'First' : r === data.last ? 'Last' : 'Reading'))) :
             div('ep-pair',entry(data.first,'First'),entry(data.last,'Last')),
         !!tied && small('Check tied or missing times.'),
-        data.delta !== null && !edgeName && el('strong',{class:'ep-delta'},'Change ' + data.delta + ' ' + data.first.unit));
+        data.delta !== null && !edgeName && el('strong',{class:'ep-delta'},'Last minus first eligible reading within visit · ' + data.delta + ' ' + data.first.unit));
     }
     function details(e) {
       const sections = [['Before',e.before.rows],['Visit dates',e.during.rows],['After',e.after.rows],
@@ -577,7 +591,7 @@ const Episodes = (() => {
             small('No clear later outpatient result linked to this visit. Check visit types, collection times and stay dates.'),
             approved && !pair.recorded && small('Family choice only. The record has no link between these visits.'),
             approved && (delta === null ? small('No change calculated. Check the first results, collection times and hospital stay dates.') :
-              small('Change between first results ' + delta + ' ' + tracks.find(t => t.visit === anchor).first.unit))),
+              small('First eligible follow-up result minus first eligible acute result · ' + delta + ' ' + tracks.find(t => t.visit === anchor).first.unit))),
           target && button(approved ? 'Undo confirmation' : 'Confirm pair',
             () => choosePair(approved ? null : target),'small ep-confirm')),
         nearby > 0 && small(count(nearby,'nearby result') + ' outside these encounters. See Date windows.'),
@@ -603,7 +617,7 @@ const Episodes = (() => {
       if (!review.length) return;
       episodes.append(line('Each row shows results linked to that encounter. Suggestions use the first later outpatient or follow-up result with a visit or episode link, across all dates. Check the source before confirming.'),
         small('A confirmation applies to these visits across all measurements. It leaves the source unchanged.' +
-          (x.demo ? '' : ' Use Save encrypted file to keep your choices.')),
+          (x.demo ? '' : ' Use Save to keep your choices.')),
         controls,list);
       function draw(start,focus) {
         const batch = review.slice(start,start+4);
@@ -647,8 +661,8 @@ const Episodes = (() => {
       const covered = events.filter(e => (s.linked ? e.linked : e.during).delta !== null).length;
       const label = options.find(o => o.key === s.test).label;
       summary.replaceChildren(el('strong',{},label),small(join([
-        covered + ' of ' + events.length + ' visits with a change to compare',
-        count(distinct,'distinct result'),shared && count(shared,'result') + ' in multiple windows'
+        covered + ' of ' + events.length + ' visits with a calculable change',
+        'All window results before link filtering · '+count(distinct,'distinct result'),shared && count(shared,'result') + ' in multiple windows'
       ])));
       actions.replaceChildren();
       if (!x.demo && distinct) actions.append(button('Export comparison',
@@ -686,7 +700,7 @@ const Episodes = (() => {
           choices)),
       el('details',{},el('summary',{},'How comparisons work'),
         div('stack',line('Each visit has its own window across the full record. One result may appear in several windows. Only documented links count as linked. The checkbox leaves nearby context on either side visible.'),
-          line('The last exact reading minus the first gives the change. Review all results includes missing results, text, limits, unknown sources and conflicting unit or coding details. An unclear first or last reading leaves the change blank. Check the original methods and units.'),
+          line('Within a visit, change is the last eligible reading minus the first. Review all results includes missing results, text, limits, unknown sources and conflicting unit or coding details. An unclear first or last reading leaves the change blank. Check the original methods and units.'),
           line('Dates follow the source calendar. Comparable clocks refine visit boundaries. Hour differences require both offsets. Without a time, a date cannot tell us exactly when someone arrived or left.'),
           line('A changed or missing medication source needs review in Medications before a decision can be assigned to a visit.'),
           allVisits.length > items.length && line(count(allVisits.length-items.length,'visit') + ' left out because dates or identifiers are incomplete. Check Clinical Notes.')))),

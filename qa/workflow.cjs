@@ -57,7 +57,7 @@ function screen(html,url,width) {
    const option=btn(name,dialog), methods=option.closest('details');
    assert(methods && !methods.open);
    const summary=one('summary',methods);
-   assert.equal(summary.textContent,'More ways to add data');
+   assert.equal(summary.textContent,'Advanced options');
    summary.click();
    assert(methods.open);
    click(name,dialog);
@@ -121,7 +121,7 @@ function screen(html,url,width) {
    field.dispatchEvent(event('input'));
  };
  const downloadRecord=async (password,{dataOnly=false}={})=>{
-   if(!dialog.open)click('Save encrypted file');
+   if(!dialog.open)click('Save');
    assert.equal(one('h2',dialog).textContent,'Protect your record');
    const backup=one('input.data-only[type=checkbox]',dialog);
    assert(!backup.checked);
@@ -144,14 +144,14 @@ function screen(html,url,width) {
    saved.click();
    const count=downloads.length;
    assert(!one('button[type=submit]',dialog).hidden);
-   await submit(dataOnly?'Download .lhv':'Download dashboard',()=>downloads.length>count);
+   await submit(dataOnly?'Download .lhv':'Save dashboard',()=>downloads.length>count);
    assert.equal(downloads.length,count+1);
    const file=downloads.at(-1);
    assert(!first.value && !repeat.value);
    assert.equal(one('h2',dialog).textContent,'Check your download');
    assert.equal(file.name,filename);
    assert.equal(one('.protect-file strong',dialog).textContent,file.name);
-   assert.equal(one('button[type=submit]',dialog).textContent,'Verify and keep working');
+   assert.equal(one('button[type=submit]',dialog).textContent,'Verify and lock');
    assert(!dialog.textContent.includes('File saved'));
    assert(!one('input[type=password]',dialog).value);
    assert(one('input[type=file][required]',dialog));
@@ -163,6 +163,11 @@ function screen(html,url,width) {
    setFile(new File([file.blob],file.name));
    const field=one('input[type=password]',dialog);
    typePassword(field,password);
+   const discard=dialog.querySelector('input[type=checkbox][required]');
+   if(discard) {
+     assert(!discard.checked && !discard.validity.valid);
+     discard.click();
+   }
    await submit('Verify and lock',()=>!dialog.open);
    assert(!field.value);
    assert(dash.hidden && !dash.textContent && !one('#welcome').hidden);
@@ -264,17 +269,25 @@ function screen(html,url,width) {
    const m=choose('Measurement'),original=m.value;
    assert(m.selectedOptions[0].textContent.includes(test));
    assert(m.selectedOptions[0].textContent.includes(source));
-   assert.equal(one('.ep-delta',dash).textContent,'Change '+delta);
+   assert.equal(one('.ep-delta',dash).textContent,'Last minus first eligible reading within visit · '+delta);
    const readings=Array.from(one('.ep-delta',dash).closest('.ep-cell').querySelectorAll('.stack .ep-result strong'));
    assert.deepEqual(readings.map(r=>parseFloat(r.textContent)),values);
    const alternative=[...m.options].find(o=>o.value!==original).value;
    change(m,alternative);tab('History');tab('Compare visits');
    assert.equal(choose('Measurement').value,alternative);
    change(choose('Measurement'),original);
-   assert.equal(one('.ep-delta',dash).textContent,'Change '+delta);
+   assert.equal(one('.ep-delta',dash).textContent,'Last minus first eligible reading within visit · '+delta);
  };
  const scatter=(id,prior=false)=>{
    tab('Trends');
+   const picker=one('select[aria-label="Group or report panel"]',dash);
+   const originalGroup=picker.value;
+   for(const label of ['Specialty · ','Source · ']){
+     const choice=[...picker.options].find(o=>o.textContent.startsWith(label));
+     assert(choice);picker.value=choice.value;picker.dispatchEvent(event('change'));
+     assert(dash.querySelector('.tr-choices input'));
+   }
+   picker.value=originalGroup;picker.dispatchEvent(event('change'));
    assert(dash.textContent.includes(id==='gut'?'43 reported lab results in this window':'No results marked as labs in this window'));
    if(id==='move'){
      assert(dash.textContent.includes('included hands-on help'));
@@ -314,8 +327,14 @@ async function practice(html,url,offline=false) {
    if(!offline){
      const guideLink=one('a[href$="/blob/main/START-HERE.md"]',home);
      assert.equal(guideLink.rel,'noreferrer');
-     assert.match(guideLink.textContent,/Read the V13 guide/);
+     const downloadLink=one('a[href$="/offline/LongitudinalHealthVisualizer-v0.2.0-preview.14.html"]',home);
+     assert.equal(downloadLink.rel,'noreferrer');
+     assert.match(downloadLink.textContent,/Download the blank viewer/);
+     assert.match(guideLink.textContent,/Read the V16 guide/);
      assert(home.textContent.includes('Guide me step by step'));
+     assert(home.textContent.includes('Download raw file [the down arrow'));
+     assert(home.textContent.includes('Graph your health data over time'));
+     assert(home.textContent.includes('How do my symptoms compare with my test results?'));
    }
    const cases=[...home.querySelectorAll('button[data-case]')];
    const counts={gut:2652,move:2360,heart:2346};
@@ -332,6 +351,7 @@ async function practice(html,url,offline=false) {
    // Both pages must expose the same public prompt even without clipboard
    // permission. Simulate copying only in memory, without reading a clipboard.
    const expected=fs.readFileSync(path.join(root,'PROMPT.txt'),'utf8');
+   one('details summary',home).click();
    click('View prompt',home);
    assert.equal(one('.gallery-prompt',dialog).textContent,expected);
    click('Done',dialog);
@@ -362,7 +382,7 @@ async function practice(html,url,offline=false) {
        assert(!notice.closest('[hidden]'));
      }
      assert(![...d.querySelectorAll('button')].some(b=>!actions.includes(b) &&
-       ['My focus','Guide me step by step','Import medical records','Open encrypted file','Practice a protected save','Save encrypted file','Add data','Export all results',
+       ['My focus','Guide me step by step','Import medical records','Open encrypted file','Practice a protected save','Save','Add data','Export all results',
          'Export for re-import','Export comparison','Correct result','Add note','Edit note','Add a visit question',
          'Link to a visit','Change visit link','Choose mapping file'].includes(b.textContent.trim())));
    };
@@ -523,7 +543,7 @@ async function simulate(html,url,id,width) {
      click('Export all results',dash);
      assert.match(dialog.textContent,/automatically.*synced folders and backups/);
      one('input[type=checkbox]',dialog).click();
-     await submit('Download private CSV',()=>downloads.length>initial);
+     await submit('Download unencrypted analysis CSV',()=>downloads.length>initial);
      assert(downloads.at(-1).name.startsWith('fictional-practice-measurements-'));
      const csv=await downloads.at(-1).blob.text();
      assert(csv.includes('"prior_90d_median"') && csv.includes('"linked_visit"'));

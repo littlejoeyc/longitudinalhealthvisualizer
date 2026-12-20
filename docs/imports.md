@@ -1,33 +1,54 @@
 # Getting records into the dashboard
 
-**v0.2.0-preview.11** checks original FHIR R4 JSON exports, prepared JSON packages or one compatible results CSV in **EHR files**. It works offline with one or several files for the same person. Open your latest verified encrypted record before adding more files. Keep each person’s original documents in a separate private location.
+**v0.2.0-preview.14** checks original FHIR R4 JSON exports, prepared JSON packages or one compatible results CSV in **EHR files**. It works offline with one or several files for the same person. Open your latest verified encrypted record before adding more files. Keep each person’s original documents in a separate private location.
 
-The **Guide me step by step** route checks up to 100 files per selection, 48 MiB together. A file type check is preliminary. The full reader checks supported content and requires chart confirmation before importing. Choose a fresh selection after a failed batch. PDFs, images, spreadsheets, XML and ZIP files are not converted by the viewer.
+The picker checks files automatically. Choose a new selection after a failed batch. Keep originals intact. If the viewer cannot read a provider export, request a fresh copy. The viewer cannot convert PDFs, images, spreadsheets, XML or mixed archives.
+
+## Import all available history, then update
+
+Choose the same chart for every file. Collect exports from each provider. The ZIP reader accepts supported JSON files only, stored or deflated. It rejects mixed content, damaged, encrypted and unsupported archives as a batch. Request structured exports if needed. Keep originals and inspect source notices. The reader cannot reconstruct information omitted by a portal.
+
+Record each provider’s requested dates only after selecting every part of its download. For all available history, enter only **Through**. Leave both fields blank if unsure. When no results change, **Save export dates** can still update the file. **Done** leaves it unchanged. Standalone CSV imports lack this source tracking.
+
+Before updating, choose **Create Backup**. The suggested start is normally 30 days before the previous requested end date. Start earlier for gaps. Check all dates periodically for older corrections. A requested range cannot establish coverage.
+
+## File limits
+
+| Route | Limit for this preview |
+| --- | --- |
+| **EHR files** selection | 5,000 files, 2 GiB combined both before and after ZIP expansion |
+| Each JSON file | 512 MiB. Keep linked resources together. Each original FHIR export can contain up to 1,000,000 resources, 1,000,000 results and 100,000 clinical entries. |
+| Compatible results CSV | 256 MiB, selected alone |
+| Legacy basic FHIR | 4 MiB |
+| Saved record | 512 MiB before compression across all sources, with up to 20 issuing systems. See [entry limits](intake.md#reconciliation-and-limits). |
+| Optional Python preparation | 16 MiB per FHIR input and 24 MiB per prepared output. [Document readers](documents.md#identity-updates-and-limits) have separate limits. |
+
+Browser memory, string length or time limits can stop an import sooner. Try smaller batches. Keep the last verified copy until the replacement reopens correctly. Compressed records require a browser with gzip support.
 
 ## Choose the safest available route
 
 **MyChart.** Open the organization's official portal yourself. Confirm the selected chart and the dates you need. Look for a record download, document center, visit summary or results view. An electronic request may take time and may return a PDF or an archive rather than structured observations. Read the coverage and status in the portal. Check dates and the selected person again after downloading. Do not send the portal password or a request link to a helper. See [MyChart record sharing](https://www.mychart.org/l/en-us/features/share/).
 
-**Other systems and paper.** Ask for a dated report with individual results, units, reference intervals and collection times. Let a trusted local assistant check the [supported files](local-agent.md#check-mixed-exports-in-one-pass) first. For an optional single entry choose **More ways to add data** → **Manual**. The Note tab can hold an approximate date, a question, a remembered concern or a request for a missing report. Keep unknown details blank. A family note never becomes a measured result automatically.
+**Other systems and paper.** Ask for a dated report with individual results, units, reference intervals and collection times. Let a trusted local assistant check the [supported files](local-agent.md#check-mixed-exports-in-one-pass) first. For an optional single entry choose **Advanced options** → **Manual**. The Note tab can hold an approximate date, a question, a remembered concern or a request for a missing report. Keep unknown details blank. A family note never becomes a measured result automatically.
 
-**PDFs, images and clinical summaries.** The browser cannot read PDFs, images, spreadsheets, raw archives, XML or live portal feeds. The local kit includes a separate converter for supported exports. Ask your assistant to guide you to a structured download or help request one. A local assistant can prepare supported documents and flag what it skipped. Leave uncertain readings out of the charts. A structured export might still require a dedicated converter. Do not remove clinical context just to force an import.
+**PDFs, images and clinical summaries.** The browser cannot read PDFs, images, spreadsheets, arbitrary archives, XML or live portal feeds. The local kit includes a separate converter for supported exports. Ask your assistant to guide you to a structured download or help request one. A local assistant can prepare supported documents and flag what it skipped. Leave uncertain readings out of the charts. A structured export might still require a dedicated converter. Do not remove clinical context just to force an import.
 
 ## FHIR exports and prepared packages
 
-Choose **Import medical records** or **Add data** → **EHR files**. Select files for one person, up to 48 MiB together. Add larger collections in batches. Keep **unencrypted JSON** outside the software, hosted chats and online converters.
+Choose **Import medical records** or **Add data** → **EHR files**. Select files for one person within the [file limits](#file-limits). Add larger collections in batches. Keep **unencrypted JSON** outside the software, hosted chats and online converters.
 
 | File | What to do |
 |---|---|
-| [Original FHIR R4 JSON](fhir.md) | Select one or more exports up to 16 MiB each. The viewer reads supported results, panels, visits, episodes, reports and medication entries directly. |
+| [Original FHIR R4 JSON](fhir.md) | Select one or more exports. The viewer reads supported results, panels, visits, episodes, reports and medication entries directly. |
 | [Prepared package](intake.md) | Choose an ordinary `lhv-intake-1` JSON package or a checked `lhv-agent-1` handoff from a [trusted local agent](local-agent.md). Use the supplied practice cases separately. |
 | [CDA XML, XDM or ORU](documents.md) | Have a fully local helper prepare one package per supported source file first. Keep the original and the unencrypted output private. |
-| Existing basic FHIR import | Use **FHIR** → **Basic results only** for a [legacy update](#basic-fhir-r4-json-tab), up to 4 MiB. Avoid importing the same observations through two routes. |
+| Existing basic FHIR import | Use **Advanced options** → **FHIR** → **Basic results only** for a [legacy update](#basic-fhir-r4-json-tab). Avoid importing the same observations through two routes. |
 
-Files are checked automatically. The viewer usually finds the issuing system in FHIR entry addresses. If needed, keep your selection and enter the [verified source](fhir.md#identify-the-source) under **File types and source details**. At **Confirm source charts**, check every original chart and the open record. Tick the box and choose **Import records** only if all belong to one person. Choose **Done** when nothing changes.
+Files are checked automatically. The viewer usually finds the issuing system in FHIR entry addresses. If needed, keep your selection and enter the [verified source](fhir.md#identify-the-source) under **File types and source details**. At **Confirm source charts**, check every original chart and the open record. Tick the box and choose **Import records** only if all belong to one person. If no clinical data changed, choose **Save export dates** to record a new request when available, or **Done** to leave the record unchanged.
 
 The local agent handles labels. The viewer skips repeats and recognized older versions, applies supported corrections and preserves separate draws. [Unresolved results](intake.md#reconciliation-and-limits) stay in **History** and out of current views. A clear source correction newer than every earlier version can restore a single result. A changed panel component set requires a fresh record from a definitive export. An ambiguous note update is skipped with a warning that the earlier entry may be outdated. The viewer sets aside uncertain medication administrations.
 
-When an import changes your record, **Protect your record** opens. [Save and verify the new copy](privacy.md#save-a-copy-you-can-reopen). Choose **Verify and keep working** to continue in this tab. If you postpone with **Cancel**, choose **Save encrypted file** before leaving. There is no autosave.
+Check the [save status](privacy.md#save-a-copy-you-can-reopen) after importing. With **AutoSave on**, wait for the saved time and **No new changes**. Otherwise follow **Protect your record** or choose **Save** and verify the file before closing.
 
 ## More than one issuing system
 
@@ -43,7 +64,7 @@ The [local agent](local-agent.md) checks familiar names against the bundled cata
 
 **Export all results** and **Export comparison** create tables for analysis. The viewer cannot import them. Never remove columns to force an import. If the original record is unavailable, check the original reports or packages before rebuilding.
 
-A single supported CSV goes through the **EHR files** picker. For the template, choose **Import medical records** or **Add data**, then **More ways to add data** → **CSV**. Download a blank header from that tab. Copy the needed data into a new UTF-8, comma-separated file outside the project directory. Keep the source file unchanged. A spreadsheet can alter dates, trim leading zeroes or evaluate formulas. Prefer a local plain-text editor for untrusted data.
+A single supported CSV goes through the **EHR files** picker. For the template, choose **Import medical records** or **Add data**, then **Advanced options** → **CSV**. Download a blank header from that tab. Copy the needed data into a new UTF-8, comma-separated file outside the project directory. Keep the source file unchanged. A spreadsheet can alter dates, trim leading zeroes or evaluate formulas. Prefer a local plain-text editor for untrusted data.
 
 | Column | What to enter |
 | --- | --- |
@@ -60,7 +81,7 @@ A single supported CSV goes through the **EHR files** picker. For the template, 
 | note | Optional report comment up to 2,000 characters. Excluded from visit exports. |
 | code, specimen, panel | Optional original identifiers or descriptions. A code is descriptive and does not authorize automatic merging. |
 
-Use one row per result. Double-quote fields containing a comma, a line break or a quote. Double interior quotes. Do not include extra columns. A basic record without an EHR source ledger accepts up to 5,000 current results, 10,000 earlier versions and 1,000 notes. See [limits for EHR records](intake.md#reconciliation-and-limits). The CSV and basic FHIR tabs each accept up to 4 MiB per file. Numeric text is limited to plain decimals with up to 15 significant digits, 12 decimal places and magnitude at most one trillion. Use a note if precision or interpretation would be lost.
+Use one row per result. Double-quote fields containing a comma, a line break or a quote. Double interior quotes. Do not include extra columns. A basic record without an EHR source ledger accepts up to 1,000,000 current results, 500,000 earlier versions and 100,000 notes within the combined record size limit. See [limits for EHR records](intake.md#reconciliation-and-limits). Check the [file limits](#file-limits) before importing. Numeric text is limited to plain decimals with up to 15 significant digits, 12 decimal places and magnitude at most one trillion. Use a note if precision or interpretation would be lost.
 
 ## Basic FHIR R4 JSON tab
 
@@ -73,7 +94,7 @@ Choose **FHIR** → **Basic results only** for this earlier subset. See the [inv
 
 ## Confirm a results file
 
-For a compatible CSV in **EHR files**, review begins automatically. In **More ways to add data**, the dedicated **CSV** and **FHIR** → **Basic results only** routes use **Review file**. At **Confirm results file**, check the person and note any skipped entries. If all belong to the same person, tick the box and choose **Import results**. If there are no additions, choose **Done**. Otherwise follow **Protect your record** to [save and verify the new copy](privacy.md#save-a-copy-you-can-reopen).
+For a compatible CSV in **EHR files**, review begins automatically. In **Advanced options**, the dedicated **CSV** and **FHIR** → **Basic results only** routes use **Review file**. At **Confirm results file**, check the person and note any skipped entries. If all belong to the same person, tick the box and choose **Import results**. If there are no additions, choose **Done**. Otherwise check the [save status](privacy.md#save-a-copy-you-can-reopen).
 
 The viewer adds clear new rows, skips exact repeats and leaves uncertain matches or conflicting entries out. Existing values remain unchanged. Basic imports lack the stable source identifiers needed to recognize many corrections. If the original contains a revision, obtain an authoritative export and use a separate EHR record for overlapping results. Never invent a date or alter a source label to get around a warning.
 
@@ -84,7 +105,7 @@ For example, you copied the day the report arrived instead of the day the sample
 1. Open **Results**, select the saved collection date and choose **Correct result**. Enter the documented collection date and time. Preserve the reported status. Choose **Review result**. For a separate draw, cancel and choose **Add data** instead.
 2. Compare **Current** and **Proposed**. If prompted, verify the latest report and confirm that any other current match is a separate draw. If a result already has the proposed collection details, stop and reconcile the originals. Never invent a time to bypass a conflict.
 3. If linked, review **Documented visit link**. Keep the link and lab setting only if the report supports both. Otherwise remove them and recheck the visit. Confirm the same measurement and choose **Apply correction**.
-4. In **History**, use **View prior result** and **View corrected collection**. Check the count stayed the same. Check **My focus** and reselect the corrected result in **Summary** if needed. Choose **Save encrypted file** and [verify the new copy](privacy.md#save-a-copy-you-can-reopen).
+4. In **History**, use **View prior result** and **View corrected collection**. Check the count stayed the same. Check **My focus** and reselect the corrected result in **Summary** if needed. Choose **Save** and [verify the new copy](privacy.md#save-a-copy-you-can-reopen).
 
 The prior version stays out of charts and visit summaries. Older viewers may reject a record with corrected collection details. Keep the earlier file and viewer together. For a source-linked result, review the [revised FHIR export or package](intake.md) from the same issuer.
 

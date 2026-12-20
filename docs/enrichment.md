@@ -1,21 +1,21 @@
 # How a report becomes a timeline
 
-**Local preview v0.2.0-preview.11**
+**Local preview v0.2.0-preview.14**
 
-The viewer prepares a table in memory on import. Each row combines one current result with its source, linked visit, navigation labels and calculated comparisons. This is called denormalization. The [local agent](local-agent.md) and viewer do it automatically. No spreadsheet, code mapping or analysis question is needed.
+The viewer links each current result to available source details, visit information and search labels. It can calculate comparisons for the selected series as needed. A source flag comes from the report. A specialty label helps find a test. A difference between readings describes a change without explaining its cause.
 
-The table refreshes when a record reopens, results change or a reviewed local mapping changes. It stays on the device. **Export all results** creates a separate unencrypted CSV only on request. A source flag belongs to the report. A specialty label helps locate a test. A difference from an earlier day is arithmetic.
+Request **Export all results** to prepare an unencrypted analysis CSV across all dates. The standard export has 158 fields. Fictional practice packages add a marker. The export omits historical versions and standalone notes. Keep your encrypted dashboard for recovery.
 
 ## Follow one observation
 
-1. **Confirm the person.** Use [EHR files](intake.md) for original [FHIR](fhir.md) exports or [prepared documents](documents.md). Confirm the original charts. If **Protect your record** appears, [save the download](privacy.md#save-a-copy-you-can-reopen) and choose **Verify and keep working**. A report copied between [two providers](multi-source.md) can appear twice.
+1. **Confirm the person.** Use [EHR files](intake.md) for original [FHIR](fhir.md) exports or [prepared documents](documents.md). Confirm the original charts. Check the [save status](privacy.md#save-a-copy-you-can-reopen) after importing. A report copied between [two providers](multi-source.md) can appear twice.
 2. **See what changed.** The viewer keeps separate draws, applies supported corrections and leaves earlier versions in **History**. Withdrawn readings and unresolved result conflicts stay out of the current table and calculations. A skipped clinical entry may leave an older note visible. Ambiguous medication administrations are set aside. Read the source notice before relying on it.
 3. **Find the measurement.** In **Trends**, search for a test or topic. The local classifier checks evidence against the bundled catalog. A familiar [clinical group](dimensions.md) can contain separate series. A reviewed [local mapping](localmap.md) can provide a session-only label or separately rescaled copy. Original values and calculation units stay intact.
 4. **Choose the dates.** In **Trends** → **Year / custom**, choose a year, a calendar quarter or an inclusive date range. Use **All** to restore the whole record. Choose **Chart type** → **One chart · range position** to compare where values fall relative to their own reported limits. The lower limit is −1, the midpoint is 0 and the upper limit is +1. Positions can extend beyond those limits. A missing usable interval leaves no position. This scale cannot establish an individual goal or severity.
-5. **Inspect a change.** Open **Changes**, choose one measurement and select a collection date. Check what counted, the prior readings and the reported interval. This view uses the full history even when Trends shows a shorter period. The [calculation guide](metrics.md) explains the formulas, exclusions and handling of tied times.
+5. **Inspect a change.** Open **Changes**, choose one measurement and select a recorded date. Check what counted, the prior readings and the reported interval. This view uses the full history even when Trends shows a shorter period. The [calculation guide](metrics.md) explains the formulas, exclusions and handling of tied times.
 6. **Check the event.** In **Care timeline**, open the visit. In [Compare visits](episodes.md), check which readings have a documented link and which merely fall within the date window. In **Medications** → [Compare treatment dates](treatments.md), distinguish an order, documented administration and reported use. Timing alone cannot explain a change.
 7. **Check optional calculations.** For a [historical estimate or documented care goal](estimates.md), confirm the applicable inputs, date and care plan against the original. Leave uncertain inputs blank. Calculations stay temporary. Treatment comparison choices can be saved. Neither view adds a reported result.
-8. **Save any edits.** Check a known result, a correction, a visit link and the selected question. After edits, choose **Save encrypted file** and [verify the download](privacy.md#save-a-copy-you-can-reopen). Retain the earlier verified file and viewer. For updates, check late results and older dates too. Keep a private list of unsupported or unverified material.
+8. **Save any edits.** Check a known result, a correction, a visit link and the selected question. After edits, choose **Save** and [verify the download](privacy.md#save-a-copy-you-can-reopen). Retain the earlier verified file and viewer. For updates, check late results and older dates too. Keep a private list of unsupported or unverified material.
 
 For a larger chart, follow [one question across two visits](intake.md#follow-a-question-through-a-large-export). In **Changes**, expand **Source checks** when present. Open a collection and compare **Source and classification** with the original. A clinical group helps locate a measurement. It cannot establish that two series belong together.
 
@@ -36,11 +36,11 @@ If the Monday clocks were missing, the daily comparison could still be available
 
 | Need | Use | Scope |
 | --- | --- | --- |
-| Reopen and update the record | **Save encrypted file** | One password-protected HTML dashboard. Optional data-only `.lhv` backups require the viewer. |
-| Prepare a question for the care team | **Prepare for Visit** → **Review one-page brief** | Preview the current selection or a suggestion. For longer selections use **Print brief**. Both HTML downloads are unencrypted. |
+| Reopen and update the record | **Save** | One password-protected HTML dashboard. Optional data-only `.lhv` backups require the viewer. |
+| Prepare a question for the care team | **Prepare for Visit** → **Review one-page brief** | Preview the current selection or a suggestion. For longer selections use **Preview detailed summary**. Both HTML downloads are unencrypted. |
 | Move current basic results into the CSV tab | **Changes** → **Export for re-import** | An unencrypted [15-column CSV](imports.md#csv) across all dates for manual, CSV and basic FHIR results only. Check the excluded package count. It omits visit links, history, standalone notes, focus, mappings and calculations. |
 | Study one test across encounters | **Compare visits** → **Export comparison** | An unencrypted CSV of the selected test and visit windows across all selected pages. A reading can occur in more than one window. |
-| Inspect all current measurements | **Changes** → **Export all results** → **Download private CSV** | An unencrypted wide table. Each current result occupies one row, regardless of the current chart, dates, search or visit selection. |
+| Inspect all current measurements | **Changes** → **Export all results** → **Download unencrypted analysis CSV** | An unencrypted wide table. Each current result occupies one row, regardless of the current chart, dates, search or visit selection. |
 
 **All three CSVs can identify a person.** Only **Export for re-import** produces a file for the CSV tab. Keep that file unedited. The full analytical export can include original patient and result identifiers, comments, visit links, source references and evidence from active local mappings. Clear mappings before exporting if you do not want those local decisions included. Locking the viewer leaves existing downloads untouched. Follow the [privacy guide](privacy.md).
 
@@ -54,7 +54,7 @@ These groups describe the header produced by [the exporter](../src/insights.js).
 
 | Columns | Fields or prefixes | Where the values come from |
 | --- | --- | --- |
-| 1–15 | `patient`, `date`, `time`, `test`, `value`, `unit`, `low`, `high`, `source`, `flag`, `status`, `note`, `code`, `specimen`, `panel` | Current [result fields](imports.md#csv). The record alias may be local. The note is the result comment. The collection date can differ from the issue date. |
+| 1–15 | `patient`, `date`, `time`, `test`, `value`, `unit`, `low`, `high`, `source`, `flag`, `status`, `note`, `code`, `specimen`, `panel` | Current [result fields](imports.md#csv). The record alias may be local. The note is the result comment. The recorded date can differ from both specimen collection and report issue dates. |
 | 16–17 | `result_kind`, `qualitative` | Number, bound, text finding or absence. A text finding can have numeric status `missing` because there is no numeric value. Use `result_kind` to distinguish it from an absent result. |
 | 18–21 | `source_id`, `source_subject`, `local_id`, `issuer` | Available source observation key, source patient reference, local observation key and issuing namespace. Some keys are derived by the converter. Use them with the source details, never to infer a person’s identity across providers. |
 | 22–27 | `mapping_version`, `mapping_evidence`, `rescaled_value`, `rescaled_unit`, `rescaled_low`, `rescaled_high` | Available labeling evidence and any separately scaled copy. The original result and range stay in columns 1–15. |

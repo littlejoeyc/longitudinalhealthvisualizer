@@ -23,7 +23,7 @@ const Client = (() => {
   const draftCount = () => drafts.size + pendingDrafts.size;
   let state = {}, dayRange = null;
   const noteKinds = ['Question', 'Missing report', 'Family observation', 'Medication', 'Visit', 'Episode', 'Clinical note', 'Evidence', 'Order', 'Report', 'Treatment', 'Symptom', 'Other'];
-  let data = blank(), active = false, demo = false, dirty = false, view = 'trends';
+  let profile = null, data = blank(), active = false, demo = false, dirty = false, view = 'trends';
   let picked = new Set(), busy = false, timer;
   let generation = 0, verifiedCopy = false;
   // Saving creates a new download. The original tab can still unlock its
@@ -37,7 +37,7 @@ const Client = (() => {
   function rememberCopy(name, backup) {
     if (!savedPage) return;
     newerCopy = 'This is the earlier copy. For your latest verified changes, ' +
-      (backup ? 'open the data-only download in the viewer.' : 'open the new dashboard from Downloads.') +
+      (backup ? 'open the data-only download in the viewer.' : 'open the new dashboard where you saved it.') +
       ' Look for ' + name + ' or the name you chose.';
     const panel = welcome.querySelector('.locked-home');
     panel.querySelector('h1').textContent = 'You’re viewing an earlier copy';
@@ -105,6 +105,7 @@ const Client = (() => {
   const join = values => values.filter(Boolean).join(' · ');
   const alias = () => data.patient || data.rows[0]?.patient || '';
   function checkAlias(patient, practice = Ledger.practice(data), migration = false) {
+    if (profile && practice) throw Error('Open fictional practice separately from a personal dashboard.');
     if (!practice && Ledger.practiceAlias(patient))
       throw Error('This alias is reserved for a fictional practice package. Use a different alias for personal records.');
     if (patient === demoAlias) throw Error('Patient/Demo is reserved for the supplied examples. Use a different alias.');
@@ -146,6 +147,7 @@ const Client = (() => {
   window.addEventListener('visibilitychange', () => {
     if (document.hidden) maskInputs();
   });
+  let suspended=false;
   function dismiss() {
     if (busy && !privateControls) return;
     // The underlying file or crypto operation may still finish. An invalidated
@@ -155,6 +157,10 @@ const Client = (() => {
     forgetInputs();
     if (dialog.open) dialog.close();
     dialog.replaceChildren();
+    if (suspended) {
+      suspended=false;
+      scheduleSave();
+    }
     const target = returnFocus;
     returnFocus = trigger = null;
     if (target?.isConnected && !target.disabled) target.focus({preventScroll:true});
@@ -239,6 +245,42 @@ const Client = (() => {
     link.remove();
     setTimeout(() => URL.revokeObjectURL(url), 2000);
   }
+  // Only the fixed, bundled readers become code. File content and user choices
+  // travel as structured data to a short-lived, dedicated local worker.
+  async function backgroundDecode(raw,options) {
+    if (galleryOnly || remoteCopy) throw Error('Open the downloaded viewer offline.');
+    const direct=()=>PackageReview.decode(raw,options);
+    if (typeof Worker!=='function' || typeof makeFhir!=='function') return direct();
+    function decodeTask() {
+      self.onmessage=async ({data})=>{
+        try {
+          const decoded=await PackageReview.decode(data.raw,data.options);
+          self.postMessage({decoded});
+        } catch(error) {
+          self.postMessage({problem:error.message || 'Check the selected export.'});
+        }
+      };
+    }
+    const program=["'use strict';", 'const Fhir=('+makeFhir.toString()+')();',
+      'const Ledger=('+makeLedger.toString()+')();',
+      'const PackageReview=('+makePackageReview.toString()+')();',
+      '('+decodeTask.toString()+')();'].join('\n');
+    let url, reader;
+    try {
+      url=URL.createObjectURL(new Blob([program],{type:'text/javascript'}));
+      reader=new Worker(url);
+    } catch {
+      if (url) URL.revokeObjectURL(url);
+      return direct();
+    }
+    try {
+      return await new Promise((resolve,reject)=>{
+        reader.onmessage=({data})=>data.problem ? reject(Error(data.problem)) : resolve(data.decoded);
+        reader.onerror=reader.onmessageerror=()=>reject(Error('The local reader stopped. Try a smaller export or a different desktop browser.'));
+        reader.postMessage({raw,options});
+      });
+    } finally { reader.terminate(); URL.revokeObjectURL(url); }
+  }
   async function readFile(control, maxMB) {
     const file = control.files[0];
     if (!file || !file.size) throw Error('Choose a nonempty file.');
@@ -249,10 +291,109 @@ const Client = (() => {
       throw Error('Cannot read this file. Choose a local UTF-8 file and try again.');
     }
   }
+  // Session-only capabilities. No handle or key is persisted between visits.
+  let destination, encryptSession, snapshot, saveTimer, savedAt='', warning='', writing=false;
+  let epoch=0, revision=0, latestEmbedded, attachedOriginal=false;
+  function forgetSave() {
+    epoch++;
+    clearTimeout(saveTimer);
+    destination = encryptSession = snapshot = null;
+    writing = attachedOriginal = suspended = false;
+    warning = savedAt = '';
+  }
+  function scheduleSave() {
+    clearTimeout(saveTimer);
+    if (!suspended && destination && dirty && !writing) saveTimer=setTimeout(saveNow,5000);
+  }
+  function recordChanged() {
+    dirty=true;
+    revision++;
+    scheduleSave();
+  }
+  function complete(handle, sealed, id, at) {
+    destination=handle;
+    snapshot=sealed;
+    copyId=id;
+    if (attachedOriginal) latestEmbedded=sealed;
+    savedAt=new Date().toLocaleTimeString();
+    warning='';
+    dirty=at!==revision;
+    verifiedCopy=!dirty;
+  }
+  async function saveNow() {
+    if (!destination || suspended || writing || !dirty) return;
+    const session=epoch, at=revision, handle=destination;
+    const current=()=>epoch===session;
+    writing=true;
+    clearTimeout(saveTimer);
+    renderHeader();
+    try {
+      const sealed=await encryptSession(recordForSave());
+      if (!current()) return;
+      const id=await identifyCopy(sealed);
+      await Saving.write(handle,await Portable.wrap(snapshot),await Portable.wrap(sealed),current);
+      if (current()) complete(handle,sealed,id,at);
+    } catch {
+      if (current()) {
+        destination=null;
+        warning=Saving.conflict;
+      }
+    } finally {
+      if (current()) {
+        writing=false;
+        renderHeader();
+        scheduleSave();
+      }
+    }
+  }
+  async function connect() {
+    if (writing || !snapshot || !encryptSession || destination) return;
+    const session=epoch;
+    writing=true;
+    renderHeader();
+    try {
+      const [handle]=await showOpenFilePicker({mode:'readwrite',multiple:false});
+      Saving.checkName(handle.name);
+      if (await handle.requestPermission({mode:'readwrite'})!=='granted') throw Error();
+      if (session!==epoch) return;
+      await Saving.compare(handle,await Portable.wrap(snapshot));
+      if (session!==epoch) return;
+      destination=handle;
+      attachedOriginal=savedPage && snapshot===(latestEmbedded || Portable.embedded);
+      warning='';
+    } catch {
+      if (session===epoch) warning='AutoSave off. Choose the matching dashboard and allow editing, or use Save As for a new file.';
+    } finally {
+      if (session===epoch) {
+        writing=false;
+        renderHeader();
+        scheduleSave();
+      }
+    }
+  }
+  function backupCopy() {
+    if (writing) return notify('Wait for saving to finish.');
+    if (!snapshot) return;
+    const session=epoch;
+    const name='Health-Backup-'+new Date().toISOString().slice(0,19).replace(/:/g,'-')+'.html';
+    Portable.wrap(snapshot).then(html=>{
+      if (session!==epoch) return;
+      download(name,html,'text/html;charset=utf-8');
+      notify('Check Downloads for '+name+'. This is your last saved version. Unsaved changes are excluded.');
+    }).catch(()=>{if (session===epoch) notify('Backup unavailable. Keep your original file.');});
+  }
+  function saveAs() {
+    if (writing) return notify('Wait for saving to finish.');
+    suspended=true;
+    clearTimeout(saveTimer);
+    saveFile('',false,true);
+  }
   function reset() {
+    forgetSave();
     busy = false;
     dismiss();
     notify('');
+    profile = null;
     data = blank();
     copyId = '';
     byId('verified')?.querySelector?.('.copy-id')?.remove();
@@ -271,10 +412,12 @@ const Client = (() => {
     if (receipt) receipt.hidden = true;
   }
   function lock() {
+    if (writing) return notify("Wait for saving to finish before locking.");
     function exit() {
+      if (writing) return;
       reset();
       document.querySelector(savedPage ? '[data-action="unlock"]' : '[data-action="open"]')?.focus();
-      notify('Record closed. Reopen your latest saved download to continue.');
+      notify('Record closed. Reopen your latest saved dashboard to continue.');
     }
     if (demo) {
       const key=state.practice?.key;
@@ -284,14 +427,16 @@ const Client = (() => {
       trigger?.focus();
       return;
     }
+    suspended=true;
+    clearTimeout(saveTimer);
     modal('Lock and close?', div('stack',
       line(dirty ? 'Unsaved changes will be lost.' : 'Check that your latest encrypted copy is saved before closing.', 'notice'),
-      line('Lock clears this page. Reopen your latest protected download to restore the record and saved selections. Visit-only questions will be lost.'),
+      line('Lock clears this page. Reopen your latest protected dashboard to restore the record and saved selections. Visit-only questions will be lost.'),
       div('actions', button('Cancel', dismiss, 'quiet'), button('Save first', () => saveFile(), '', 'save'),
         button('Lock and close', exit, 'danger', 'lock'))));
   }
   window.addEventListener('beforeunload', event => {
-    if (dirty || draftCount()) {
+    if (dirty || writing || draftCount()) {
       event.preventDefault();
       event.returnValue = true;
     }
@@ -302,9 +447,10 @@ const Client = (() => {
   // Only explicit actions count. A suggested comparison, search, visit-only
   // question or treatment checkbox must stay out of the encrypted file.
   function markDirty() {
-    if (active && !demo && !dirty) {
-      dirty = true;
-      renderHeader();
+    if (active && !demo) {
+      const refresh=!dirty;
+      recordChanged();
+      if (refresh) renderHeader();
     }
   }
   function rememberVisits() {
@@ -330,7 +476,8 @@ const Client = (() => {
     state = {keepVisits,episodes,episodesStale,treatment,treatmentStale,administrations,administrationsStale};
   }
   function recordForSave() {
-    const record = {...data,patient:alias()}, choices = {};
+    const record = {...data,patient:alias() || (profile ? 'Local-profile' : '')}, choices = {};
+    if (profile) record.profile=profile;
     if (picked.size) choices.brief = {
       rows:data.rows.filter(r => picked.has(r)).map(r => Vault.rowRef(data,r)),
       notes:data.notes.filter(n => picked.has(n)).map(Vault.noteRef)
@@ -377,11 +524,13 @@ const Client = (() => {
   function start(record, isDemo, practice=null, id = '') {
     reset();
     copyId = id;
-    const {choices,...clinical} = record;
+    const {choices,profile:identity,...clinical} = record;
+    profile=identity || null;
     // Add random link targets only after authenticating the original version.
     data = { ...clinical, patient: record.patient || record.rows[0]?.patient, notes: record.notes.map(n => ({
       ...n, id: n.id || Vault.newId(), revision: n.revision || Vault.newId()
     })) };
+    if (profile && data.patient==='Local-profile' && !data.rows.length && !data.notes.length && !data.ledger) delete data.patient;
     demo = isDemo;
     active = true;
     applyLinks();
@@ -460,18 +609,24 @@ const Client = (() => {
     modal(newerCopy ? 'Unlock earlier copy' : savedPage ? 'Unlock dashboard' : 'Open encrypted file', form('Unlock', async current => {
       try {
         entry.mask();
-        const text = file ? Portable.extract(await readFile(file, 66)) : Portable.embedded;
+        const text = file ? Portable.extract(await readFile(file, 770)) : latestEmbedded || Portable.embedded;
         if (!current()) return;
-        const record = await Vault.open(text, entry.pass.value);
+        let seal;
+        const record = await Vault.open(text, entry.pass.value, fn=>{seal=fn;});
         if (!current()) return;
         checkAlias(record.patient || record.rows[0]?.patient, Ledger.practice(record));
         const id = await identifyCopy(text);
-        if (current()) return () => start(record, false, null, id);
+        if (current()) return () => {
+          start(record,false,null,id);
+          encryptSession=seal;
+          snapshot=text;
+          if (profile) render(); else renderHeader();
+        };
       } finally {
         entry.clear();
       }
     }, newerCopy && line(newerCopy, 'notice'),
-    line(savedPage ? 'Open your latest verified download. Each copy keeps only the changes saved to it. Pause screen sharing before entering this file’s password.'
+    line(savedPage ? 'Check that you opened the latest verified file. Each copy keeps only the changes saved to it. Pause screen sharing before entering this file’s password.'
       : 'Choose the latest saved copy. Only the encrypted data will be read. Pause screen sharing and enter its password.'),
     file?.node, entry.node));
     privateControls = {mask:entry.mask, clear:() => { entry.clear(); file?.reset(); }};
@@ -480,10 +635,17 @@ const Client = (() => {
   function fileName(dataOnly) {
     const bytes = crypto.getRandomValues(new Uint8Array(6));
     const suffix = Array.from(bytes, n => n.toString(16).padStart(2, '0')).join('');
-    return (Ledger.labeled(data) ? 'fictional-practice-record-' : 'record-') + suffix + (dataOnly ? '.lhv' : '.html');
+    return (Ledger.labeled(data) ? 'fictional-practice-record-' : 'My-Health-Dashboard-'+new Date().toISOString().slice(0,10)+'-') + suffix + (dataOnly ? '.lhv' : '.html');
   }
-  function saveFile(importMessage = '', guided = false) {
+  function saveFile(importMessage = '', guided = false, separate = false) {
     if (!active || demo) return;
+    if (writing && !destination) return notify("Wait for the file check to finish.");
+    if (destination && !separate) {
+      if (dialog.open) dismiss();
+      if (importMessage) notify(importMessage);
+      saveNow();
+      return;
+    }
     if (!globalThis.crypto?.subtle || !globalThis.crypto?.getRandomValues) {
       modal('Encryption unavailable', div('stack',
         line('Your record is still open. This browser cannot encrypt a download here. Keep the tab open and your originals safe. Use the offline viewer in a full browser with Web Crypto.', 'notice'),
@@ -493,30 +655,60 @@ const Client = (() => {
     const password = Protect.create({el,button,div,line,input,field,check});
     const dataOnly = input('checkbox', {class:'data-only'});
     const filename = el('strong', {}, fileName(false));
-    const save = form('Download dashboard', async current => {
+    const direct=Saving.supported();
+    const manual=input('checkbox',{class:'manual-save'});
+    const caption=()=>dataOnly.checked ? 'Download .lhv' : direct && !manual.checked ? 'Save and enable AutoSave' : 'Save dashboard';
+    const save = form(caption(), async current => {
       const backup = dataOnly.checked;
-      const sealed = await Vault.seal(recordForSave(), password.read());
+      const secret=password.read();
+      const at=revision;
+      const native=direct && !manual.checked && !backup;
+      let handle;
+      if (native) {
+        try {
+          handle=await showSaveFilePicker({suggestedName:filename.textContent});
+          Saving.checkName(handle.name);
+          if ((await handle.getFile()).size) throw Error();
+        } catch {
+          throw Error('Choose a new, empty .html file. Never replace a template or previous record. Or select manual saving.');
+        }
+        if (!current()) return;
+      }
+      const sealed = await Vault.seal(recordForSave(),secret);
       if (!current()) return;
       const contents = backup ? sealed : await Portable.wrap(sealed);
+      if (native && current()) {
+        const id=await identifyCopy(sealed);
+        try {
+          await Saving.write(handle,'',contents,current);
+        } catch {
+          throw Error('Could not verify the write. Keep this tab open. Try a new name or select manual saving.');
+        }
+        return () => verifyNative(handle,sealed,id,at);
+      }
       return () => verifyDownload(contents, filename.textContent, backup);
-    }, guided && line('Step 5 of 5 · Protect and verify your dashboard','eyebrow'),
+    }, separate && line('Save As uses a new file and password. AutoSave pauses until verification. Cancel resumes your previous save mode.','notice'),
+    guided && line('Step 5 of 5 · Protect and verify your dashboard','eyebrow'),
     div('protection-step', icon('shield'), '1 of 2 · Save a private copy'),
     typeof importMessage === 'string' && importMessage && line(importMessage, 'notice'),
     line('Pause screen sharing and remote control. This viewer encrypts your record on your device.'),
-    line('Your download is one password-protected HTML file. Open it in a browser to explore your record offline. Each save makes a new copy.'),
+    line('Saving encrypts your profile and imported data inside one HTML file by default. Open it in a browser to explore your record offline. Use a new name. Keep the blank viewer separate. Synced folders and backups can make extra copies.'),
+    direct && line('Choose a new file to turn on AutoSave for this session. Verify its password before continuing. After reopening, if available, choose Enable AutoSave and select that same dashboard.'),
+    direct && check('Use manual saving instead. Download and verify a new copy.',manual),
     el('details', {class:'protect-format'}, el('summary', {}, 'Other file option'),
       check('Save an encrypted data-only file (.lhv) instead. It needs the separate viewer to open.', dataOnly)),
     div('protect-file', el('span', {}, 'Save the password under this filename'), filename),
     password.node,
     el('details', {class:'protect-scope'}, el('summary', {}, 'What does this protect?'),
       line('Each encrypted copy includes results, notes, correction history, My focus, saved comparison choices and selections for your brief. Visit-only questions and treatment source confirmations stay in this tab.'),
-      line('Earlier files, original exports, CSVs and downloaded summaries stay as they were. Keep them private. Cancel leaves your changes in this tab without saving.')));
+      line('Earlier files, original exports, CSVs and downloaded summaries stay as they were. Keep them private. Cancel returns to the previous save mode. AutoSave may resume on the earlier file.')));
     // Only one primary action at a time. Enter cannot download before a
     // password method is chosen and checked.
     const submit = save.querySelector('button[type="submit"]');
+    manual.addEventListener('change',()=>{submit.textContent=caption();});
     dataOnly.addEventListener('change', () => {
       filename.textContent = filename.textContent.replace(/\.(lhv|html)$/, dataOnly.checked ? '.lhv' : '.html');
-      submit.textContent = dataOnly.checked ? 'Download .lhv' : 'Download dashboard';
+      submit.textContent = caption();
       const saved = password.node.querySelector('.protect-saved');
       if (saved) saved.checked = false;
     });
@@ -528,6 +720,32 @@ const Client = (() => {
     privateControls = password;
     if (typeof importMessage === 'string' && importMessage)
       returnFocus = header.querySelector('.save-record');
+  }
+  function verifyNative(handle,sealed,id,at) {
+    const entry=passwordEntry();
+    const verify=form('Verify and enable AutoSave',async current=>{
+      try {
+        let seal;
+        await Vault.open(sealed,entry.pass.value,fn=>{seal=fn;});
+        if (!current()) return;
+        await Saving.compare(handle,await Portable.wrap(sealed));
+        return () => {
+          rememberCopy(handle.name,false);
+          attachedOriginal=false;
+          encryptSession=seal;
+          complete(handle,sealed,id,at);
+          dismiss();
+          if (profile) render(); else renderHeader();
+          scheduleSave();
+          notify('File verified. Keep working here. Next time open '+handle.name+', unlock and select Enable AutoSave.');
+        };
+      } finally { entry.clear(); }
+    },line('File written. Record the actual filename with your separately saved password. Enter that password to check this file before continuing.'),
+      el('strong',{},handle.name),entry.node,
+      line('The new file already exists. Cancel leaves it unverified and may resume AutoSave on the earlier file.'));
+    modal('Check your new dashboard',verify);
+    privateControls=entry;
+    entry.pass.focus();
   }
   function verifyDownload(contents, name, backup) {
     // A new download has its own check, even if all the data was unchanged.
@@ -543,7 +761,7 @@ const Client = (() => {
     const entry = passwordEntry();
     const filename = el('strong', {}, name);
     const status = el('p', {role:'status', class:'muted'});
-    const keep = el('button', {type:'submit', class:'btn'}, 'Verify and keep working');
+
     const retry = () => {
       entry.clear();
       file.reset();
@@ -555,14 +773,18 @@ const Client = (() => {
         status.textContent = 'Download unavailable. Your record is open. Allow downloads and choose Retry download.';
       }
     };
-    const verify = form('Verify and lock', async (current, submitter) => {
+    const acknowledge=input('checkbox',{required:true});
+    const verify = form('Verify and lock', async current => {
       try {
         entry.mask();
+        if (draftCount() && !acknowledge.checked) throw Error('Cancel and keep your questions in notes or confirm discarding them.');
         const mismatch = 'Choose the file you just downloaded. This copy does not match. Your record is still open.';
         // Compare the entire downloaded program and ciphertext. Reject extra
         // bytes as well as older versions encrypted with the same password.
+        const actual=file.files[0]?.name || name;
+        if (!backup) Saving.checkName(actual);
         if (file.files[0]?.size !== size) throw Error(mismatch);
-        const text = await readFile(file,66);
+        const text = await readFile(file,770);
         if (!current()) return;
         if (text !== contents) throw Error(mismatch);
         try {
@@ -573,24 +795,12 @@ const Client = (() => {
         const id = await identifyCopy(Portable.extract(text));
         if (!current()) return;
         return () => {
-          copyId = id;
-          rememberCopy(name,backup);
-          dirty = false;
-          // Implicit submission (Enter) and older browsers without submitter
-          // retain work. Only the explicit lock action discards visit drafts.
-          if (submitter !== lockButton) {
-            verifiedCopy = true;
-            dismiss();
-            renderHeader();
-            header.querySelector('.save-record')?.focus({preventScroll:true});
-            notify('File verified. Record the copy ID with the actual filename separately. Save again after changes.');
-          } else {
+          rememberCopy(actual,backup);
             reset();
             const receipt = byId('verified');
-            receipt.append(line('Copy ID '+id+' · Record this ID with the actual filename in your separate password manager. Verification cannot tell which copy is newest.', 'copy-id'));
+            receipt.append(line('Close this tab. '+(backup ? 'Open the viewer and load ' : 'From now on, open ')+actual+' to continue. Copy ID '+id+' · Record this ID with the actual filename in your separate password manager. Verification cannot tell which copy is newest.', 'copy-id'));
             receipt.hidden = false;
             receipt.focus();
-          }
         };
       } finally {
         entry.clear();
@@ -600,6 +810,7 @@ const Client = (() => {
     div('protect-file', el('span', {}, 'Find this file'), filename),
     line('After verification, record the copy ID and actual filename separately. Compare that ID after reopening. This viewer cannot know which copy is newest.'),
     file.node, entry.node,
+    draftCount() && check('I understand my temporary visit questions will be discarded.',acknowledge),
     div('stack protect-help', status, div('row',
       button('Retry download', () => {
         name = fileName(backup);
@@ -607,20 +818,19 @@ const Client = (() => {
         retry();
         status.textContent += ' Same password, new filename. Update the name where you saved it.';
       }, 'small', 'download'),
-      button('Start over', () => saveFile('Choose a new password for a new copy. The earlier download will not change.'), 'small quiet'))),
-    line('Lock closes the record and clears temporary visit questions. Keep working to stay here. Save again after changes.'));
-    const lockButton = verify.querySelector('button[type="submit"]');
-    lockButton.before(keep);
+      button('Start over', () => saveFile('Choose a new password for a new copy. The earlier download will not change.',false,!!destination), 'small quiet'))),
+    line('Verification locks this record and clears temporary visit questions. Wait for File verified before closing this tab. Cancel to keep editing.'));
+
     modal('Check your download', verify);
     privateControls = {mask:entry.mask, clear:() => { entry.clear(); file.reset(); }};
     retry();
   }
 
   function validateSize(next) {
-    if (next.notes.length > (next.ledger ? 3000 : 1000)) throw Error('This exceeds the clinical entry limit.');
-    if (next.history.length > 10000) throw Error('This change exceeds the 10,000 prior result limit.');
-    if (new TextEncoder().encode(JSON.stringify(next)).length > 48 * 1024 * 1024 - 1024)
-      throw Error('This would exceed the encrypted file limit. Use a smaller batch.');
+    if (next.notes.length > 100000) throw Error('This exceeds the clinical entry limit.');
+    if (next.history.length > 500000) throw Error('This change exceeds the 500,000 prior result limit.');
+    if (new TextEncoder().encode(JSON.stringify(next)).length > 512 * 1024 * 1024)
+      throw Error('The combined record exceeds the saved size limit. Keep your last verified copy and use a separate dashboard for additional years.');
   }
   function visitKey(r) {
     if (data.ledger) return Ledger.key(data,r);
@@ -646,7 +856,7 @@ const Client = (() => {
       _gapKey: {configurable:true,value:gaps.links.get(row)},
       _uncertainGap: {configurable:true,value:gaps.ambiguous.has(row) || gaps.unmatched.has(row)}
     });
-    if (data.ledger) Insights.materialize(data);
+    rowGroups.delete(data.rows);
     state.journey = null;
   }
   function retainLinks(next) {
@@ -761,8 +971,9 @@ const Client = (() => {
     // A confirmed, current comparison must be rechecked when clinical inputs
     // change. A retained historical entry remains dated to its earlier source.
     const evidence = n => !n.review && !['Question', 'Missing report'].includes(n.kind);
-    const changed = selected || next.notes.some(n => evidence(n) && !data.notes.includes(n))
-      || data.notes.some(n => evidence(n) && !next.notes.includes(n));
+    const beforeNotes = new Set(data.notes), afterNotes = new Set(next.notes);
+    const changed = selected || next.notes.some(n => evidence(n) && !beforeNotes.has(n))
+      || data.notes.some(n => evidence(n) && !afterNotes.has(n));
     if (changed) {
       let invalidated = 0;
       next.notes = next.notes.map(n => {
@@ -776,7 +987,8 @@ const Client = (() => {
     const previous = data;
     data = retainLinks(next);
     applyLinks();
-    dirty = active = true;
+    active = true;
+    recordChanged();
     message += refreshChoices(previous);
     if (drafts.size) {
       for (const [key,text] of drafts) pendingDrafts.set(key,text);
@@ -931,7 +1143,7 @@ const Client = (() => {
       Vault.record(reviewed);
       const outcome = link ? (keep ? ' Visit link kept.' : ' Visit link removed.') : '';
       return () => commit(reviewed, 'trends',
-        'One result corrected. The previous version is in History.' + outcome + ' Save a new encrypted copy.', row);
+        'One result corrected. The previous version is in History.' + outcome + ' Check the save status before closing.', row);
     }, div('row between', line('Record · ' + row.patient, 'eyebrow'),
       button('Back to entry', back, 'small quiet', 'back')),
     table('Changes to this result', ['Field', 'Current', 'Proposed'], changes),
@@ -1027,7 +1239,7 @@ const Client = (() => {
       const basic=mode.value==='basic';
       source.hidden=basic;
       hint.textContent=basic ? 'Use a single Observation or a collection of simple results up to 4 MiB. Visit links, panels and medication records require Full record.'
-        : 'Review supported entries from one FHIR R4 export up to 16 MiB. Confirm the person and source before applying.';
+        : 'Review supported entries from one FHIR R4 export up to 512 MiB. Confirm the person and source before applying.';
     });
     const file = input('file', { accept: fhir ? '.json,application/json' : '.csv,text/csv', required: true });
     // A custom source and document label describe only the chosen export.
@@ -1042,7 +1254,7 @@ const Client = (() => {
       // header in that case, without raising the limit or parsing a partial file.
       const selected = file.files[0];
       if (fhir && mode.value==='full') {
-        const raw = await readFile(file,16);
+        const raw = await readFile(file,512);
         if (!current()) return;
         if (!globalThis.crypto?.subtle) throw Error('Use a full browser with Web Crypto to check and save this record.');
         if (/^[\s\uFEFF]*\{\s*"format"\s*:\s*"lhv-intake-1"/.test(raw))
@@ -1054,7 +1266,7 @@ const Client = (() => {
         }
         let pkg;
         try {
-          pkg=await Fhir.parse(raw,{issuer,document:label.value.trim()||'FHIR export'});
+          pkg=await Fhir.parse(raw,{issuer,profile,document:label.value.trim()||'FHIR export'});
         } catch (err) {
           if (!current()) return;
           if (/issuer|system label|server base|namespace/i.test(err.message)) source.open=true;
@@ -1068,7 +1280,7 @@ const Client = (() => {
         if (!current()) return;
         Insights.checkCsvHeader(prefix);
       }
-      const text = await readFile(file, 4);
+      const text = fhir ? await readFile(file, 4) : selected;
       if (!current()) return;
       return stageFlatFile(text, fhir);
     }, title(fhir ? 'FHIR JSON' : 'CSV results', 'h3'),
@@ -1080,19 +1292,21 @@ const Client = (() => {
     fhir && line('Different providers may use the same patient ID for different people. Check the source and person before importing.', 'notice'),
     alias() && line('The ' + (fhir ? 'subject reference' : 'patient column') + ' must match ' + alias() + '.', 'notice'),
     field(fhir ? 'FHIR file (.json)' : 'Results file (.csv)', file),
-    line(fhir ? 'One person per file. Full records can be up to 16 MiB, with at most 5,000 current results and 1,000 clinical entries per FHIR file. Use JSON, not a ZIP.'
-      : 'One person per record. UTF-8 files up to 4 MiB. A record can hold up to 5,000 current results. The viewer skips uncertain matches.'));
+    line(fhir ? 'One person per file. Full records can be up to 512 MiB, with at most 1,000,000 current results and 100,000 clinical entries per FHIR file. Use JSON, not a ZIP.'
+      : 'One person per record. UTF-8 files up to 256 MiB and 1,000,000 results, subject to memory and saved record size. The viewer skips uncertain matches.'));
   }
-  function stageFlatFile(text, fhir, guide) {
+  async function stageFlatFile(text, fhir, guide) {
+    if (!text) throw Error('Choose a nonempty local file.');
     if (Ledger.labeled(data)) throw Error('Use a matching fictional package for updates to this practice record.');
-    if (!fhir) Insights.checkCsvHeader(text);
+    if (!fhir) Insights.checkCsvHeader(typeof text === 'string' ? text :
+      new TextDecoder().decode(await text.slice(0,4096).arrayBuffer()));
     let rows;
     if (fhir) {
       try { rows = Intake.fhir(text); }
       catch (err) {
         throw Error(err.message + ' Keep the original intact. Ask for a complete FHIR R4 JSON export with source identifiers.');
       }
-    } else rows = Intake.csv(text);
+    } else rows = typeof text === 'string' ? Intake.csv(text) : await Intake.csvFile(text);
     if (!rows.length) throw Error('No results found in this file.');
     if (rows[0].patient === demoAlias && active)
       throw Error('Patient/Demo is reserved. Save and lock this record before previewing the supplied examples.');
@@ -1130,6 +1344,7 @@ const Client = (() => {
         title(patient,'h3'),line(join([count(entries.length,'result'), period])),
         line(join(sources.slice(0,3))),sources.length > 3 && el('details',{},
           el('summary',{},count(sources.length-3,'more source')),line(join(sources.slice(3))))),
+      profile && line('Check the person against this dashboard · '+join([profile.name,profile.birthDate]),'notice'),
       line(totals),
       line('These results lack stable source IDs for tracking corrections. Check the person and source against the original report.'),
       skipped>0 && line('Uncertain or conflicting entries were skipped. Saved values stay unchanged. Use the full EHR export to check revisions.','notice'));
@@ -1144,16 +1359,32 @@ const Client = (() => {
     modal('Confirm results file',content,true);
   }
 
+  function setupProfile(helping,skip) {
+    const name=input('text',{required:true,maxlength:100}), birthDate=input('date'), aliasOnly=input('checkbox');
+    modal('Create your dashboard',form('Continue to password',()=>{
+      if (!name.value.trim()) throw Error('Enter a name or alias.');
+      if (birthDate.validity.badInput || (birthDate.value && (!Intake.calendar(birthDate.value) || new Date(birthDate.value)>new Date())))
+        throw Error('Check the birth date or leave it blank.');
+      const identity={name:name.value.trim(),birthDate:birthDate.value,helping,aliasOnly:aliasOnly.checked};
+      const record=Vault.record({...blank(),patient:'Local-profile',profile:identity});
+      return ()=>{start(record,false);markDirty();saveFile();};
+    },line('Save a private dashboard before you import any records. Stop screen sharing now.'),
+    field('Name or alias',name),check('I’m using an alias. Skip name comparisons.',aliasOnly),
+    field('Birth date (optional)',birthDate),
+    line('Where available, the FHIR reader compares names and full birth dates. Always check the person yourself.'),
+    button('Continue without a profile',skip,'quiet')));
+  }
   function guidedImport() {
     if (demo || galleryOnly || remoteCopy || (!active && savedPage) || !encryptionAvailable()) return;
-    Onboarding.start(context(),active,openFile,actions.rehearsal);
+    const empty=profile && !data.rows.length && !data.notes.length && !data.ledger;
+    Onboarding.start(context(),active && !empty,openFile,actions.rehearsal,setupProfile,empty ? profile.helping : undefined);
   }
   function addData(initial = 'package', guide = null) {
     if (demo) return;
     const drafts = new Map();
     function show(mode) {
       const back = () => show(mode);
-      const packageContext={...context(),readFile,pager,checkAlias,validateSize,guide,
+      const packageContext={...context(),profile,readFile,backgroundDecode,pager,checkAlias,validateSize,guide,
           stageFlatFile:(raw,basic)=>stageFlatFile(raw,basic,guide),
           enrich: (next,wrappers) => {
             const prior = next.agentLabels || [];
@@ -1183,7 +1414,7 @@ const Client = (() => {
           onclick: () => show(id) }, name)));
       const main = mode === 'package';
       const methods = el('details', {class:'intake-methods',open:!main},
-        el('summary',{},'More ways to add data'),tabs);
+        el('summary',{},'Advanced options'),tabs);
       const available = globalThis.crypto?.subtle && globalThis.crypto.getRandomValues;
       const draft = drafts.get(mode);
       if (main && !draft.querySelector('.intake-methods')) draft.querySelector('.actions').prepend(methods);
@@ -1191,10 +1422,12 @@ const Client = (() => {
       modal(active ? 'Add data' : heading,
         div('stack intake-flow',
           !available && line('This browser cannot save encrypted files here. Open the app in a browser with Web Crypto before entering private records.', 'notice'),
+          main && snapshot && div('row',button('Create Backup',backupCopy,'small'),
+            line('Before importing, keep a dated backup of the last save. Unsaved edits are excluded. Check Downloads.')),
           main && guide && guide.header(3),
           main && !guide && !Ledger.labeled(data) && button('Guide me step by step',guidedImport,'small'),
           !main && methods,
-          !active && !main && available && line('Keep a separate dashboard for each person. Save an encrypted copy before leaving. There is no autosave.', 'notice'),
+          !active && !main && available && line('Keep a separate dashboard for each person. Save an encrypted copy before leaving. Check the AutoSave status before closing.', 'notice'),
           draft), true);
     }
     show(initial);
@@ -1565,7 +1798,10 @@ const Client = (() => {
     return row._gapKey || Dimensions.key(row);
   }
   function describeRow(row) {return Dimensions.describe(row,row._meta,state.rules);}
+  const rowGroups = new WeakMap();
   function groupRows() {
+    const cached = rowGroups.get(data.rows);
+    if (cached && cached.rules === state.rules) return cached.groups.slice();
     const map = new Map();
     for (const row of data.rows) {
       const key = seriesKey(row);
@@ -1574,11 +1810,19 @@ const Client = (() => {
     }
     const all = [...map.values()];
     for (const group of all) {
-      group.group=describeRow(group.rows.find(r=>!r._gapKey)||group.rows[0]).group;
+      const classification=describeRow(group.rows.find(r=>!r._gapKey)||group.rows[0]);
+      group.group=classification.group;
+      group.specialties=[classification.specialty,...classification.secondary].filter(Boolean);
       group.rows.sort((a, b) => when(a).localeCompare(when(b)));
-      group.keywords = group.rows.map(r => (Catalog.search(r)+' '+describeRow(r).terms).toLowerCase());
+      const rules=state.rules;
+      let keywords;
+      Object.defineProperty(group,'keywords',{get(){
+        return keywords ??= group.rows.map(r => (Catalog.search(r)+' '+Dimensions.describe(r,r._meta,rules).terms).toLowerCase());
+      }});
     }
-    return all.sort((a, b) => a.test.localeCompare(b.test));
+    all.sort((a,b)=>a.test.localeCompare(b.test));
+    rowGroups.set(data.rows,{rules:state.rules,groups:all});
+    return all.slice();
   }
   function focusTest(group) {
     state.trendKeys = [group.key];
@@ -1762,10 +2006,15 @@ const Client = (() => {
     header.hidden = false;
     if (demo) header.replaceChildren(tag('Fictional demo'), button(state.practice?'Back to gallery':'Exit demo', lock, 'small', 'close'));
     else header.replaceChildren(...(Ledger.labeled(data) ? [tag('Fictional practice',true)] : []),
-      line(join([dirty ? 'Unsaved changes' : verifiedCopy ? 'File verified · No new changes' : 'No new changes',
+      el('p',{role:'status'},join([warning,writing ? 'Saving or connecting…' : destination ? 'AutoSave on · '+destination.name : 'AutoSave off · Manual save',
+        savedAt && 'Last saved '+savedAt,dirty ? 'Unsaved changes' : verifiedCopy ? 'File verified · No new changes' : 'No new changes',
         copyId && (dirty ? 'Based on copy ID ' : 'Copy ID ')+copyId])),
       el('p',{id:'temporary-questions',role:'status',hidden:!draftCount()},draftNotice()),
-      button('Save encrypted file', () => saveFile(), dirty ? 'small primary save-record' : 'small save-record', 'save'), button('Lock', lock, 'small', 'lock'));
+      button('Save', () => saveFile(), dirty ? 'small primary save-record' : 'small save-record', 'save'),
+      ...(snapshot ? [button('Save As',saveAs,'small'),button('Create Backup',backupCopy,'small'),
+        ...(destination ? [button('Pause AutoSave',()=>{if (!writing) {destination=null;clearTimeout(saveTimer);renderHeader();}},'small')]
+        : Saving.supported() ? [button('Enable AutoSave',connect,'small')] : [])] : []),
+      button('Lock', lock, 'small', 'lock'));
   }
   function go(next) {
     view = next;
@@ -1776,13 +2025,19 @@ const Client = (() => {
     welcome.hidden = true;
     dashboard.hidden = false;
     renderHeader();
-    const heading = el('h1', { tabindex: '-1' }, demo ? (state.practice?.title || 'Fictional record') : alias() || 'My notes');
+    const heading = el('h1', { tabindex: '-1' }, demo ? (state.practice?.title || 'Fictional record') : profile?.name || alias() || 'My notes');
     const head = div('record-head', div('', line(demo ? 'Read-only demo' : Ledger.labeled(data) ? 'Fictional practice · Invented details only' : 'Open record', 'eyebrow'),
       heading, line(join([count(data.rows.length, 'result'), count(data.notes.filter(n => !n.review).length, 'note'), data.notes.some(n => n.review) && count(data.notes.filter(n => n.review).length, 'review')]))),
       div('actions', !demo && button('My focus', focusForm, 'small'),
         !demo && view === 'notes' && data.notes.some(n => !n.review) && button('Add note', () => addData('note'), 'small', 'note'),
         !demo && button('Add data', () => addData(), 'primary', 'plus'),
         view === 'trends' && data.rows.length > 0 && button('Review flags by test', () => tour(0), '', 'chart')));
+    if (profile && !data.rows.length && !data.notes.length && !data.ledger) {
+      dashboard.replaceChildren(div('stack panel',heading,
+        line(snapshot ? 'Your dashboard is ready. Export your records from each provider’s patient portal. Import supported files here. Check the person and the results before saving.' : 'Choose Save to protect this dashboard before adding records.'),
+        snapshot && div('row',button('Guide me through exporting records',guidedImport,'primary'),button('Add data',()=>addData()))));
+      return;
+    }
     const sections = [
       ['trends', 'Trends', () => Trends.view(context())], ['changes','Changes',()=>Insights.view(context())],
       ['journey','Care timeline',timeline], ['episodes','Compare visits',()=>Episodes.view(context())], ['visit','Prepare for Visit',summary],
@@ -1847,11 +2102,11 @@ const Client = (() => {
       return () => {
         dismiss();
         data = next;
-        dirty = true;
+        recordChanged();
         if (next.focus) restoreFocus();
         else { state.trendKeys = []; state.trends = null; dayRange = null; }
         go(data.rows.length ? 'trends' : 'notes');
-        notify('Save an encrypted file to keep this change.');
+        notify('Check the save status before closing.');
       };
     }, reuse, field('What do you want to understand? (up to 600 characters)', q),
     check('Open with the tests currently selected in Trends', pin),
@@ -1884,7 +2139,7 @@ const Client = (() => {
       line('No latest result has a recognized high, low or abnormal flag in this date range. Check Results for conflicting or unclassified flags. A missing flag tells us nothing about the result.'),
       button('See results', () => { dismiss(); go('results'); })));
     const g = items[index], row = g.row;
-    const anchor=data.notes.reduce((last,n)=>n.date>last?n.date:last,
+    const anchor=data.notes.reduce((last,n)=>Intake.calendar(n.date)&&n.date>last?n.date:last,
       data.rows.reduce((last,r)=>r.date>last?r.date:last,row.date));
     const age=Math.round((Date.parse(anchor)-Date.parse(row.date))/86400000);
     const later=data.rows.filter(r=>r.test===row.test && r.date>row.date && r.status!=='missing' &&
@@ -1916,7 +2171,7 @@ const Client = (() => {
       line('Choose a test in Trends. Its source, specimen, unit and code stay separate. Select a plotted point to see the original entry.'),
       line('Changes compares each exact measurement with earlier collection days. Select a date for the input records, exclusions and formulas. A reference midpoint is not a treatment target.'),
       line('Compare visits separates documented links from nearby readings. Calculations shows optional estimates with their assumptions.'),
-      line('Normal shows the main results. Advanced adds event groups and date controls. Notes with approximate dates stay in Clinical Notes.'),
+      line('Standard shows the main results. Advanced adds event groups and date controls. Notes with approximate dates stay in Clinical Notes.'),
       line('Each result keeps its own reference limits and report flag. A blank flag or a missing value is not a normal result.'),
       line('The flag review checks every draw on the latest date for each series in this window. Only recognized source flags count. For ties, check each draw in Results.'),
       line('EHR imports prepare the analysis table automatically. Local label suggestions help organize tests. Values, ranges and visit links come from the record. The viewer calculates trends from compatible readings and leaves unsupported details blank.'),
@@ -1950,9 +2205,9 @@ const Client = (() => {
       return;
     }
     modal('About this tool', div('stack',
-      line('Longitudinal Health Visualizer · v0.2.0-preview.11', 'eyebrow'),
+      line('Longitudinal Health Visualizer · v0.2.0-preview.14', 'eyebrow'),
       title('One offline dashboard per person', 'h3'),
-      line('No account or portal connection is needed. Only open records on a trusted device. Download a new password-protected dashboard after changes. Lock closes the record and clears this page.'),
+      line('No account or portal connection is needed. Only open records on a trusted device. Check the AutoSave status after changes. In manual mode use Save and verify the new file. Lock closes the record and clears this page.'),
       title('Reading the charts', 'h3'),
       line('Select a point or collection date to inspect the source. Series separate test names, units, sources, specimen labels and codes. Multiple draws on the same day may overlap.'),
       line('A break can mark a missing value, a long interval or a recorded intervention. Open the break details for dates. The line between measurements does not show what happened between them.'),

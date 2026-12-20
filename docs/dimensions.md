@@ -24,7 +24,7 @@ A reported FHIR body site also separates series and missing-result matches. Loca
 
 ## Review recent flags
 
-Each clinical group in Trends shows a count of source-flagged results for the last 90 calendar days of the record. The window ends on the latest observed or collected date across the record, even if the chart is filtered. The total counts results, so several draws from the same day can contribute. A group with no flags may have little or no data. These counts help locate reports and do not rank medical urgency.
+Each clinical group in Trends shows a count of source-flagged results for the last 90 calendar days of the record. The window ends on the latest observed or collected date across the record, even if the chart is filtered. The total counts results, so several draws from the same day can contribute. A group with no flags may have little or no data. Contradictory interpretation codes and flags can remain unclassified. Check the [comparison rules](metrics.md#what-counts) and original report. These counts help locate reports and do not rank medical urgency.
 
 ## Use an authorized reference privately
 

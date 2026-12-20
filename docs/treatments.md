@@ -31,6 +31,6 @@ The label is only a way to find candidates. For a recognized converter summary t
 
 ## Keep or clear the choices
 
-After comparing in the editable viewer, **Save encrypted file** to keep the selected sources and measurements. Reopen that copy and check the sources again before comparing. The confirmation and displayed results are never saved. If a selected source changes or a measurement series disappears, choose again. A corrected result in the same series appears when you repeat the comparison.
+After comparing in the editable viewer, **Save** to keep the selected sources and measurements. Reopen that copy and check the sources again before comparing. The confirmation and displayed results are never saved. If a selected source changes or a measurement series disappears, choose again. A corrected result in the same series appears when you repeat the comparison.
 
-Changing the selection clears that comparison. **Clear administrations** and **Clear dates** clear the two sets of choices independently. Save a new encrypted copy to keep the change. Comparing adds nothing to a visit summary or CSV. The read-only gallery keeps choices only for the session.
+Changing the selection clears that comparison. **Clear administrations** and **Clear dates** clear the two sets of choices independently. Check the [save status](privacy.md#save-a-copy-you-can-reopen) to keep the change. Comparing adds nothing to a visit summary or CSV. The read-only gallery keeps choices only for the session.

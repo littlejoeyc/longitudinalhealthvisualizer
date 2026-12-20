@@ -103,7 +103,7 @@ click('back');
 same(x.dayRange, ['2025-08-01','2025-08-07']);
 plots()[1].options.onRange(['2024-04-30','2024-08-02']);
 for (const p of plots()) same(p.range, ['2024-04-30','2024-08-02']);
-click('Normal');
+click('Standard');
 same(x.dayRange, ['2024-04-30','2024-08-02']);
 check.equal(byClass('tr-event').length, 0);
 change('layout', 'combined');
@@ -171,7 +171,7 @@ const extra = { ...groups[0].rows.at(-1), time: '16:00', value: '0' };
 const repeated = { ...groups[0], rows: [...groups[0].rows, extra] };
 root = Trends.view({ ...x, state: {}, dayRange: null, groupRows: () => [repeated] });
 check.match(root.text, /2 results on this date/);
-check.match(root.text, /Observed 0 to 0.77/);
+check.match(root.text, /Observed min–max · 0 to 0.77/);
 byClass('tr-read')[0].onclick();
 check.equal(walk(popup).find(n => n.name === 'table').rows.length, 2);
 check.match(Trends.view({ ...x, groupRows: () => [] }).text, /No results/);
@@ -217,6 +217,11 @@ check.match(find('group-0').attrs['aria-label'], /3 flagged by the source, 2024-
 check.match(find('group-1').text, /0 flagged 1 series/);
 walk(root).find(n => n.type === 'search').oninput({target:{value:'no matching tests'}});
 check.match(find('group-0').text, /3 flagged 2 series/);
+const missingGroup = {...groups[0],group:Catalog.groups[0],rows:[result('2024-03-31','',{status:'missing',value:''})]};
+root = Trends.view({...x,state:{},dayRange:null,groupRows:()=>[missingGroup],data:{rows:missingGroup.rows,notes:[]}});
+check.match(find('group-0').text,/Missing results only/);
+check.match(root.text,/90 days ending 2024-03-31/);
+check.match(root.text,/Conflicting labels or unsupported interpretation codes/);
 console.log('Trend selection and date navigation checks passed.');
 
 // Same-label specimens must remain identifiable before a details panel opens.
@@ -271,7 +276,7 @@ if (fs.existsSync('gallery')) {
       check.ok(defaults.stories[story.visitId].rows.some(r=>r._visit===story.visitId),story.visitId);
     const view = {...x,data,state,groupRows,when,dayRange:null,check:(name,ctrl)=>div('',name,ctrl)};
     const episodes = api.Episodes.view(view);
-    check.ok(episodes.text.includes('Change '+delta));
+    check.ok(episodes.text.includes('Last minus first eligible reading within visit · '+delta));
     same([...state.episodes.ids],[defaults.visit]);
     check.equal(state.episodes.test,defaults.measurement.key);
     state.episodes.test = defaults.changes.key;

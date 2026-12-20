@@ -45,7 +45,7 @@ const Plot = (() => {
     };
   }
   function timeline(points, [a, b]) {
-    const times = points.map(p => p.time);
+    const times = a === b ? points.map(p => p.time) : [];
     if (a === b && times.length > 1 && times.every(t => t && t.zone === times[0].zone)) {
       times.sort((p, q) => p.nanos - q.nanos);
       const first = times[0], last = times[times.length - 1];
@@ -241,8 +241,14 @@ const Plot = (() => {
     const length = 32 / series.length;
     series.forEach(({ group, n }, i) => {
       const row = svg('g', { class: 'plot-rug ' + color(n), 'aria-hidden': 'true' });
-      for (const d of new Set(group.rows.map(r => day(r.date)))) {
+      const occupied = new Set();
+      for (const record of group.rows) {
+        const d = day(record.date);
         if (a <= d && d <= b) {
+          // Coalesce only adjacent subpixel ticks on the overview strip.
+          const key = group.rows.length > 1500 ? Math.round(percent(d)*12) : d;
+          if (occupied.has(key)) continue;
+          occupied.add(key);
           const pos = pct(percent(d));
           row.append(line('', pos, pos, 4 + i * length, 3 + (i + 1) * length));
         }
@@ -505,17 +511,17 @@ const Plot = (() => {
       graph.append(line('plot-missing-line', '0%', '100%', base, base), label(options.positions?'N/A':'Missing', -14, base + 4, 'end'));
       keys.add('missing');
     }
-    for (const { points: rows, n, gaps } of series) {
+    for (const { points: rows, n, gaps, dense } of series) {
       const refs = svg('g', { class: color(n), 'aria-hidden': 'true' });
       if (gaps.size) keys.add('gaps');
-      if (!options.positions) {
+      if (!options.positions && !dense) {
         const plan = Chart.references(rows, gaps, x.data?.notes ?? options.events, series.length > 1);
         references(refs, plan, y, keys);
         if (refs.firstChild) graph.append(refs);
       }
       for (const p of rows) p.y = p.text ? textLine : p.missing ? base : y(p.value);
     }
-    for (const { points: rows, n, gaps } of series) {
+    for (const { points: rows, n, gaps, dense } of series) {
       let previous;
       const layer = svg('g', { class: color(n), 'aria-hidden': 'true' });
       rows.forEach((p, i) => {
@@ -524,13 +530,13 @@ const Plot = (() => {
         if (p.flagged) keys.add('flag');
         if (p.row.status === 'corrected') keys.add('corrected');
         if (repeated) keys.add('repeated');
-        if (repeated || p.blank || p.sign || Dimensions.conflict(p.row)) { previous = null; return; }
+        if (dense || repeated || p.blank || p.sign || Dimensions.conflict(p.row)) { previous = null; return; }
         if (previous && !gaps.has(p)) layer.append(line('plot-link', pct(previous.x), pct(p.x), previous.y, p.y));
         previous = p;
       });
       graph.append(layer);
     }
-    if (options.advanced && !axis.clock && eventLines(x, graph, options.events || [], range, axis, base, tooltip))
+    if (options.advanced && !axis.clock && (options.events?.length || 0) <= 500 && eventLines(x, graph, options.events || [], range, axis, base, tooltip))
       keys.add('event');
     const cursor = line('plot-cursor', 0, 0, 6, base + 3);
     cursor.setAttribute('visibility', 'hidden');
@@ -553,32 +559,71 @@ const Plot = (() => {
     return x.div(axis.clock ? 'plot-lane plot-clock' : 'plot-lane', legend, x.div('plot-frame', graph, tooltip), gapList(x, series));
   }
 
+  // Select real observations, never a synthetic average. Preserve endpoints
+  // and eligible extrema, plus examples of exceptional states per block.
+  // Each retained observation still links to its exact original record.
+  function overview(rows, [a,b], reading) {
+    const blocks = new Map();
+    for (const row of rows) {
+      const p = reading(row);
+      const key = Math.floor((p.day-a)*96/(b-a+1));
+      if (!blocks.has(key)) blocks.set(key, {first:p});
+      const block = blocks.get(key);
+      block.last = p;
+      if (p.flagged) block.flag ??= p;
+      if (row.status === 'corrected') block.correction ??= p;
+      if (p.missing) block.missing ??= p;
+      else if (p.text) block.text ??= p;
+      else if (p.sign) block[p.sign[0]] ??= p;
+      else if (Dimensions.conflict(row)) block.review ??= p;
+      else {
+        if (!block.low || p.value < block.low.value) block.low = p;
+        if (!block.high || p.value > block.high.value) block.high = p;
+      }
+    }
+    return [...blocks.values()].flatMap(block => [...new Set(Object.values(block))]);
+  }
+
   function view(x, groups, dates, options = {}) {
     if (!groups.length) return x.line('Choose a test to plot its results.');
     if (groups.some(g => !Dimensions.compatible(g.rows)))
       return x.line('Separate tests, methods, units and sources before plotting.', 'notice');
     const range = dates.map(day);
-    const series = groups.map((group, i) => ({
-      group, name: x.join([group.test, group.rows[0]._meta?.bodySite]), n: (options.colors?.[i] ?? i) % 8,
-      points: group.rows.filter(r => r.date >= dates[0] && r.date <= dates[1]).map(r=>{
-        const p=sample(r);
-        if(!options.positions) return p;
-        const value=options.positions.get(r)?.reference.position;
-        const absent=!Number.isFinite(value);
+    const series = groups.map((group, i) => {
+      const rows = options.visible?.get(group) ?? group.rows.filter(r => r.date >= dates[0] && r.date <= dates[1]);
+      const dense = rows.length > 1500;
+      function reading(r) {
+        const p = sample(r);
+        if (!options.positions) return p;
+        const value = options.positions.get(r)?.reference.position;
+        const absent = !Number.isFinite(value);
         return {...p,position:true,blank:absent,missing:absent&&!p.text,sign:'',
           value:absent?null:value,low:null,high:null};
-      })
-    }));
+      }
+      const points = dense ? overview(rows, range, reading) : rows.map(reading);
+      return {group, name:x.join([group.test, group.rows[0]._meta?.bodySite]),
+        n:(options.colors?.[i] ?? i) % 8, dense, rows, points};
+    });
     const all = series.flatMap(s => s.points);
-    const axis = timeline(all, range);
+    // Never infer a shared clock from a subset of a day's draws.
+    const axis = timeline(series.some(s => s.dense) ? [] : all, range);
     for (const s of series) {
       for (const p of s.points) p.x = axis.x(p);
       s.points.sort((p, q) => p.x - q.x);
       // Turning off the event overlay must never reconnect a line.
-      s.gaps = Chart.breaks(s.points, x.data?.notes ?? options.events);
+      s.gaps = s.dense ? new Map() : Chart.breaks(s.points, x.data?.notes ?? options.events);
     }
     const overlay = groups.length > 1 && (options.positions || options.overlay && Dimensions.overlay(groups));
     const root = x.div('plot-view');
+    if (series.some(s => s.dense)) {
+      root.append(x.div('notice stack',
+        x.line('Overview only. For dense tests, each time block shows selected original readings, including the lowest and highest available ' + (options.positions ? 'positions' : 'exact values') + '. Some flags, corrections and other results may be hidden. Lines and reference bands are off for those tests. Narrow the dates to 1,500 results per test for full detail.', 'plot-help'),
+        ...series.filter(s => s.dense).map(s => x.button(
+          x.join([s.name, s.group.rows[0].source, s.group.rows[0].unit, s.points.length + ' shown', 'View all ' + s.rows.length + ' results']),
+          () => x.modal(s.name, x.resultsTable([...s.rows].reverse()), true), 'small'))));
+    }
+    if (options.advanced && options.events?.length > 500)
+      root.append(x.line('Note lines are hidden above 500 notes. Browse Events below or narrow the dates.', 'notice'));
     if (axis.clock) root.append(x.line(axis.clock, 'plot-help'));
     const cursors = [], keys = new Set();
     const lanes = overlay ? [series] : series.map(s => [s]);
@@ -599,13 +644,13 @@ const Plot = (() => {
     const help = [
       all.length && 'Select a point for details. Use ← and → to move between results.',
       keys.has('guide') && 'Thin guides join matching limits across readings without numeric limits. No limits are inferred.',
-      keys.has('gaps') && 'No intermediate value is assumed. Lines stop at missing or qualified results, across procedures or episodes with linked treatment on the first day, and after gaps over ' + Chart.maxLineDays + ' days. Timing alone cannot show cause.',
+      keys.has('gaps') && 'No intermediate value is assumed. Lines stop at missing or qualified results and for gaps over ' + Chart.maxLineDays + ' days. A procedure, surgery or episode start strictly between reading dates also breaks the line. An episode must have linked treatment on its first day. Timing alone cannot show cause.',
       keys.has('event') && 'Select a dashed note line or use Events below.',
       keys.has('text') && 'Choose a T to read the text result. These entries have no numeric value.',
       keys.has('bound') && 'Arrows show reported bounds. Lines stop at these results.',
       keys.has('repeated') && (axis.clock || range[0] === range[1]
         ? 'Draws without a distinct comparable time stay separate.'
-        : 'Select a single date to compare available collection times.'),
+        : 'Select a single date to compare recorded times.'),
       canNavigate && 'Marks below the chart show dates with records. Drag an edge to zoom or the middle to move.'
     ].filter(Boolean).join(' ');
     if (help) root.append(x.line(help, 'plot-help'));

@@ -10,7 +10,7 @@ The offline viewer can bring files from several providers into one record. You c
 2. Open **Import medical records** → **EHR files**. To add a provider or update a record, open the latest verified encrypted file and choose **Add data** → **EHR files**.
 3. Select one or more [FHIR R4 JSON exports](fhir.md), [ordinary packages](intake.md) or [local agent handoffs](local-agent.md). Files are checked automatically. If a source is missing, keep the batch selected and fill in the [verified system](fhir.md#identify-the-source) for the indicated file. Choose **Check files** and repeat if needed. Replacing the selection clears prior answers. Keep practice and previously combined packages separate from ordinary files.
 4. At **Confirm source charts**, check each original source and the open record. If they all belong together, tick the box and choose **Import records**. If uncertain, close the window.
-5. When **Protect your record** appears, [save and verify the new copy](privacy.md#save-a-copy-you-can-reopen). Keep the previous verified copy. Open your new HTML dashboard directly next time. For later updates you can add files from just the provider with new records.
+5. Check the [save status](privacy.md#save-a-copy-you-can-reopen). Keep a protected backup. Open your latest trusted dashboard next time. For later updates you can add files from just the provider with new records.
 
 ## What stays separate
 
@@ -60,7 +60,7 @@ From the matching source kit, run this command only after the person and each so
 python3 -B scripts/combine.py --manifest ../../private/manifest.json --out ../../private/combined.json --confirm-same-person
 ```
 
-Import the combined file alone through **EHR files**. Confirm the original charts. Follow **Protect your record** to [save and verify your changes](privacy.md#save-a-copy-you-can-reopen). Intermediate files remain unencrypted.
+Import the combined file alone through **EHR files**. Confirm the original charts. Check the [save status](privacy.md#save-a-copy-you-can-reopen). Intermediate files remain unencrypted.
 
 ## Add corrections and later exports
 

@@ -27,9 +27,23 @@ const Fhir = (() => {
     constructor(raw) { this.raw = raw; }
   }
   function load(raw) {
-    const max = 16 * 1024 * 1024;
-    check(typeof raw === 'string' && raw.length <= max && new TextEncoder().encode(raw).length <= max,
-      'Use a UTF-8 FHIR file up to 16 MiB.');
+    const max = 512 * 1024 * 1024;
+    // Measure UTF-8 without allocating another copy of the entire export.
+    const encoder = new TextEncoder();
+    function fits(str,limit) {
+      if (str.length > limit) return false;
+      if (str.length <= Math.floor(limit/3)) return true;
+      let total = 0;
+      for (let i=0; i<str.length;) {
+        let end = Math.min(str.length,i+65536);
+        if (end < str.length && /[\ud800-\udbff]/.test(str[end-1])) end--;
+        total += encoder.encode(str.slice(i,end)).length;
+        if (total > limit) return false;
+        i = end;
+      }
+      return true;
+    }
+    check(typeof raw === 'string' && fits(raw,max), 'Use a UTF-8 FHIR file up to 512 MiB.');
     const malformed = 'Malformed, repeated or unsupported FHIR JSON. Check the original locally.';
     const numeric = /-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?/y;
     let pos = raw.startsWith('\ufeff') ? 1 : 0, nodes = 0;
@@ -44,14 +58,16 @@ const Fhir = (() => {
         pos++;
       }
       check(raw[pos++] === '"', malformed);
+      const literal = raw.slice(start,pos);
+      check(fits(literal,16*1024*1024), 'Request a FHIR export without large embedded attachments.');
       let value;
-      try { value = JSON.parse(raw.slice(start, pos)); }
+      try { value = JSON.parse(literal); }
       catch { throw new ConversionError(malformed); }
       check(!/[\ud800-\udfff]/u.test(value), malformed);
       return value;
     }
-    function next(depth) {
-      check(depth <= 40 && ++nodes <= 400000, 'Split the FHIR file into smaller, simpler parts.');
+    function next(depth, rawKey) {
+      check(depth <= 40 && ++nodes <= 24000000, 'Split the FHIR file into smaller, simpler parts.');
       space();
       if (raw[pos] === '"') return quoted();
       if (raw[pos] === '[' || raw[pos] === '{') {
@@ -60,7 +76,11 @@ const Fhir = (() => {
         space();
         if (raw[pos] === close) { pos++; return out; }
         while (true) {
-          if (array) out.push(next(depth + 1));
+          if (array) {
+            // Permit a full top-level Bundle while bounding nested arrays.
+            check(out.length < (depth === 1 && rawKey === 'entry' ? 1000000 : 400000), malformed);
+            out.push(next(depth + 1));
+          }
           else {
             const key = quoted();
             check(!own(out, key), malformed);
@@ -68,7 +88,7 @@ const Fhir = (() => {
               'Review FHIR modifier extensions or implicit rules separately.');
             space();
             check(raw[pos++] === ':', malformed);
-            out[key] = next(depth + 1);
+            out[key] = next(depth + 1, key);
           }
           space();
           if (raw[pos] === close) { pos++; return out; }
@@ -257,7 +277,7 @@ const Fhir = (() => {
       if (many(doc, 'link').some(link => link.relation === 'next'))
         warn('The search points to another page. Review additional pages separately.');
     } else list = [{resource:doc}];
-    check(list.length && list.length <= 10000, 'Choose between one and 10,000 FHIR resources.');
+    check(list.length && list.length <= 1000000, 'Choose between one and 1,000,000 FHIR resources.');
     const resources = new Map(), aliases = new Map();
     let base = '';
     for (const entry of list) {
@@ -462,7 +482,7 @@ const Fhir = (() => {
     const count = components.length + (main ? 1 : 0);
     check(count || members.length, 'An observation lacks a supported value or panel members.');
     check(count <= 5000, 'Request a smaller panel.');
-    check(results.length + count <= 5000, 'Use at most 5,000 results.');
+    check(results.length + count <= 1000000, 'Use at most 1,000,000 results.');
     const readings = components.map((item, i) => [item, '/component/' + i]);
     if (main) readings.unshift([src, '']);
     if (!main && count && (own(src, 'referenceRange') || own(src, 'interpretation')))
@@ -733,13 +753,26 @@ const Fhir = (() => {
     }
     const index = indexOf(load(raw), options.issuer, warn);
     const {issuer, patient, resources} = index;
+    const person=resources.get(patient), profile=options.profile;
+    if (person && profile) {
+      if (profile.birthDate && typeof person.birthDate==='string' && Intake.calendar(person.birthDate))
+        check(profile.birthDate===person.birthDate,'Birth dates differ. Stop and check the dashboard and the original chart.');
+      if (!profile.aliasOnly && Array.isArray(person.name)) {
+        const normalize=s=>s.trim().toLowerCase().replace(/\s+/g,' ');
+        const names=person.name.filter(n=>typeof n?.family==='string' && n.family.trim() &&
+          Array.isArray(n.given) && typeof n.given[0]==='string' && n.given[0].trim());
+        if (names.length && !names.some(n=>[n.given[0],n.given.filter(g=>typeof g==='string').join(' ')]
+          .some(g=>normalize(g+' '+n.family)===normalize(profile.name))))
+          warn('The name differs from the dashboard. Check the original chart and birth date. Cancel if unsure.');
+      }
+    }
     if (Array.from(resources.values()).some(src => own(src, 'extension') || own(src, 'text')))
       warn('This reader uses selected structured fields only. Review extensions and narratives locally.');
     check(globalThis.crypto?.subtle, 'Web Crypto is unavailable here. Open the offline app in a supported browser.');
     const results = [], notes = [], encounters = [], visits = new Map();
 
     async function note(path, kind, date, detail, extra) {
-      check(notes.length < 1000, 'Use at most 1,000 entries.');
+      check(notes.length < 100000, 'Use at most 100,000 entries.');
       const src = resources.get(path);
       const entry = {id:await token(issuer, patient, path), kind, date, text:text(detail, 4000), source:path, ...extra};
       if (own(src, 'status')) entry.status = text(src.status, 80);

@@ -439,7 +439,7 @@ def build(c):
     c.note(visits["2025-11-07"], "2025-11-14", "Clinical note", "The separate November stool sample was lower than October at 182 µg/g, still above the report limit. The team kept the current plan pending another review. The cause of the brief symptoms is unclear.", topic="Stool calprotectin")
     c.note(visits["2026-04-08"], "2026-04-08", "Question", "Who will arrange the next bowel examination as I move to adult care? I want to understand what the tests can tell us even when I feel well.", source="Family log", author="Teen", topic="Transfer planning", status="Open")
     c.stories = [
-        dict(visitId=visits["2023-10-10"], title="Does less pain mean healing?",
+        dict(visitId=visits["2023-10-10"], title="How do my symptoms compare with my test results?",
              detail="From July 10 to October 10, pain fell from six days a week to two. Stool calprotectin fell from 1,260 to 548 µg/g but stayed high, and the teen still felt tired."),
         dict(visitId=visits["2023-05-15"], title="Dehydration during a flare",
              detail="The hospital team gave fluids and potassium when the teen could not keep drinks down. Potassium rose from 3.1 to 3.8 mmol/L by the next morning, while loose stools continued."),

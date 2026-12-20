@@ -207,3 +207,34 @@ console.log('Daily statistics, offsets, comparability, four prior windows and 5,
   assert.equal(marked._meta.interpretation,interpretation);
   assert.equal(marked.flag,'Critical high');
 }
+
+// Check the rendered explanation as well as the numerical fields behind it.
+function changes(rows) {
+  function node(...parts) {
+    return {
+      append(...more){parts.push(...more);},
+      replaceChildren(...more){parts=more;},
+      addEventListener(){},
+      get text(){return parts.flat(Infinity).filter(Boolean).map(p=>p.text ?? p).join(' ');}
+    };
+  }
+  const ctx = {
+    data:{rows,notes:[]},demo:true,state:{},groupRows:()=>[{key:'example',rows}],
+    div:(cls,...parts)=>node(...parts),el:(tag,attrs,...parts)=>node(...parts),
+    join:parts=>parts.filter(Boolean).join(' · '),title:t=>node(t),line:t=>node(t),button:t=>node(t),field:node,
+    table:node,cell:node,pager:()=>null,input:node,select:node,count:(n,label)=>n+' '+label,
+    valueOf:r=>r.value+' '+r.unit,when:r=>r.date,interval:()=>'',detail:()=>{}
+  };
+  return {page:Insights.view(ctx).text,detail:Insights.details(ctx,rows.at(-1)).text};
+}
+const qualified=changes([row(364,10),row(368,'<9')]);
+assert.match(qualified.page,/This result gives a limit. Change unavailable/);
+assert.match(qualified.page,/Prior 90 days 10 u 1 date used/);
+assert.doesNotMatch(qualified.page,/No earlier eligible/);
+assert.match(changes([row(364,10)]).detail,/ISO 2025-W01/);
+assert.match(changes([row(364,10)]).page,/No earlier eligible reading/);
+assert.match(changes([a,b]).page,/2 results on 2024-01-01/);
+const unordered=changes([west,east]);
+assert.match(unordered.page,/Earlier comparisons withheld/);
+assert.doesNotMatch(unordered.page,/Prior 90 days|0 dates? used/);
+assert.equal(Insights.flat(east,calculate([west,east])).prior_90d_n,null);

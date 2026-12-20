@@ -1,11 +1,11 @@
 # Bring results, visits and notes into one record
 
-**v0.2.0-preview.11 · EHR files**
+**v0.2.0-preview.14 · EHR files**
 
-1. In the offline viewer, choose **Import medical records** → **EHR files**. To update a dashboard you created and trust, open the latest verified HTML file directly, unlock it privately and choose **Add data** → **EHR files**.
+1. In the offline viewer, choose **Import medical records** → **EHR files**. To update a dashboard you created and trust, open the latest verified HTML file directly, unlock it privately, choose **Create Backup**, then **Add data** → **EHR files**.
 2. Select one or more [FHIR R4 JSON exports](fhir.md#coverage), prepared packages or [local agent handoffs](local-agent.md) for **one person**. The viewer checks them automatically and can combine [multiple providers](multi-source.md) in memory.
-3. At **Confirm source charts**, compare each chart and the open record with the originals. Expand **Selected file names** if you need to match file numbers. If they all belong to the same person, tick the box and choose **Import records**. If unsure, close the window and keep them separate. If nothing changed, choose **Done**.
-4. When **Protect your record** opens, stop screen sharing and remote control. Choose **Create a password for me** → **Show password**, save it separately, tick the confirmation and choose **Download dashboard**. [Verify the new copy](privacy.md#save-a-copy-you-can-reopen). After edits or **Cancel**, choose **Save encrypted file**. Keep the earlier verified copy.
+3. At **Confirm source charts**, check the original charts and open record. Expand **Selected file names** to match file numbers. Import only one person’s records. If unsure, close the window. Enter the [requested dates](imports.md#import-all-available-history-then-update) only for complete selections. Confirm and choose **Import records**. If nothing changed, choose **Save export dates** if offered to record a request, or **Done** to leave the record unchanged.
+4. Check the save status, even if only dates changed. With **AutoSave on**, wait for the saved time. Otherwise [save and verify the file](privacy.md#save-a-copy-you-can-reopen) privately. Keep the earlier verified copy.
 
 The viewer checks source links and revisions automatically. **What is in these files?** counts entries in the exports, including repeats. Expand **Source notices and possible omissions** to see warnings. Use **Inspect changes and source evidence** for an optional search by source ID, test or date. You never need to choose between conflicting values.
 
@@ -23,8 +23,8 @@ python3 -B scripts/prepare.py --demo gut --out ../gut-after.json
 ```
 
 1. In the matching viewer, import `gut-before.json` using steps 1–3 above. Confirm the fictional chart. There are 2,652 results, including non-lab observations, and 227 clinical entries, including 130 visits. Two readings are missing. The July 2023 hemoglobin has an old number in a comment but no verified numeric field.
-2. At **Protect your record**, choose **Create a password for me** → **Show password**. Store the disposable practice password separately under the filename shown. Include all the hyphens. Tick **I saved this password separately.** Choose **Download dashboard**. At **Check your download**, select that `.html` file. Its name starts with `fictional-practice-record-`. Enter the stored password and choose **Verify and lock**. Look for **File verified**.
-3. Open that verified practice dashboard directly in a browser, enter the practice password and choose **Unlock**. Choose **Add data** → **EHR files** and select `gut-after.json`. Confirm the fictional chart and choose **Import records**. The viewer applies the correction automatically. Download the updated dashboard as a new copy. This time choose **Verify and keep working**.
+2. Practice a manual save. In **Protect your record**, choose **Create a password for me** → **Show password**. Store the disposable password separately, including hyphens. Confirm and select **Use manual saving instead** if offered. Choose **Save dashboard**. Select the new `fictional-practice-record-` HTML download and enter the stored password. Choose **Verify and lock**. At **File verified**, note the filename and Copy ID before closing.
+3. Open that file and choose **Unlock**. Back up the saved record, then choose **Add data** → **EHR files** and select `gut-after.json`. Confirm the fictional chart and choose **Import records**. The viewer applies the correction. Repeat the manual save and verification steps and reopen the new dashboard.
 4. Open **History** → **View prior result** to see the older comment. One missing reading remains. The total stays at 2,652. See the [worked example](gut-case.md).
 5. Offer the same update again. Repeated entries stay unchanged. The earlier package cannot undo the correction.
 
@@ -60,7 +60,7 @@ Suppose the question is “Which blood count results came back around two visits
 1. In **Care timeline**, open each dated visit. If available, choose **Open episode of care** and check **Visits in this episode**. The episode summary is a clinical note. It adds no visit.
 2. Read **Care & follow-up** and search for the panel under **Results** → **Lab results**. Check **Other measures** and **Missing** too. Only an explicit standard lab category marks a FHIR lab. A nearby reading without a documented visit link can still appear in **Compare visits**.
 3. Open one result and expand **Source and classification**. Use [clinical groups](../clinical/groups.md) to find related tests in **Trends**. Check **Changes** for contributing dates and exclusions. Keep missing reports and unanswered questions in **Clinical Notes**.
-4. Save the question and tests in **My focus**. Check both visits, one linked reading and any replaced version in **History**. Use **Save encrypted file** to [save and verify your changes](privacy.md#save-a-copy-you-can-reopen).
+4. Save the question and tests in **My focus**. Check both visits, one linked reading and any replaced version in **History**. Use **Save** to [save and verify your changes](privacy.md#save-a-copy-you-can-reopen).
 
 ## Format for an approved local adapter
 
@@ -162,10 +162,8 @@ A matching manual, CSV or basic FHIR result can block a source import because it
 
 | Limit | Scope |
 | --- | --- |
-| 48 MiB | All files selected together in **EHR files**. Use another batch for remaining files. |
-| 16 MiB, 10,000 resources, 5,000 results and 1,000 clinical entries | Each original FHIR R4 JSON export. Keep references and linked resources together. |
-| 24 MiB | Each output of the optional Python preparation tools. Individual adapters have additional limits. |
-| 15,000 current results and 3,000 current clinical entries | A protected record with an EHR ledger, including combined sources. A basic record without a ledger supports 5,000 results and 1,000 notes. |
-| 10,000 historical results and 5,000 earlier imported notes | Per protected record. Metadata, warnings, saved selections and history must also fit the encrypted payload. |
+| [Selection and file limits](imports.md#file-limits) | Check the limits for the viewer or local converter before splitting exports. Keep linked resources together. |
+| 1,000,000 current results and 100,000 current clinical entries | A protected record with an EHR ledger, including combined sources. The same limits apply to basic records. |
+| 500,000 historical results and 500,000 earlier imported notes | Per protected record. Metadata, warnings, saved selections and history must also fit the encrypted payload. |
 
-The dashboard and optional data-only `.lhv` use the same `lhv-1` encrypted record. New fields can prevent older viewers from opening it. Keep a protected backup and the matching viewer for data-only files.
+The dashboard and optional data-only `.lhv` use the same encrypted record, up to 512 MiB before compression. Compatible browsers can compress larger records before encryption in `lhv-2`. Keep a matching viewer. Earlier `lhv-1` files remain readable. New fields can prevent older viewers from opening it. Keep a protected backup and the matching viewer for data-only files.

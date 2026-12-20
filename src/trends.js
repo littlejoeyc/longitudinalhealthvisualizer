@@ -86,10 +86,17 @@ const Trends = (() => {
     const s = x.state.trends ||= { advanced: false, chart: 'timeline', layout: 'individual',
       history: [], query: '', group: '', filter: '' };
     const known = new Map(all.map(g => [g.key, g]));
-    const categories = new Map(), panels = new Map();
+    const categories = new Map(), panels = new Map(), facets = new Map();
+    function include(label,g) {
+      if (!facets.has(label)) facets.set(label,[]);
+      facets.get(label).push(g);
+    }
     for (const g of all) {
       if (!categories.has(g.group)) categories.set(g.group, []);
       categories.get(g.group).push(g);
+      for (const name of new Set(g.specialties || [])) include('Specialty · '+name,g);
+      for (const source of new Set(g.rows.map(r=>r.source).filter(Boolean))) include('Source · '+source,g);
+      for (const issuer of new Set(g.rows.map(r=>r._meta?.issuer).filter(Boolean))) include('Issuer · '+issuer,g);
       for (const panel of new Set(g.rows.map(r => r.panel).filter(Boolean))) {
         if (!panels.has(panel)) panels.set(panel, []);
         panels.get(panel).push(g);
@@ -103,17 +110,18 @@ const Trends = (() => {
     const identifiesLabs = x.data.rows.some(r => r._lab);
     let labCount = 0;
     for (const [name, members] of categories) {
-      let total = 0, reported = 0, labs = 0;
+      let total = 0, reported = 0, labs = 0, missing = 0;
       for (const g of members) {
         for (const row of g.rows) {
-          if (!within(row, recent) || flag(row) === 'missing') continue;
+          if (!within(row, recent)) continue;
+          if (flag(row) === 'missing') { missing++; continue; }
           reported++;
           if (row._lab) labs++;
           if (flag(row) === 'flagged') total++;
         }
       }
       labCount += labs;
-      recentFlags.set(name, {total, reported, labs});
+      recentFlags.set(name, {total, reported, labs, missing});
     }
     const example = x.data.ledger?.practice && Analysis.example(x.data, all);
     const chosen = [...new Set(x.state.trendKeys || [])].filter(key => known.has(key));
@@ -124,7 +132,25 @@ const Trends = (() => {
     if (s.chart !== 'scatter') s.beforeScatter = null;
     const selected = () => x.state.trendKeys.map(key => known.get(key));
     const exactNotes = x.data.notes.filter(n => !n.review && day(n.date)).sort((a, b) => a.date.localeCompare(b.date));
-    const dates = [...x.data.rows, ...exactNotes].map(r => r.date).sort();
+    const calendar = new Set();
+    for (const row of x.data.rows) calendar.add(row.date);
+    for (const note of exactNotes) calendar.add(note.date);
+    const dates = [...calendar].sort();
+    // Groups from groupRows and the notes above are ordered by local date.
+    // Include every draw at both boundaries. Never infer an intraday order.
+    function visible(rows, [start,end]) {
+      function bound(date, after) {
+        let lo = 0, hi = rows.length;
+        while (lo < hi) {
+          const mid = Math.floor((lo + hi) / 2), d = rows[mid].date;
+          if (d < date || (after && d === date)) lo = mid + 1;
+          else hi = mid;
+        }
+        return lo;
+      }
+      const a = bound(start,false), b = bound(end,true);
+      return a === 0 && b === rows.length ? rows : rows.slice(a,b);
+    }
     const domain = [dates[0], dates.at(-1)];
     const years = [...new Set(dates.map(d => d.slice(0, 4)))].reverse();
     const windowDates = () => valid(x.dayRange) ? x.dayRange : domain;
@@ -140,6 +166,7 @@ const Trends = (() => {
     const search = input('search', { 'aria-label': 'Find a test', placeholder: 'Find a test or source',
       maxlength: 160, value: s.query, oninput: e => { s.query = e.target.value; limit = 50; list(); } });
     const choices = [['', 'All groups'], ...groups.map(g => ['group:' + g, g]),
+      ...[...facets.keys()].sort().map(label=>['facet:'+label,label]),
       ...[...panels.keys()].sort().map(p => ['panel:' + p, 'Panel · ' + p])];
     if (!choices.some(([id]) => id === s.group)) s.group = '';
     const groupPick = select('Group or report panel', choices, s.group, e => {
@@ -218,6 +245,7 @@ const Trends = (() => {
       const chosen = new Set(x.state.trendKeys);
       const terms = s.query.toLowerCase().trim().split(/\s+/).filter(Boolean);
       const base = s.group.startsWith('group:') ? categories.get(s.group.slice(6))
+        : s.group.startsWith('facet:') ? facets.get(s.group.slice(6))
         : s.group.startsWith('panel:') ? panels.get(s.group.slice(6)) : all;
       const matches = base.filter(g => (!s.filter || (s.filter === 'selected' ? chosen.has(g.key)
         : g.rows.some(r => s.filter === 'text' ? !!r._meta?.qualitative : s.filter === 'corrected' ? r.status === 'corrected' : flag(r) === s.filter)))
@@ -235,7 +263,7 @@ const Trends = (() => {
         const name = el('button', { type: 'button', 'data-tr': 'only-' + i,
           'aria-label': 'View alone · ' + join([g.test, desc]), onclick: () => choose([g], 'only-' + i, true) },
           el('strong', {}, g.test), el('small', { class: 'muted' }, desc),
-          el('small', { class: 'muted' }, count(g.rows.length, 'result'), n ? ' · ' + n + ' flagged' : ''));
+          el('small', { class: 'muted' }, 'All dates · ', count(g.rows.length, 'result'), n ? ' · ' + n + ' flagged' : ''));
         return div('tr-choice' + (on ? ' tr-on' : ''), box, name);
       });
       if (!items.length) items.push(line('No matching tests.'), button('Clear filters', clear, 'small'));
@@ -248,8 +276,8 @@ const Trends = (() => {
         const members = categories.get(group);
         const active = members.length === chosen.size && members.every(g => chosen.has(g.key));
         const large = members.length > maxTests;
-        const {total:n, reported, labs} = recentFlags.get(group);
-        const status = !reported ? 'No readings' : n + ' flagged' + (identifiesLabs && !labs ? ' · No labs marked' : '');
+        const {total:n, reported, labs, missing} = recentFlags.get(group);
+        const status = !reported ? (missing ? 'Missing results only' : 'No entries') : n + ' flagged' + (identifiesLabs && !labs ? ' · No labs marked' : '');
         const summary = el('span', {}, group,
           el('small', { class: n ? 'tr-recent tr-highlight' : 'tr-recent' }, status));
         const series = members.length + ' series';
@@ -259,16 +287,17 @@ const Trends = (() => {
             x.notify('Choose up to ' + maxTests + ' tests from this group.');
           } else choose(members, 'group-' + i, true);
         }, 'small quiet', { 'aria-pressed': String(active), title: large ? 'Browse group' : 'Show group',
-          'aria-label': group + ', ' + (reported ? n + ' flagged by the source' + (identifiesLabs && !labs ? ', no labs marked' : '') : 'no readings') + ', ' + label(recent) + ', ' + series + ' across all dates' });
+          'aria-label': group + ', ' + (reported ? n + ' flagged by the source' + (identifiesLabs && !labs ? ', no labs marked' : '') : missing ? 'missing results only' : 'no entries') + ', ' + label(recent) + ', ' + series + ' across all dates' });
       }));
     }
     sidebar.append(div('row between', title('Tests'),
       action('done', 'Done', () => showTests(false), 'small tr-phone')),
-      search, groupPick, filter, div('row between', choicesStatus, button('Clear filters', clear, 'small quiet')),
+      search, groupPick, line('Find tests by specialty, source or issuing system. These filters change the test list. Selected charts stay visible.','muted'), filter, div('row between', choicesStatus, button('Clear filters', clear, 'small quiet')),
       tests, el('small', { class: 'muted' },
         'Check up to 8 tests to compare. Select a name to view it alone. Test counts cover all dates.'),
       title('Clinical groups', 'h3'),
-      el('small', { class: 'muted' }, 'Series cover all dates. Flags count results marked by the source in the 90 days ending on the latest result across all groups (',
+      line('90 days ending '+latestResult,'eyebrow'),
+      el('small', { class: 'muted' }, 'Series cover all dates. Flags count recognized source flags in the 90 days ending on the latest result across all groups (',
         label(recent), '). Chart filters do not change these counts. Zero flags do not mean every result was normal.'));
     if (identifiesLabs) sidebar.append(el('strong', {}, labCount ? count(labCount, 'reported lab result') + ' in this window' :
       'No results marked as labs in this window'));
@@ -331,7 +360,7 @@ const Trends = (() => {
           button('Apply dates', () => apply([from.value, to.value]), 'primary'))));
     }
     function datesBar(range, items) {
-      const dates = items.flatMap(g => g.rows.map(r => r.date)).sort();
+      const dates = items.flatMap(g => [g.rows[0].date, g.rows.at(-1).date]).sort();
       const fit = [dates[0], dates.at(-1)];
       const actions = periods.map(p => action(p, p, () => setRange(preset(domain, p), p, p),
         'small quiet', { 'aria-pressed': String(s.period === p && same(range, preset(domain, p))),
@@ -387,7 +416,7 @@ const Trends = (() => {
           { 'aria-label': 'Remove ' + join([g.test, description(g)]) })),
         reading || line('No results in view.'),
         span?.position != null && rail(span.position),
-        div('row between tr-caption', el('small', { class: 'muted' }, span ? 'Observed ' + span.text : ''),
+        div('row between tr-caption', el('small', { class: 'muted' }, span ? 'Observed min–max · ' + span.text + ' · ' + label(windowDates()) : ''),
           rows.length > 0 && action('results-' + i, count(rows.length, 'result'), () => details(g, rows), 'small quiet',
             {'aria-label':join([count(rows.length, 'result'), g.test, description(g)])})),
         el('details', {}, el('summary', {}, description(g)),
@@ -399,11 +428,11 @@ const Trends = (() => {
     }
     function review(rows) {
       const c = flags(rows);
-      const text = join([c.flagged + ' flagged', c.normal + ' marked normal',
+      const text = join(['Selected tests', label(windowDates()), c.flagged + ' flagged', c.normal + ' marked normal',
         c.unclassified + ' unclassified', c.missing + ' missing']);
       return el('details', { class: 'tr-flags' }, el('summary', {}, text),
-        line('These counts cover the selected tests and dates. Only recognized high, low, abnormal or critical flags count. A supplied FHIR coding takes precedence over its display text.'),
-        line('Normal requires a recognized normal code or label. Blank and unfamiliar flags stay unclassified. Counts do not rank clinical urgency.'),
+        line('We count recognized high, low, abnormal and critical flags. Conflicting labels or unsupported interpretation codes can leave a result unclassified.'),
+        line('Open a result to check the original wording. Counts do not rank clinical urgency.'),
         button('Review results', () => {
           x.state.results = { query: '', filter: '', order: 'desc', limit: true };
           x.go('results');
@@ -415,17 +444,31 @@ const Trends = (() => {
         if (!days.has(n.date)) days.set(n.date, []);
         days.get(n.date).push(n);
       }
-      const entries = [...days].map(([date, list]) => {
+      const dates = [...days];
+      const entry = ([date, list]) => {
         const open = () => list.length === 1 ? x.noteDetail(list[0]) :
           x.modal('Notes · ' + date, div('stack', list.map(n => button(
             [el('strong', {}, join([n.kind, n.source])), el('small', {}, n.text.slice(0, 120))],
             () => x.noteDetail(n), 'tr-pick'))));
         return el('button', { type: 'button', onclick: open, class: 'tr-event' },
           el('small', {}, date), el('strong', {}, list.length === 1 ? list[0].kind : count(list.length, 'note')));
-      });
+      };
+      const entries = div('tr-strip'), nav = div('row');
+      function page(start,focus) {
+        const end = Math.min(start+100, dates.length);
+        entries.replaceChildren(...dates.slice(start,end).map(entry));
+        entries.scrollLeft = 0;
+        nav.replaceChildren(...[
+          start && button('Earlier dates', () => page(start-100,true), 'small'),
+          el('small', {role:'status'}, (start+1)+'–'+end+' of '+dates.length+' dates'),
+          end < dates.length && button('Later dates', () => page(end,true), 'small')
+        ].filter(Boolean));
+        if (focus) entries.querySelector('button')?.focus();
+      }
+      if (dates.length) page(0,false);
       return el('section', { class: 'tr-events', 'aria-label': 'Dated events' },
         div('row between', title('Events', 'h3'), button('All notes', () => x.go('notes'), 'small quiet')),
-        entries.length ? div('tr-strip', entries) : line('No notes with exact dates in this window.'),
+        dates.length > 100 && nav, dates.length ? entries : line('No notes with exact dates in this window.'),
         el('small', { class: 'muted' }, 'Only exact note dates appear here. Timing alone cannot establish cause.'));
     }
     function expand() {
@@ -476,7 +519,7 @@ const Trends = (() => {
       const display = control('layout', 'Chart layout', layout, s.layout, value => { s.layout = value; });
       return div('row tr-toolbar',
         el('div', { role: 'group', 'aria-label': 'Analysis mode', class: 'tr-seg' },
-          ['Normal', 'Advanced'].map((text, i) => action(text, text, () => {
+          ['Standard', 'Advanced'].map((text, i) => action(text, text, () => {
             s.advanced = !!i; draw(text);
           }, 'small quiet', { 'aria-pressed': String(s.advanced === !!i) }))),
         chart, timeline && items.length > 1 && display,
@@ -488,8 +531,8 @@ const Trends = (() => {
     function draw(refocus = '') {
       const before = refocus && findControl(refocus)?.getBoundingClientRect?.().top;
       const items = selected(), range = windowDates();
-      const rows = items.map(g => g.rows.filter(r => within(r, range)));
-      const notes = exactNotes.filter(n => within(n, range));
+      const rows = items.map(g => visible(g.rows,range));
+      const notes = visible(exactNotes,range);
       const timeline = s.chart === 'timeline';
       const tools = toolbar(items);
       if (items.some(g => !Dimensions.compatible(g.rows))) {
@@ -498,10 +541,11 @@ const Trends = (() => {
       }
       const options = {
         advanced: s.advanced, expanded, events: s.advanced ? notes : [],
+        visible: new Map(items.map((g,i) => [g,rows[i]])),
         domain: bounds(range), onRange: next => setRange(next), overlay: s.layout === 'overlay'
       };
       const charts = s.chart==='position' ?
-        [Plot.view(x,items,range,{...options,positions:Insights.metrics(x.data)})] : !timeline ? [Analysis.view(x, items, range, s.chart)]
+        [Plot.view(x,items,range,{...options,positions:Metrics.references})] : !timeline ? [Analysis.view(x, items, range, s.chart)]
         : s.layout === 'individual' ? items.map((g, i) => Plot.view(x, [g], range, { ...options, colors: [i] }))
           : [Plot.view(x, items, range, { ...options, colors: items.map((_, i) => i) })];
       const total = rows.flat(), group = new Set(items.map(g => g.group));
@@ -528,7 +572,7 @@ const Trends = (() => {
             line('Check the test label, code, unit or conflicting flag against the report. Affected readings are excluded from calculations. Open a reading for details.', 'notice'),
           ...charts,
           s.advanced && eventsRail(notes),
-          line('Cards show the latest date in view. Observed spans use exact readings in this window. Reported limits are separate.'),
+          line('Cards show the latest date in view. A dot on the observed min–max scale marks the single latest result among exact readings in this window. Reported limits are separate.'),
           review(total)),
         div('row', button('View results', () => x.go('results'), 'small'),
           button('Prepare visit', () => x.go('visit'), 'small quiet')));

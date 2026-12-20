@@ -6,10 +6,10 @@
 
 ## Review a file
 
-1. Open the matching offline viewer in a full browser with Web Crypto. For an update, open the latest verified encrypted record first and choose **Add data** → **EHR files**. Select UTF-8 JSON files up to 16 MiB each and 48 MiB together. A ZIP or PDF needs separate handling.
+1. Open the matching viewer in a desktop browser with Web Crypto. For updates, unlock the latest trusted dashboard, choose **Create Backup** and then **Add data** → **EHR files**. Select UTF-8 JSON files or JSON-only ZIPs within the [file limits](imports.md#file-limits).
 2. Files are checked automatically. If an issuing system is missing, keep the selection and follow the [source checks below](#identify-the-source). Prepared packages use the same tab.
-3. At **Confirm source charts**, check each source against the original chart, including the open record. If all belong to the same person, tick the box and choose **Import records**. Otherwise close the window. If nothing changes, choose **Done**.
-4. If anything changed, follow **Protect your record** to [save and verify the new copy](privacy.md#save-a-copy-you-can-reopen). Keep the earlier verified copy, viewer and original reports. See [reconciliation and limits](intake.md#reconciliation-and-limits).
+3. At **Confirm source charts**, check each original chart and the open record. Enter [requested dates](imports.md#import-all-available-history-then-update) only for a complete selection. If all charts belong to one person, tick the box and choose **Import records**. Otherwise close the window. If nothing changed, choose **Save export dates** when offered to retain the request or **Done** to leave the record unchanged.
+4. Check the [save status](privacy.md#save-a-copy-you-can-reopen) even if only dates changed. Keep the previous verified copy, viewer and original reports. See [reconciliation and limits](intake.md#reconciliation-and-limits).
 
 The optional **What is in these files?** section includes repeats across exports. A panel can produce multiple results. Each episode summary is one clinical entry, regardless of the number of visits. **Source notices and possible omissions** can flag unsupported sections. **Inspect changes and source evidence** shows the basis for changes.
 
@@ -29,7 +29,7 @@ The full importer checks an observation’s focus against the person named by it
 
 ## Coverage
 
-Use one supported resource or a collection, document or searchset [Bundle](https://hl7.org/fhir/R4/bundle.html) with up to 10,000 resources. Each needs a stable resource ID, which can also come from a matching HTTPS REST `fullUrl`. In-file UUIDs require an entry with a resource ID. Clinical resources must refer to the same Patient using `subject` or, for EpisodeOfCare, `patient`. Each original FHIR file can supply up to 5,000 results and 1,000 clinical entries including visits and episode summaries. A protected EHR record can hold up to 15,000 current results and 3,000 clinical entries across imports, subject to size limits.
+Use one supported resource or a collection, document or searchset [Bundle](https://hl7.org/fhir/R4/bundle.html) with up to 1,000,000 resources. Each needs a stable resource ID, which can also come from a matching HTTPS REST `fullUrl`. In-file UUIDs require an entry with a resource ID. Clinical resources must refer to the same Patient using `subject` or, for EpisodeOfCare, `patient`. Each original FHIR file can supply up to 1,000,000 results and 100,000 clinical entries including visits and episode summaries. A protected EHR record can hold up to 1,000,000 current results and 100,000 clinical entries across imports, subject to size limits.
 
 | Source | What to check in the viewer |
 |---|---|

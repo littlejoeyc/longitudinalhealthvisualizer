@@ -18,7 +18,7 @@ The chart may begin with a test whose first measurement occurs years after birth
 
 | Example | Numeric lab components | Lab days | Encounters | Urgent or unplanned encounters | Other notes | Medication reviews |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Crohn’s disease | 2,567 | 70 | 129 | 2 | 85 | 12 |
+| Crohn’s disease | 2,567 | 70 | 130 | 3 | 85 | 12 |
 | Spastic cerebral palsy | 2,195 | 79 | 146 | 2 | 87 | 13 |
 | Repaired tetralogy of Fallot | 2,130 | 48 | 123 | 6 | 95 | 9 |
 
@@ -29,6 +29,8 @@ Visits include documented therapy, school, remote and hospital encounters. A mul
 The code generates internally related values. For example, red cell indices share inputs. A numerical correlation can be built into the examples. Neither the size of a dataset nor a sequence of events establishes a cause. Assignment of labels, medication status and clinical decisions belongs to these stories alone. No clinician has validated these records.
 
 ## Build and verify the fictional inputs
+
+The original Crohn’s tables contain 129 encounters, including two urgent or unplanned encounters. The dashboard adds a separate emergency assessment before the May 15 admission. The table above counts the prepared dashboard.
 
 From the repository root run `python3 -B gallery/build.py` to regenerate the fixture tables and exercise the current viewer schema. Run `python3 -B gallery/pack.py --verify` to check the closed inventory. A maintainer can refresh reviewed fixture hashes with `python3 -B gallery/pack.py --refresh`. Check every changed file before accepting its hash.
 

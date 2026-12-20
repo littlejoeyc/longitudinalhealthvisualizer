@@ -57,30 +57,20 @@ const Gallery = (() => {
     return el('section', {class:'gallery-intro', 'aria-labelledby':'welcome-title'},
       div('gallery-heading',
         div('gallery-source', repository(el, 'View on GitHub')),
-        el('h1', {id:'welcome-title'}, 'Your medical records, ', el('em', {}, 'one offline dashboard.'))),
+        el('h1', {id:'welcome-title'}, privateActions ? 'Create your dashboard' : 'Graph your health data over time')),
       div('gallery-start',
-        el('p', {}, privateActions ? 'The built-in guide helps you find your records, check your files and save a private copy. No account or AI service is needed. ' : 'Start with the V13 guide. Download the offline viewer from GitHub, open it on your laptop and choose “Guide me step by step” to find your portal export, check your files and practice saving a dashboard. No AI account is required. ',
-          'Create one password-protected HTML file per person. The viewer encrypts the saved record with AES-256-GCM. Check where your browser saves downloads. Synced folders and automatic backups may create extra copies. Keep every copy private and store the password separately. Original exports and visit summaries need their own protection. Check for updated guidance before making a new file.'),
-        div('row', privateActions?.guide || el('a', {href:'https://github.com/littlejoeyc/longitudinalhealthvisualizer/blob/main/START-HERE.md', rel:'noreferrer',
-            class:'btn primary', target:'_blank', 'aria-label':'Read the V13 guide on GitHub (opens in a new tab)'}, 'Read the V13 guide ↗'), copy, button('View prompt', () => showPrompt(x, prompt)),
-          privateActions && el('a', {class:'gallery-jump', href:'#offline-viewer'},
-            'Use your files', el('span', {'aria-hidden':'true'}, ' ↓'))),
-        el('p', {class:'muted'}, privateActions ? 'Use a full desktop browser. ' : 'This site shows fictional cases only. Use the offline viewer in a full desktop browser for your own files. ', 'Use online AI for directions only. Keep records and passwords out of chat.')));
-  }
-
-  function guide({el, div}, privateActions) {
-    const step = (heading, text, action) => div('gallery-step',
-      el('h2', {}, heading), el('p', {}, text), action);
-    return el('section', {class:'gallery-guide', id:'offline-viewer', tabindex:'-1', 'aria-label':'Using the offline viewer'},
-      step('Start with your EHR export',
-        'Use the guide for help finding a download in your portal. Already have files? Choose Import medical records in the offline viewer for a direct file check.',
-        privateActions?.import),
-      step('One file per person',
-        'Check that the records belong to the same person before combining them. To add new records, reopen that person’s verified dashboard and choose Add data.',
-        privateActions?.open),
-      step('Protect your record',
-        'Create a password privately. Download your dashboard and verify that the password opens it. Store the password separately. There’s no autosave or password reset.',
-        privateActions?.protect));
+        el('p', {}, 'Track lab results and other measurements over time. Compare values with the reference ranges on your reports. See when visits and treatments occurred.'),
+        el('p', {}, 'Start with a blank HTML template. Export your records from each provider’s electronic health record (EHR) system through its patient portal. Import the supported files into your dashboard. When you save, the dashboard encrypts the imported data with your password and writes it to a new HTML file. If AutoSave is on, later changes update that file. The viewer and the encrypted data share one HTML file that opens offline on your computer.'),
+        el('p', {}, privateActions ? 'Choose Guide me step by step to save a dashboard for one person before importing records. Returning? Open your latest verified file.' : 'On a laptop or desktop, follow the link below to download the blank viewer from GitHub. Select Download raw file [the down arrow near the upper right of the file panel]. Choose a folder or check your browser’s Downloads. Open the saved HTML file in a desktop browser and select Guide me step by step near the top. This site shows fictional examples only.'),
+        div('row', privateActions?.guide || el('a', {href:'https://github.com/littlejoeyc/longitudinalhealthvisualizer/blob/main/offline/LongitudinalHealthVisualizer-v0.2.0-preview.14.html', rel:'noreferrer',
+            class:'btn primary', target:'_blank'}, 'Download the blank viewer on GitHub ↗'),
+          !privateActions && el('a', {href:'https://github.com/littlejoeyc/longitudinalhealthvisualizer/blob/main/START-HERE.md', rel:'noreferrer',
+            class:'btn', target:'_blank', 'aria-label':'Read the V16 guide on GitHub (opens in a new tab)'}, 'Read the V16 guide ↗'),
+          privateActions?.import, privateActions?.open),
+        el('p', {class:'muted'}, 'Check where you save the file. Synced folders and automatic backups may create extra copies. Protect every copy, including original exports. Keep the password separately. There is no password reset.'),
+        el('details',{},el('summary',{},'Optional help and practice'),
+          el('p',{},'Use online AI for directions only. Keep records and passwords out of chat.'),
+          div('row',copy, button('View prompt', () => showPrompt(x, prompt)), privateActions?.protect))));
   }
 
   function view(x, profiles, open, {prompt, privateActions}) {
@@ -95,9 +85,9 @@ const Gallery = (() => {
         el('dt', {}, label), el('dd', {}, n.toLocaleString('en-US')));
 
       // One native button per article, with a hit area extending across the artwork.
-      const action = button('Open dashboard', () => open(key), 'quiet gallery-open', 'arrow');
+      const action = button('Open example', () => open(key), 'quiet gallery-open', 'arrow');
       action.dataset.case = key;
-      action.setAttribute('aria-label', 'Open dashboard for ' + condition);
+      action.setAttribute('aria-label', 'Open example for ' + condition);
       const id = 'gallery-' + key;
       return el('article', { class: 'gallery-case', 'aria-labelledby': id }, art,
         div('gallery-copy',
@@ -105,7 +95,7 @@ const Gallery = (() => {
           el('h3', { id }, question),
           el('p', {}, summary)),
         el('dl', { class: 'gallery-counts' },
-          metric('Lab results', stats.labs), metric('Lab days', stats.dates), metric('Visits', stats.visits)),
+          metric('Lab results', stats.labs), metric('Days with lab results', stats.dates), metric('Visits', stats.visits)),
         action);
     }
 
@@ -118,8 +108,7 @@ const Gallery = (() => {
             'Choose a story to explore its timeline. This read-only gallery has no uploads.')),
         div('gallery-grid', profiles.map(card)),
         el('p', {class:'gallery-caption'},
-          'These children’s stories show unusually frequent care and cannot predict outcomes. One blood draw can yield many results. Each test in a panel counts separately.')),
-      guide(x, privateActions));
+          'These children’s stories show unusually frequent care and cannot predict outcomes. One blood draw can yield many results. Each test in a panel counts separately.')));
   }
   return { view, privacy, showPrompt };
 })();

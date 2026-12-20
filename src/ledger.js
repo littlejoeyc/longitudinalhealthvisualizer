@@ -21,7 +21,7 @@ const Ledger = (() => {
   // Check all keys, including escaped spellings, without reflecting private
   // data in syntax errors. Reject extreme nesting before materializing values.
   function parse(text) {
-    check(typeof text === 'string' && text.length <= 48 * 1024 * 1024);
+    check(typeof text === 'string' && text.length <= 512 * 1024 * 1024);
     text = text.replace(/^\uFEFF/, '');
     const stack = [], tokens = /"(?:\\.|[^"\\])*"|[{}[\]:]/g;
     let previous = '', nodes = 0, token;
@@ -38,7 +38,7 @@ const Ledger = (() => {
           check(set && !set.has(key) && key.length <= 64 && set.size < 64);
           set.add(key);
         }
-        check(++nodes <= 4000000);
+        check(++nodes <= 80000000);
         previous = t;
       }
       return JSON.parse(text);
@@ -100,7 +100,7 @@ const Ledger = (() => {
       check(!ambiguous.has(key(e.row)), 'Several draws share these collection details. Use their source identifiers in a package.');
       if (e.index >= 0) e.index = positions[e.index];
     }
-    check(data.rows.length + entries.filter(e => e.kind === 'new').length <= (data.ledger ? 15000 : 5000),
+    check(data.rows.length + entries.filter(e => e.kind === 'new').length <= 1000000,
       'The record would exceed the result limit.');
     return entries;
   }
@@ -219,7 +219,7 @@ const Ledger = (() => {
     unique(sources,s=>s.issuer.normalize('NFKC').toLowerCase().replace(/\/+$/, ''),'A source appears more than once.');
     if (previous) check(equal(sources,previous.sources),'The approved source roster changed. Verify each chart separately.');
     const entries = new Map(), originals = new Set(), used = new Set(), providers = new Set();
-    for (const ref of list(input.origins.entries,48000)) {
+    for (const ref of list(input.origins.entries,2200000)) {
       fields(ref,['id','originalId']);
       const {id,originalId} = ref;
       check(/^\d{2}[nre]-[a-f0-9]{64}$/.test(string(id,68)) && +id.slice(0,2) < sources.length);
@@ -339,7 +339,7 @@ const Ledger = (() => {
       return encounterDetails(e,notes.get(e.id));
     });
     unique(encounters, e => e.id, 'A visit has two sets of encounter details.');
-    const priorNotes = list(input.priorNotes, 5000).map(item => {
+    const priorNotes = list(input.priorNotes, 500000).map(item => {
       fields(item, ['note'], ['note','encounter']);
       const note = Vault.note(item.note);
       check(imported.has(note.id) && note.revision);
@@ -365,7 +365,7 @@ const Ledger = (() => {
     if (own(input,'held')) {
       const counts = new Map();
       for (const {meta} of archives) counts.set(meta.id,(counts.get(meta.id)||0)+1);
-      const held = list(input.held,5000).map(id => {
+      const held = list(input.held,500000).map(id => {
         check(!resultIds.has(id) && counts.get(id) >= (typeof Withdraw === 'undefined' ? 2 : 1));
         return string(id,256);
       });
@@ -522,7 +522,7 @@ const Ledger = (() => {
     };
     for (const item of ledger?.results || []) include(key(data.rows[item.index]),item.meta.id);
     const noteById = new Map(data.notes.map(n => [n.id,n]));
-    const incomingNotes = list(pkg.notes, 3000).map(n => {
+    const incomingNotes = list(pkg.notes, 100000).map(n => {
       const note = Vault.note(n);
       check(note.id && note.revision, 'Supply a stable identifier and revision for each clinical entry.');
       check(!noteById.has(note.id) || imported(data,note),
@@ -530,7 +530,7 @@ const Ledger = (() => {
       return note;
     });
     const incoming = unique(incomingNotes, n => n.id, 'Review repeated clinical entries separately.');
-    const visits = unique(list(pkg.encounters,3000).map(e => encounterDetails(e,incoming.get(e?.id))),
+    const visits = unique(list(pkg.encounters,100000).map(e => encounterDetails(e,incoming.get(e?.id))),
       e => e.id, 'Remove repeated visit details.');
     const visit = id => isVisit(incoming.get(id) || (imported(data,{id}) && noteById.get(id)));
     for (const n of incomingNotes) {
@@ -544,7 +544,7 @@ const Ledger = (() => {
     const savedLinks = new Map((data.links || []).map(link=>[link.key,link]));
     const {rows:versions,notes:priorNotes,seenRow,seenNote} = archived(data);
     const used = new Set();
-    const entries = list(pkg.results, 15000).map(item => {
+    const entries = list(pkg.results, 1000000).map(item => {
       fields(item, ['row','meta']);
       const row = Intake.row(item.row);
       // Intake.row trims display fields. Never let that normalize a source
@@ -603,10 +603,14 @@ const Ledger = (() => {
       e.disputed = versions.get(e.meta.id);
     }
     if (typeof Withdraw !== 'undefined') Withdraw.preview(data,entries,roster);
-    // A matching ORU cancellation can arrive before the original reading.
-    // Preserve the late source as history exactly once, never as a current row.
+    // A matching cancellation can arrive before the reading. Automatically
+    // archive late ORU evidence as before. The package reviewer also retains
+    // unseen FHIR readings that match an explicit withdrawal.
     for (const e of entries) if (e.type === 'result' && e.kind === 'stale' &&
-        e.blockedBy?.source?.startsWith('ORU/') && !seenRow(e.row,e.meta)) e.archiveRetired = true;
+        e.blockedBy && !seenRow(e.row,e.meta)) {
+      if (e.blockedBy.source?.startsWith('ORU/')) e.archiveRetired = true;
+      else if (e.blockedBy.source?.startsWith('Observation/')) e.lateReading = true;
+    }
     // A hold is not a withdrawal. Keep later evidence, including versions
     // delivered out of order, until a correction supersedes every dispute.
     if (held.size) for (const e of entries) {
@@ -635,7 +639,7 @@ const Ledger = (() => {
     const importedIds = new Set(old?.notes), changedSources = new Set();
     let changed = false;
     entries.forEach(({kind,type,row,prior,meta:origin,priorMeta,localLink,withdrawn,retireIds,panelHold,extraHeld,disputed,panelBlocked,blockedBy}, i) => {
-      if (entries[i].archiveRetired) {
+      if (entries[i].archiveRetired || (entries[i].lateReading && choices[i]==='archive-withdrawn')) {
         archives.push({index:history.length,meta:origin});
         history.push(row);
         changed = true;
@@ -669,6 +673,14 @@ const Ledger = (() => {
           }
           archives.push({index:history.length,meta:origin});
           history.push(row);
+          changed = true;
+          return;
+        }
+        if (type==='note' && choices[i]==='archive-earlier') {
+          // The source, kind and stable identity must agree. This branch can
+          // only add history and cannot change active notes, links or status.
+          check(prior && row.source===prior.source && row.kind===prior.kind && !row.review && !prior.review);
+          priorNotes.push(origin.id ? {note:row,encounter:origin} : {note:row});
           changed = true;
           return;
         }
@@ -745,6 +757,7 @@ const Ledger = (() => {
     };
     if (held.size) next.ledger.held = [...held];
     if (fictional) next.ledger.practice = true;
+    if (data.exports) next.exports = data.exports;
     if (data.repairs) next.repairs = data.repairs;
     if (roster) {
       const used = new Set([...results,...archives].map(item => item.meta.id));

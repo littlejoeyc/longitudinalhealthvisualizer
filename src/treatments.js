@@ -268,7 +268,7 @@ const Treatments = (() => {
       const box = div('ep-cell',title(name,'h3'),line(p.exact + ' of ' + p.rows.length + ' eligible'));
       if (!p.exact) box.append(line(p.rows.length ? 'No eligible readings' : 'No entries in this window'));
       else if (edge) box.append(p[edge] ? reading(p[edge],'Nearest') : line('Nearest time unclear'));
-      else if (p.exact === 1) box.append(reading(p.first,'Only reading'));
+      else if (p.exact === 1) box.append(reading(p.first,'Only eligible reading'));
       else box.append(div('ep-pair',p.first ? reading(p.first,'First') : line('First time unclear'),
         p.last ? reading(p.last,'Last') : line('Last time unclear')));
       if (p.rows.length) box.append(disclosure('All readings',p.rows,r=>reading(r,'')));
@@ -287,7 +287,7 @@ const Treatments = (() => {
           days:selected.days,test:group.key});
         results.append(line('These dates describe records. Same-day readings may precede or follow the event. No measurement is assigned to a treatment.'),
           div('ep-phases',phase('Before',e.before,'last'),phase(end ? 'Selected dates' : 'Record date',e.during),
-            phase('Follow-up window',e.after,'first')),
+            phase(end ? 'After the selected dates' : 'After the selected date',e.after,'first')),
           div('ep-care',title('Next entry across all dates','h3'),later(e.next,end || start,selected.days)),
           line('Gaps use calendar days. Later entries cannot confirm a planned follow-up or show that treatment caused a change.'));
       } catch (error) {
@@ -361,7 +361,7 @@ const Treatments = (() => {
           log.textContent = join([names[label.value],count(matches.length,'completed administration'),
             ...tests.map(g=>g.test),'All dates']);
           const distinguish = tests.length===2 && tests[0].test===tests[1].test;
-          panel.append(line('Each test uses its own next recorded date. Gaps are calendar days. Check the source times and time zones for same-day order. These dates cannot show whether treatment caused a change.'));
+          panel.append(line('Each test uses its own next recorded date. The search continues to the end of the record. Gaps are calendar days. Check the source times and time zones for same-day order. These dates cannot show whether treatment caused a change.'));
           if (shared) panel.append(line('Some readings appear beside multiple administrations. Count each reading only once.','notice'));
           for (const {source,tests:found} of matches) {
             panel.append(el('article',{class:'stack panel treatment-event'},

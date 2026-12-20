@@ -271,7 +271,7 @@ const Journey = (() => {
           input('search', {placeholder:'Find a test or panel', 'aria-label':'Find a test or panel in this visit',
             maxlength:120, value:s.resultQuery, oninput:e => {s.resultQuery = e.target.value; draw(0);}}),
           select('Filter or sort results', options, s.resultFilter, e => {s.resultFilter=e.target.value; draw(0);}),
-          dates.length > 1 && select('Collection date', [['','All dates'],...dates], s.resultDate, e => {s.resultDate=e.target.value; draw(0);})),
+          dates.length > 1 && select('Recorded date', [['','All dates'],...dates], s.resultDate, e => {s.resultDate=e.target.value; draw(0);})),
         div('row between',info,pager), list);
     }
 

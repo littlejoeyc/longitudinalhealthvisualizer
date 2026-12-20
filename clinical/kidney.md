@@ -1,6 +1,6 @@
 # Finding results during a pediatric kidney visit
 
-Think of these groups as an index to the reports a family already has. Use the original report to check the specimen, units, collection time, laboratory and any correction. A pediatric care team can explain what a result means for a particular child.
+Use these groups to find results in your reports. Use the original report to check the specimen, units, collection time, laboratory and any correction. A pediatric care team can explain what a result means for a particular child.
 
 | Browse under | Examples to look for | Try searching for |
 | --- | --- | --- |
