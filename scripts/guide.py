@@ -154,6 +154,8 @@ def block(text, prompt):
         route = LINK.sub('', body).rstrip(' ·')
         return (f'<details><summary>{escape(number)}. {escape(name)}</summary>'
                 f'<p>{inline(route)}</p><div class="sources">{sources}</div></details>')
+    if text.startswith('### '):
+        return '<h3>' + escape(text[4:]) + '</h3>'
     if text.startswith('> '):
         return '<blockquote>' + inline(text[2:]) + '</blockquote>'
     for tag, prefix in [('ul', r'- '), ('ol', r'\d+\. ')]:
@@ -173,6 +175,18 @@ def render():
     marker = '\x00'
     if marker in guide:
         raise ValueError('Unexpected guide input')
+    # In the extracted kit the matching viewer is already beside this guide.
+    start = guide.index('### Step 1 — Download the viewer')
+    end = guide.index('### Step 2 — Open the viewer', start)
+    filename = re.search(r'\(offline/(LongitudinalHealthVisualizer-v[0-9.]+-preview[.][0-9]+[.]html)\)',guide[start:end])
+    if not filename:
+        raise ValueError('Missing viewer download in the guide')
+    guide = (guide[:start] + '### Step 1 — Find the viewer\n\n'
+             'If you extracted the complete kit, the blank viewer is next to this guide. '
+             'If you downloaded the repository ZIP, look in the offline folder. '
+             'The filename is `' + filename[1] + '`. If you only have this guide, '
+             'visit the project on GitHub and follow Download the blank viewer → Download raw file.\n\n'
+             + guide[end:])
     intro, *parts = guide.replace(fence, marker).split('\n## ')
     title, subtitle, intro_text = intro.strip().split('\n\n', 2)
     brand, version = subtitle.split(' · ', 1)
@@ -188,7 +202,7 @@ def render():
     if len(links) != len(parts):
         raise ValueError('Duplicate heading')
     nav = ''.join(f'<a href="#{anchor}">{escape(name)}</a>' for name, anchor in links.items())
-    shortcuts = [('Guide me step by step', 'Start with the guide'), ('Copy the AI prompt', 'AI prompt'),
+    shortcuts = [('Download and open the blank viewer', 'Open the viewer'), ('Copy the AI prompt', 'AI prompt'),
                  ('Find your portal', 'Portal guide'), ('Save, reopen and update', 'Protect your record')]
     jump = ''.join(f'<a href="#{links[key]}">{label}</a>' for key, label in shortcuts)
     digest = base64.b64encode(hashlib.sha256(STYLE.encode('utf-8')).digest()).decode('ascii')

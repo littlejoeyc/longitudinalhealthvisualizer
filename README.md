@@ -2,13 +2,55 @@
 
 > We built this tool to the best of our ability and are sharing it in the hope that others find it useful. The source code is available for anyone to inspect, modify and improve under the accompanying license. It is provided as-is, without guarantees. You are responsible for evaluating its suitability for your needs and protecting your data.
 
-## Guide me step by step
+**[Read the V13 guide](START-HERE.md)** · [Copy the optional AI prompt](#copy-this-prompt-for-your-ai)
 
-**[Read the V13 guide](START-HERE.md)** to find your portal export, check your files and save one password-protected dashboard per person. No AI account is required.
+## Download and open the blank viewer
 
-1. [Get the offline viewer](offline/LongitudinalHealthVisualizer-v0.2.0-preview.11.html) and choose **Download raw file**.
-2. Open it in a desktop browser and choose **Guide me step by step**.
-3. Try **Practice a protected save** with a fictional note or use your own supported files offline.
+The viewer is a single HTML file that runs in your web browser. You do not need a GitHub account, programming experience or additional software to use it.
+
+We recommend using a laptop or desktop computer.
+
+### Step 1 — Download the viewer
+
+1. Click [Download the blank viewer](offline/LongitudinalHealthVisualizer-v0.2.0-preview.11.html).
+2. A GitHub page will open. You may see computer code or a message indicating that the file is too large to display. This is normal.
+3. Look for the **Download raw file** button (a downward-pointing arrow) near the upper-right corner of the file display.
+4. Click that button.
+5. If prompted, choose where to save the file. Otherwise, your browser will typically save it in your Downloads folder.
+
+The file you downloaded should be named `LongitudinalHealthVisualizer-v0.2.0-preview.11.html`.
+
+### Step 2 — Open the viewer
+
+1. Open your computer’s file manager.
+2. Navigate to your Downloads folder or wherever you saved the file.
+3. Double-click the downloaded HTML file.
+4. It should open in your default web browser.
+
+If it opens in a text editor or displays computer code, right-click the file or open its context menu, select **Open with**, and choose your preferred web browser.
+
+### Step 3 — Create your dashboard
+
+Once the viewer opens, select **Guide me step by step**.
+
+The built-in guide will help you:
+
+- Locate and download your available medical history from your healthcare providers.
+- Import supported medical records.
+- Combine records from multiple healthcare organizations.
+- Review imported information and identify potential omissions.
+- Create a password-protected, encrypted HTML dashboard.
+- Update your dashboard as new medical records become available.
+
+You can also select **Practice a protected save** to familiarize yourself with the process using fictional information.
+
+### Step 4 — Keep your dashboard safe
+
+The blank viewer is the tool you use to create your dashboard. Your completed dashboard is a separate, encrypted HTML file containing your imported medical information.
+
+Keep your completed dashboard somewhere private, store your password separately and retain your original medical records.
+
+**When new medical records become available, open your most recent saved dashboard and select Add data. You do not need to start over.**
 
 [Explore three fictional dashboards](https://longitudinal-health-visualizer.pages.dev/) in the read-only gallery.
 
@@ -45,9 +87,7 @@ how to reopen the HTML, add records and preview a visit brief.
 
 [Quick start](docs/quick-start.md) · [Find your portal](docs/portals.md) · [Offline guide](START-HERE.md) · [Build from source](#build-from-source)
 
-## Guide me step by step
-
-Open the blank viewer in a full desktop browser and choose **Guide me step by step**. No AI, account with this project or command line is needed for supported downloads.
+## Import your medical records
 
 1. Choose **Myself** or **Someone I help** with permission. Start separately for each person. You don’t have to enter a name to begin.
 2. Choose the portal your clinic uses or **I’m not sure / another portal**. Check the download examples. If the portal offers only a report you can read, expand the request for the records office. Stop remote control and screen sharing before signing in privately.

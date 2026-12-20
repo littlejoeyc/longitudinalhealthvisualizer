@@ -16,7 +16,23 @@ for(const doc of ['START-HERE.md','README.md','docs/quick-start.md']){
 }
 const opening = '> We built this tool to the best of our ability and are sharing it in the hope that others find it useful. The source code is available for anyone to inspect, modify and improve under the accompanying license. It is provided as-is, without guarantees. You are responsible for evaluating its suitability for your needs and protecting your data.';
 assert.equal(read('README.md').split('\n\n')[1],opening);
-assert.ok(read('README.md').replace(opening+'\n\n','').indexOf(prompt) < 920);
+const intro = '## Download and open the blank viewer';
+const filename = 'LongitudinalHealthVisualizer-v'+version+'.html';
+function instructions(doc) {
+ const content=read(doc);
+ assert.equal(content.split(intro).length,2);
+ const section=content.split(intro)[1].split('\n## ')[0].split('[Explore three fictional dashboards]')[0].trim();
+ const prefix=doc.startsWith('docs/')?'../':'';
+ assert(section.includes('[Download the blank viewer]('+prefix+'offline/'+filename+')'));
+ assert(section.includes('`'+filename+'`'));
+ assert.deepEqual([...section.matchAll(/^### Step (\d)/gm)].map(m=>m[1]),['1','2','3','4']);
+ return section.replace('](../offline/','](offline/');
+}
+const tutorial=instructions('README.md');
+assert.equal(instructions('START-HERE.md'),tutorial);
+assert.equal(instructions('docs/quick-start.md'),tutorial);
+assert.ok(read('README.md').replace(opening+'\n\n','').replace(tutorial,'').indexOf(prompt) < 920);
+assert(read('README.md').indexOf('#copy-this-prompt-for-your-ai') < 650);
 for(const doc of ['resources/index.json','resources/portals.json']) assert.equal(JSON.parse(read(doc)).release,'v'+version);
 assert.equal(JSON.parse(read('resources/portals.json')).routes.length,10);
 for(const file of ['src/index.html','src/app.js']){

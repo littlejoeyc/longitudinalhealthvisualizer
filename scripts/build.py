@@ -104,6 +104,14 @@ def build(destination):
 
 
 if __name__ == '__main__':
+    if sys.argv[1:] == ['--sync-viewer-names']:
+        import re
+        for name in ('README.md', 'START-HERE.md', 'docs/quick-start.md'):
+            original = guide.source(name)
+            updated = re.sub(r'LongitudinalHealthVisualizer-v[0-9.]+-preview[.][0-9]+[.]html', ARTIFACT, original)
+            if original != updated:
+                (ROOT/name).write_text(updated, encoding='utf-8')
+        sys.exit(0)
     if len(sys.argv) != 2:
         sys.exit('Usage: python3 -B scripts/build.py NEW_OUTPUT_DIRECTORY')
     print(build(Path(sys.argv[1])), ARTIFACT)
