@@ -84,7 +84,17 @@ The [FHIR](fhir.md) and [document](documents.md) readers retain their own limits
 
 After import, ask the person to create and store a file password in the offline viewer. The viewer handles encryption. Keep passwords out of commands, packages, chat and model inputs. Give the [private steps](agent-workflow.md#help-the-person-save-privately), then pause screen access and control before any password is created, shown or entered.
 
-**Protect your record** opens after an import that changes the record. After edits or **Cancel**, use **Save encrypted file**. The person chooses **Create a password for me** → **Show password**, stores the password separately and confirms before **Download dashboard**. They select the new HTML download and use the saved password to **Verify and lock** or **Verify and keep working**. Ask only whether **File verified** appeared. If it didn’t, leave the viewer open for a private retry. The protected dashboard opens directly in a browser. The optional `.lhv` backup needs a matching viewer. Neither download protects the original files or plaintext handoffs.
+**Save and enable AutoSave** appears in supported desktop browsers such as Chrome and Edge. Choose a new, private HTML filename. Never replace the blank viewer. Store the actual name with your password separately. Enter the saved password and choose **Verify and enable AutoSave**. When the header shows **AutoSave on** and your filename, keep working in this tab. Next time open that file, unlock it, choose **Enable AutoSave**, select that same file and allow editing. Check the name before proceeding.
+
+**Manual saving** is available in Safari and Firefox and as a fallback. Choose **Save dashboard** to download a new encrypted file. Select that download in the viewer, enter its password and choose **Verify and lock**. Look for **File verified**. Close this tab and open the file named on the receipt from now on. Keep the previous copy until you have reopened the new one. Never use the browser’s Save Page command.
+
+**When updating**, use **Create Backup** first. It downloads a dated copy of the last saved record with the same password, excluding pending edits. Keep it private and test it. **Save** writes immediately when connected. Otherwise it starts a new save. **Save As** creates a separate file with a fresh password. Cancelling returns to the previous mode. Store backups carefully. Synced folders and automatic backups may make extra copies.
+
+AutoSave waits about five seconds after completed edits and starts immediately after confirmed imports. Wait for the saved time and no unsaved changes before closing. Temporary questions are excluded. A crash can lose pending edits. If saving stops, keep the tab open and use **Save As** with a new filename. Compare both copies before continuing. Only edit in one tab on one device. There is no password reset.
+
+**Manual mode walkthrough**
+
+**Protect your record** opens after an import that changes the record. After edits or **Cancel**, use **Save**. The person chooses **Create a password for me** → **Show password**, stores the password separately and confirms before **Save dashboard**. They select the new HTML download and use the saved password to **Verify and lock**. Ask only whether **File verified** appeared. If it didn’t, leave the viewer open for a private retry. The protected dashboard opens directly in a browser. The optional `.lhv` backup needs a matching viewer. Neither download protects the original files or plaintext handoffs.
 
 ## Optional offline language model
 

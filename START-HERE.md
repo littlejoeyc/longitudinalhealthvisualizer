@@ -1,6 +1,6 @@
 # Your health dashboard, offline
 
-Longitudinal Health Visualizer · v0.2.0-preview.12 · Offline guide
+Longitudinal Health Visualizer · v0.2.0-preview.13 · Offline guide
 
 Create one password-protected HTML dashboard per person from supported health exports. Use a full desktop browser. No AI account is required. If you want help, ask an assistant for directions only. Keep records and passwords off chat.
 
@@ -12,13 +12,13 @@ We recommend using a laptop or desktop computer.
 
 ### Step 1 — Download the viewer
 
-1. Click [Download the blank viewer](offline/LongitudinalHealthVisualizer-v0.2.0-preview.12.html).
+1. Click [Download the blank viewer](offline/LongitudinalHealthVisualizer-v0.2.0-preview.13.html).
 2. A GitHub page will open. You may see computer code or a message indicating that the file is too large to display. This is normal.
 3. Look for the **Download raw file** button (a downward-pointing arrow) near the upper-right corner of the file display.
 4. Click that button.
 5. If prompted, choose where to save the file. Otherwise, your browser will typically save it in your Downloads folder.
 
-The file you downloaded should be named `LongitudinalHealthVisualizer-v0.2.0-preview.12.html`.
+The file you downloaded should be named `LongitudinalHealthVisualizer-v0.2.0-preview.13.html`.
 
 ### Step 2 — Open the viewer
 
@@ -66,7 +66,7 @@ Keep your completed dashboard somewhere private, store your password separately 
 
 ## Explore three fictional dashboards
 
-If you only have the GitHub link, choose **Code** → **Download ZIP**. Extract the ZIP and open the **offline** folder. In the complete kit you can start in its top folder. Open `LongitudinalHealthVisualizer-v0.2.0-preview.12.html` in a full browser. Click any illustrated case or choose **Open dashboard**. Try following a lab correction in Crohn’s disease, comparing school and therapy visits in cerebral palsy or finding a heart scan after surgery. Choose **Back to gallery** to switch cases.
+If you only have the GitHub link, choose **Code** → **Download ZIP**. Extract the ZIP and open the **offline** folder. In the complete kit you can start in its top folder. Open `LongitudinalHealthVisualizer-v0.2.0-preview.13.html` in a full browser. Click any illustrated case or choose **Open dashboard**. Try following a lab correction in Crohn’s disease, comparing school and therapy visits in cerebral palsy or finding a heart scan after surgery. Choose **Back to gallery** to switch cases.
 
 The complete kit also has a separate `Practice-Gallery.html` to browse all three cases offline. The gallery is read-only. Keep personal information out of it. See section 10.1 of the [LOINC notice](https://loinc.org/kb/license) for identifiers used in the examples.
 
@@ -79,7 +79,7 @@ Use Longitudinal Health Visualizer, the open-source project at
 https://github.com/littlejoeyc/longitudinalhealthvisualizer
 to turn my EHR exports into one downloadable, password-protected
 HTML dashboard per person that opens offline. Follow START-HERE.md
-and AGENTS.md for v0.2.0-preview.12. If unavailable, ask only for the
+and AGENTS.md for v0.2.0-preview.13. If unavailable, ask only for the
 public guide.
 
 Explain what your service sees. If online or unsure, give directions
@@ -96,7 +96,7 @@ to choose between lab values.
 Pause screen access and control before sign-in or password steps.
 Never generate or request passwords or codes. Guide me through
 “Create a password for me” in the viewer, separate password storage,
-“Download dashboard” and private verification. Ask only whether I see
+saving and private verification. Ask only whether I see
 “File verified”. If needed, help me retry with the record open. Show me
 how to reopen the HTML, add records and preview a visit brief.
 ```
@@ -127,11 +127,21 @@ The same draw may be reported by two providers and appear twice. The local agent
 
 ## Save, reopen and update
 
-The viewer puts the encrypted record and the software to open it in one HTML file. **There’s no autosave or password reset.** Use **Download dashboard** in the viewer. Your browser’s Save Page command can capture private information. Stop screen sharing and remote control before creating or entering a password.
+The viewer puts the encrypted record and the software to open it in one HTML file. **Check the AutoSave status. There is no password reset.** Use **Save dashboard** in the viewer. Your browser’s Save Page command can capture private information. Stop screen sharing and remote control before creating or entering a password.
 
-1. **Protect your record** opens when an import changes your record. After edits or **Cancel**, choose **Save encrypted file**. Choose **Create a password for me** → **Show password**. Or choose **Use my own password** and enter a unique password of at least 15 characters twice.
-2. Save the password under the filename shown. Keep it separate from the dashboard in a password manager or on paper somewhere safe. Include every capital letter and hyphen. Tick **I saved this password separately.** Choose **Download dashboard**.
-3. At **Check your download**, select the HTML file you just downloaded. Enter the password from your separate copy. Choose **Verify and lock** to finish or **Verify and keep working** to stay in the record. Look for **File verified**. If an AI is helping, just say whether you saw that message.
+**Save and enable AutoSave** appears in supported desktop browsers such as Chrome and Edge. Choose a new, private HTML filename. Never replace the blank viewer. Store the actual name with your password separately. Enter the saved password and choose **Verify and enable AutoSave**. When the header shows **AutoSave on** and your filename, keep working in this tab. Next time open that file, unlock it, choose **Enable AutoSave**, select that same file and allow editing. Check the name before proceeding.
+
+**Manual saving** is available in Safari and Firefox and as a fallback. Choose **Save dashboard** to download a new encrypted file. Select that download in the viewer, enter its password and choose **Verify and lock**. Look for **File verified**. Close this tab and open the file named on the receipt from now on. Keep the previous copy until you have reopened the new one. Never use the browser’s Save Page command.
+
+**When updating**, use **Create Backup** first. It downloads a dated copy of the last saved record with the same password, excluding pending edits. Keep it private and test it. **Save** writes immediately when connected. Otherwise it starts a new save. **Save As** creates a separate file with a fresh password. Cancelling returns to the previous mode. Store backups carefully. Synced folders and automatic backups may make extra copies.
+
+AutoSave waits about five seconds after completed edits and starts immediately after confirmed imports. Wait for the saved time and no unsaved changes before closing. Temporary questions are excluded. A crash can lose pending edits. If saving stops, keep the tab open and use **Save As** with a new filename. Compare both copies before continuing. Only edit in one tab on one device. There is no password reset.
+
+**Manual mode walkthrough**
+
+1. **Protect your record** opens when an import changes your record. After edits or **Cancel**, choose **Save**. Choose **Create a password for me** → **Show password**. Or choose **Use my own password** and enter a unique password of at least 15 characters twice.
+2. Save the password under the filename shown. Keep it separate from the dashboard in a password manager or on paper somewhere safe. Include every capital letter and hyphen. Tick **I saved this password separately.** Choose **Save dashboard**.
+3. At **Check your download**, select the HTML file you just downloaded. Enter the password from your separate copy. Choose **Verify and lock**. Close this tab and reopen the verified file. Look for **File verified**. If an AI is helping, just say whether you saw that message.
 
 **If the check fails**, keep the viewer open. Check that you selected the new download and its matching password, then try again. For a missing file, choose **Retry download**. It uses the same password with a new filename. Update the name where you stored your password. If you lost the password while the record is still open, choose **Start over** to save a new copy with a new password.
 
@@ -141,7 +151,7 @@ The viewer puts the encrypted record and the software to open it in one HTML fil
 
 **To update**, unlock the latest verified dashboard and choose **Add data** → **EHR files**. Download and verify a new copy after each change. Earlier files stay as they were. Keep the previous verified copy and its password.
 
-**Already have an encrypted record?** Use **Open encrypted file** in the viewer to open a `.lhv` file with its original password. You can save the next copy as a standalone dashboard. For a data-only file, choose **Save encrypted file** → **Other file option**, tick the `.lhv` option and keep the matching viewer too.
+**Already have an encrypted record?** Use **Open encrypted file** in the viewer to open a `.lhv` file with its original password. You can save the next copy as a standalone dashboard. For a data-only file, choose **Save As** → **Other file option**, tick the `.lhv` option and keep the matching viewer too.
 
 **Try a practice save.** Choose **Practice a protected save** in the offline viewer. Use a disposable password. To try an update with the complete kit, use the editable viewer with `practice-json/gut-before.json`. Import, save, verify and reopen. Add `gut-after.json`. The viewer applies the correction automatically. Open **History** to see the earlier entry. The count stays at 2,652 results. Start separate practice records for `move.json` and `heart.json`. Keep practice and personal files apart.
 

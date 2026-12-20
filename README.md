@@ -2,7 +2,7 @@
 
 > We built this tool to the best of our ability and are sharing it in the hope that others find it useful. The source code is available for anyone to inspect, modify and improve under the accompanying license. It is provided as-is, without guarantees. You are responsible for evaluating its suitability for your needs and protecting your data.
 
-**[Read the V14 guide](START-HERE.md)** · [Copy the optional AI prompt](#copy-this-prompt-for-your-ai)
+**[Read the V15 guide](START-HERE.md)** · [Copy the optional AI prompt](#copy-this-prompt-for-your-ai)
 
 ## Download and open the blank viewer
 
@@ -12,13 +12,13 @@ We recommend using a laptop or desktop computer.
 
 ### Step 1 — Download the viewer
 
-1. Click [Download the blank viewer](offline/LongitudinalHealthVisualizer-v0.2.0-preview.12.html).
+1. Click [Download the blank viewer](offline/LongitudinalHealthVisualizer-v0.2.0-preview.13.html).
 2. A GitHub page will open. You may see computer code or a message indicating that the file is too large to display. This is normal.
 3. Look for the **Download raw file** button (a downward-pointing arrow) near the upper-right corner of the file display.
 4. Click that button.
 5. If prompted, choose where to save the file. Otherwise, your browser will typically save it in your Downloads folder.
 
-The file you downloaded should be named `LongitudinalHealthVisualizer-v0.2.0-preview.12.html`.
+The file you downloaded should be named `LongitudinalHealthVisualizer-v0.2.0-preview.13.html`.
 
 ### Step 2 — Open the viewer
 
@@ -63,7 +63,7 @@ Use Longitudinal Health Visualizer, the open-source project at
 https://github.com/littlejoeyc/longitudinalhealthvisualizer
 to turn my EHR exports into one downloadable, password-protected
 HTML dashboard per person that opens offline. Follow START-HERE.md
-and AGENTS.md for v0.2.0-preview.12. If unavailable, ask only for the
+and AGENTS.md for v0.2.0-preview.13. If unavailable, ask only for the
 public guide.
 
 Explain what your service sees. If online or unsure, give directions
@@ -80,7 +80,7 @@ to choose between lab values.
 Pause screen access and control before sign-in or password steps.
 Never generate or request passwords or codes. Guide me through
 “Create a password for me” in the viewer, separate password storage,
-“Download dashboard” and private verification. Ask only whether I see
+saving and private verification. Ask only whether I see
 “File verified”. If needed, help me retry with the record open. Show me
 how to reopen the HTML, add records and preview a visit brief.
 ```
@@ -103,21 +103,29 @@ how to reopen the HTML, add records and preview a visit brief.
 
 **Choose the right file.** Supported FHIR R4 JSON and prepared packages open under **EHR files**. For the viewer’s CSV template use the results CSV option. A trusted local helper can prepare supported CDA XML, XDM ZIP or HL7 ORU files. For PDFs and photos, request structured records. A ZIP containing only supported JSON can be read directly. Do not rename a file to change its format.
 
-**Only have this GitHub page?** Open the [blank viewer](offline/LongitudinalHealthVisualizer-v0.2.0-preview.12.html) and choose **Download raw file**. Or choose **Code** → **Download ZIP**, extract the ZIP and open the `offline` folder. It contains the same ready-to-use viewer and [guide](offline/START-HERE.html). No build or AI account is required. [LOINC notice and terms](https://loinc.org/kb/license#:~:text=This%20material%20contains%20content%20from%20LOINC)
+**Only have this GitHub page?** Open the [blank viewer](offline/LongitudinalHealthVisualizer-v0.2.0-preview.13.html) and choose **Download raw file**. Or choose **Code** → **Download ZIP**, extract the ZIP and open the `offline` folder. It contains the same ready-to-use viewer and [guide](offline/START-HERE.html). No build or AI account is required. [LOINC notice and terms](https://loinc.org/kb/license#:~:text=This%20material%20contains%20content%20from%20LOINC)
 
-**Check the version before starting.** Match the viewer, guide and prompt to v0.2.0-preview.12. If a published kit shows a different number, use the files linked above together. For an unchanging link, open this README on GitHub and press the Y key to pin the commit before following the links. Keep earlier working copies until the new save reopens correctly.
+**Check the version before starting.** Match the viewer, guide and prompt to v0.2.0-preview.13. If a published kit shows a different number, use the files linked above together. For an unchanging link, open this README on GitHub and press the Y key to pin the commit before following the links. Keep earlier working copies until the new save reopens correctly.
 
-In the **v0.2.0-preview.12** kit, both files are also at the top level. Open `LongitudinalHealthVisualizer-v0.2.0-preview.12.html` in a full desktop browser. Keep your exports and dashboards separate from the software.
+In the **v0.2.0-preview.13** kit, both files are also at the top level. Open `LongitudinalHealthVisualizer-v0.2.0-preview.13.html` in a full desktop browser. Keep your exports and dashboards separate from the software.
 
 1. **Get your exports.** Stop screen sharing and remote control. Sign in privately to your provider’s usual portal. Check whose chart is open and download a copy for yourself. Your AI can walk you through the [portal menus](docs/portals.md) using just their labels. Keep each person’s files in a separate private folder outside GitHub, the kit and synced folders.
 2. **Import files.** In the offline viewer, choose **Use your files**, then **Import medical records** → **EHR files**. Select one or more [FHIR JSON exports](docs/fhir.md) or [prepared files](docs/intake.md) for one person. The viewer checks them automatically. If a source is missing, use the [verified issuing system](docs/fhir.md#identify-the-source) for the file shown and choose **Check files**. For [other formats](docs/imports.md), a trusted, fully local [AI assistant](docs/local-agent.md) can identify and prepare supported files. Keep original reports.
 3. **Confirm the person.** At **Confirm source charts**, check each original chart, including any open record. If they all belong to the same person, tick the box and choose **Import records**. If unsure, stop and keep them separate. The viewer handles labels, same-source repeats and supported corrections. It keeps separate draws distinct and sets [unresolved results](docs/intake.md#reconciliation-and-limits) aside. Two providers may report the same draw separately. Some entries and attachments can be missing.
-4. **Download your dashboard.** When the import changes your record, **Protect your record** opens. Stop screen sharing and remote control. Choose **Create a password for me** → **Show password**. Save it separately, confirm you did, then choose **Download dashboard**.
-5. **Verify the download.** Select the new HTML file and enter your saved password. Choose **Verify and lock** to finish or **Verify and keep working** to continue. Look for **File verified**. If you don’t see it, keep the record open and [retry](docs/quick-start.md#3-save-and-check-the-copy).
+4. **Protect your record.** Stop screen sharing and remote control. Choose **Create a password for me** → **Show password**. Store the password separately and confirm you did.
+5. **Save and verify.** Follow the option shown in your viewer.
 
-**To return**, open your own verified `.html` file in a browser, enter its password and choose **Unlock**. It includes the viewer and encrypted record. To update it, choose **Add data** → **EHR files**. After edits or **Cancel**, choose **Save encrypted file** to download and verify a new copy. Keep a protected backup. **There’s no autosave or password reset.**
+**Save and enable AutoSave** appears in supported desktop browsers such as Chrome and Edge. Choose a new, private HTML filename. Never replace the blank viewer. Store the actual name with your password separately. Enter the saved password and choose **Verify and enable AutoSave**. When the header shows **AutoSave on** and your filename, keep working in this tab. Next time open that file, unlock it, choose **Enable AutoSave**, select that same file and allow editing. Check the name before proceeding.
 
-**Open a dashboard directly only if you created it and trust this copy.** If unsure, use **Open encrypted file** in a trusted blank viewer. It reads the encrypted record from a dashboard or `.lhv` without running the selected file’s code. To save the data alone, use **Save encrypted file** → **Other file option** and tick the `.lhv` option. Keep original files, prepared JSON, CSVs and visit briefs private. See [privacy and recovery](docs/privacy.md).
+**Manual saving** is available in Safari and Firefox and as a fallback. Choose **Save dashboard** to download a new encrypted file. Select that download in the viewer, enter its password and choose **Verify and lock**. Look for **File verified**. Close this tab and open the file named on the receipt from now on. Keep the previous copy until you have reopened the new one. Never use the browser’s Save Page command.
+
+**When updating**, use **Create Backup** first. It downloads a dated copy of the last saved record with the same password, excluding pending edits. Keep it private and test it. **Save** writes immediately when connected. Otherwise it starts a new save. **Save As** creates a separate file with a fresh password. Cancelling returns to the previous mode. Store backups carefully. Synced folders and automatic backups may make extra copies.
+
+AutoSave waits about five seconds after completed edits and starts immediately after confirmed imports. Wait for the saved time and no unsaved changes before closing. Temporary questions are excluded. A crash can lose pending edits. If saving stops, keep the tab open and use **Save As** with a new filename. Compare both copies before continuing. Only edit in one tab on one device. There is no password reset.
+
+**To return**, open your saved dashboard on your laptop or desktop, choose **Unlock**, check the dates and choose **Add data** → **EHR files** for updates.
+
+**Open a dashboard directly only if you created it and trust this copy.** If unsure, use **Open encrypted file** in a trusted blank viewer. It reads the encrypted record from a dashboard or `.lhv` without running the selected file’s code. To save the data alone, use **Save As** → **Other file option** and tick the `.lhv` option. Keep original files, prepared JSON, CSVs and visit briefs private. See [privacy and recovery](docs/privacy.md).
 
 ## Practice without personal files
 

@@ -121,7 +121,7 @@ function screen(html,url,width) {
    field.dispatchEvent(event('input'));
  };
  const downloadRecord=async (password,{dataOnly=false}={})=>{
-   if(!dialog.open)click('Save encrypted file');
+   if(!dialog.open)click('Save');
    assert.equal(one('h2',dialog).textContent,'Protect your record');
    const backup=one('input.data-only[type=checkbox]',dialog);
    assert(!backup.checked);
@@ -144,14 +144,14 @@ function screen(html,url,width) {
    saved.click();
    const count=downloads.length;
    assert(!one('button[type=submit]',dialog).hidden);
-   await submit(dataOnly?'Download .lhv':'Download dashboard',()=>downloads.length>count);
+   await submit(dataOnly?'Download .lhv':'Save dashboard',()=>downloads.length>count);
    assert.equal(downloads.length,count+1);
    const file=downloads.at(-1);
    assert(!first.value && !repeat.value);
    assert.equal(one('h2',dialog).textContent,'Check your download');
    assert.equal(file.name,filename);
    assert.equal(one('.protect-file strong',dialog).textContent,file.name);
-   assert.equal(one('button[type=submit]',dialog).textContent,'Verify and keep working');
+   assert.equal(one('button[type=submit]',dialog).textContent,'Verify and lock');
    assert(!dialog.textContent.includes('File saved'));
    assert(!one('input[type=password]',dialog).value);
    assert(one('input[type=file][required]',dialog));
@@ -163,6 +163,11 @@ function screen(html,url,width) {
    setFile(new File([file.blob],file.name));
    const field=one('input[type=password]',dialog);
    typePassword(field,password);
+   const discard=dialog.querySelector('input[type=checkbox][required]');
+   if(discard) {
+     assert(!discard.checked && !discard.validity.valid);
+     discard.click();
+   }
    await submit('Verify and lock',()=>!dialog.open);
    assert(!field.value);
    assert(dash.hidden && !dash.textContent && !one('#welcome').hidden);
@@ -312,12 +317,12 @@ async function practice(html,url,offline=false) {
      assert(notice.compareDocumentPosition(home) & 4);
    }
    if(!offline){
-     const guideLink=one('a[href$="/blob/v14/START-HERE.md"]',home);
+     const guideLink=one('a[href$="/blob/v15/START-HERE.md"]',home);
      assert.equal(guideLink.rel,'noreferrer');
-     const downloadLink=one('a[href$="/offline/LongitudinalHealthVisualizer-v0.2.0-preview.12.html"]',home);
+     const downloadLink=one('a[href$="/offline/LongitudinalHealthVisualizer-v0.2.0-preview.13.html"]',home);
      assert.equal(downloadLink.rel,'noreferrer');
      assert.match(downloadLink.textContent,/Download the blank viewer/);
-     assert.match(guideLink.textContent,/Read the V14 guide/);
+     assert.match(guideLink.textContent,/Read the V15 guide/);
      assert(home.textContent.includes('Guide me step by step'));
    }
    const cases=[...home.querySelectorAll('button[data-case]')];
@@ -365,7 +370,7 @@ async function practice(html,url,offline=false) {
        assert(!notice.closest('[hidden]'));
      }
      assert(![...d.querySelectorAll('button')].some(b=>!actions.includes(b) &&
-       ['My focus','Guide me step by step','Import medical records','Open encrypted file','Practice a protected save','Save encrypted file','Add data','Export all results',
+       ['My focus','Guide me step by step','Import medical records','Open encrypted file','Practice a protected save','Save','Add data','Export all results',
          'Export for re-import','Export comparison','Correct result','Add note','Edit note','Add a visit question',
          'Link to a visit','Change visit link','Choose mapping file'].includes(b.textContent.trim())));
    };

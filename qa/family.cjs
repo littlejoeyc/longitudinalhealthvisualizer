@@ -331,15 +331,15 @@ async function protection(view) {
  const first=one('.protect-password',dialog),repeat=one('.protect-repeat',dialog),saved=one('.protect-saved',dialog);
  const password=web.randomUUID().slice(0,15),short=password.slice(1);
  typePassword(first,short);typePassword(repeat,short);
- await rejected('Download dashboard',/15 characters/);
+ await rejected('Save dashboard',/15 characters/);
  typePassword(first,password);typePassword(repeat,web.randomUUID());
  saved.click();
- await rejected('Download dashboard',/match/);
+ await rejected('Save dashboard',/match/);
  typePassword(repeat,password);
  assert(!saved.checked);
- await rejected('Download dashboard',/separately/);
+ await rejected('Save dashboard',/separately/);
  saved.click();
- await submit('Download dashboard',()=>downloads.length===1);
+ await submit('Save dashboard',()=>downloads.length===1);
  const old=downloads[0];
  assert(!first.value && !repeat.value);
  unchanged(true);
@@ -374,16 +374,14 @@ async function protection(view) {
  assert(!confirm.value);
  setFile(new File([current.blob],current.name));
  typePassword(confirm,web.randomUUID());
- await rejected('Verify and keep working',/password/i);
+ await rejected('Verify and lock',/password/i);
  assert(!confirm.value);
  typePassword(confirm,password);
- await submit('Verify and keep working',()=>!dialog.open);
+ await submit('Verify and lock',()=>!dialog.open);
  assert(!confirm.value);
- assert.match(one('#toast').textContent,/File verified/);
- unchanged(false);
-
+ assert(dash.hidden && !one('#verified').hidden);
+ assert(one('#verified').textContent.includes(current.name));
  // Opening the earlier file independently proves the rejected file was valid.
- click('Lock');click('Lock and close',dialog);
  click('Open encrypted file');setFile(old.blob);
  typePassword(one('input[type=password]',dialog),password);
  await submit('Unlock',()=>!dialog.open);
@@ -392,12 +390,12 @@ async function protection(view) {
 }
 async function generatedPassword(view) {
  const {dom,dialog,dash,downloads,one,click,submit,verifyAndLock,setFile,typePassword}=view;
- click('Save encrypted file');
+ click('Save');
  click('Create a password for me',dialog);
  const generated=one('.protect-generated',dialog),saved=one('.protect-saved',dialog);
  assert(generated.readOnly && generated.type==='password' && saved.disabled);
  const count=downloads.length;
- await submit('Download dashboard',()=>dialog.querySelector('[role=alert]:not([hidden])'));
+ await submit('Save dashboard',()=>dialog.querySelector('[role=alert]:not([hidden])'));
  assert.match(one('[role=alert]',dialog).textContent,/Show password/);
  assert.equal(downloads.length,count);
  click('Show password',dialog);
@@ -411,7 +409,7 @@ async function generatedPassword(view) {
  click('Show password',dialog);click('Hide password',dialog);
  assert.equal(generated.type,'password');
  saved.click();
- await submit('Download dashboard',()=>downloads.length===count+1);
+ await submit('Save dashboard',()=>downloads.length===count+1);
  const file=downloads.at(-1);
  assert(!generated.value && !dialog.textContent.includes(password));
  assert(!one('input[type=password]',dialog).value);
@@ -447,7 +445,7 @@ async function interruptedVerification(view,action) {
    else dialog.dispatchEvent(new dom.window.Event('cancel',{cancelable:true}));
    assert(!dialog.open && !dash.hidden && dash.textContent===before);
    assert(one('#record-actions').textContent.includes('Unsaved changes'));
-   click('Save encrypted file');
+   click('Save');
    next=one('form',dialog);
  }
  assert(!pass.value);
@@ -511,7 +509,7 @@ async function rehearsal(){
    assert.match(next.name,/^fictional-practice-record-.+\.html$/);
    drop([new File([next.blob],next.name)]);
    const form=one('form',dialog),first=one('button[type=submit]',form);
-   assert(!first.hidden && !first.disabled && first.textContent==='Verify and keep working');
+   assert(!first.hidden && !first.disabled && first.textContent==='Verify and lock');
    const field=one('input[type=password]',form);
    field.focus();typePassword(field,password);
    let submitter;
@@ -522,17 +520,15 @@ async function rehearsal(){
      assert(!form.querySelector('[role=alert]:not([hidden])'));
      await new Promise(resolve=>setTimeout(resolve,20));
    }
-   assert(!dialog.open && !field.value && one('#verified').hidden);
-   assert.match(one('#toast').textContent,/File verified/);
+   assert(!dialog.open && !field.value && !one('#verified').hidden);
+   assert(dash.hidden && one('#verified').textContent.includes(next.name));
+   click('Open encrypted file');setFile(next.blob);
+   typePassword(one('input[type=password]',dialog),password);
+   await submit('Unlock',()=>!dialog.open);
    checkSample();
    assert(one('.visit-check',dash).checked);
-   assert(one('#record-actions').textContent.includes('File verified'));
-   await downloadRecord(web.randomUUID());
-   click('Cancel',dialog);
-   assert(!one('#record-actions').textContent.includes('File verified'));
-   assert(one('#record-actions').textContent.includes('No new changes'));
    assert.deepEqual(errors,[]);assert.deepEqual(requests,[]);
-   console.log('PASS fictional practice from home, verified reopen, busy cancel and Escape, implicit submission keeps selections');
+   console.log('PASS fictional practice from home, verified reopen, busy cancel and Escape, implicit submission locks and reopen retains selections');
  } finally {dom.window.close();}
 }
 async function fromPackage(){
@@ -776,4 +772,57 @@ async function guided(width) {
  } finally {dom.window.close()}
 }
 
-(async()=>{await guided(375);await guided(1366);await portable();await rehearsal();await qa(1366);await qa(375);await fromPackage();await combined()})().catch(e=>{console.error(e);process.exitCode=1});
+async function autoSave(){
+ const page=screen(html,pathToFileURL('fictional.html').href,1200);
+ const {dom,dialog,one,click,wait,submit,typePassword,downloads}=page;
+ let bytes='',pending='';
+ const handle={name:'fictional.html',getFile:async()=>new Blob([bytes]),
+  requestPermission:async()=> 'granted',
+  createWritable:async()=>({write:async b=>{pending=b},close:async()=>{bytes=pending},abort:async()=>{}})};
+ const secret=web.randomUUID();
+ const status=()=>one('#record-actions').textContent;
+ try{
+  dom.window.showSaveFilePicker=async()=>handle;
+  dom.window.showOpenFilePicker=async()=>[handle];
+  click('Practice a protected save',one('#welcome'));
+  click('Use my own password',dialog);
+  for(const field of ['.protect-password','.protect-repeat'])typePassword(one(field,dialog),secret);
+  one('.protect-saved',dialog).click();
+  await submit('Save and enable AutoSave',()=>dialog.textContent.includes('Verify and enable AutoSave'));
+  const password=one('input[type=password]',dialog);
+  typePassword(password,web.randomUUID());
+  await submit('Verify and enable AutoSave',()=>dialog.querySelector('[role=alert]:not([hidden])'));
+  assert(!password.value && !status().includes('AutoSave on'));
+  typePassword(password,secret);
+  await submit('Verify and enable AutoSave',()=>!dialog.open);
+  assert(status().includes('AutoSave on') && !bytes.includes(secret));
+  const original=bytes;
+  click('Save As');click('Cancel',dialog);
+  assert(status().includes('AutoSave on'));
+  click('Create Backup');await wait(()=>downloads.length===1);
+  assert.equal(await downloads[0].blob.text(),original);
+  click('Pause AutoSave');click('Enable AutoSave');
+  await wait(()=>status().includes('AutoSave on'));
+  click('My focus');
+  const q=one('textarea',dialog);
+  q.value='Fictional question about a test';
+  q.dispatchEvent(new dom.window.Event('input',{bubbles:true}));
+  one('form',dialog).requestSubmit();
+  await wait(()=>!dialog.open);
+  assert(status().includes('Unsaved changes'));
+  click('Lock');click('Cancel',dialog);
+  await wait(()=>bytes!==original && !status().includes('Unsaved changes'));
+  assert(!bytes.includes('Fictional question about a test'));
+  const reopened=screen(bytes,pathToFileURL(handle.name).href,1200);
+  try{
+   reopened.typePassword(reopened.one('input[type=password]',reopened.dialog),secret);
+   await reopened.submit('Unlock',()=>!reopened.dialog.open);
+   reopened.click('My focus');
+   assert.equal(reopened.one('textarea',reopened.dialog).value,'Fictional question about a test');
+  } finally {reopened.dom.window.close();}
+  assert.deepEqual(page.requests,[]);
+  console.log('PASS simulated handles, password retry, cancel, backup, reconnect, timed save and encrypted reopening');
+ } finally {dom.window.close();}
+}
+
+(async()=>{await autoSave();await guided(375);await guided(1366);await portable();await rehearsal();await qa(1366);await qa(375);await fromPackage();await combined()})().catch(e=>{console.error(e);process.exitCode=1});

@@ -2,7 +2,7 @@
 
 Use [this open-source GitHub project](https://github.com/littlejoeyc/longitudinalhealthvisualizer) to help turn one person’s EHR exports into a downloadable, password-protected HTML dashboard that opens offline. The family confirms the person and controls the password. Handle the technical work with approved local tools. Guide the family one step at a time through any actions that must stay private.
 
-Use the **v0.2.0-preview.12** kit and matching [portable guide](START-HERE.md), [reference index](resources/INDEX.md), [assistant workflow](docs/agent-workflow.md) and [local agent guide](docs/local-agent.md). If you cannot access the matching materials, ask once for the public guide alone. Explain any limits. Never claim to have inspected, prepared or verified anything you could not check.
+Use the **v0.2.0-preview.13** kit and matching [portable guide](START-HERE.md), [reference index](resources/INDEX.md), [assistant workflow](docs/agent-workflow.md) and [local agent guide](docs/local-agent.md). If you cannot access the matching materials, ask once for the public guide alone. Explain any limits. Never claim to have inspected, prepared or verified anything you could not check.
 
 ## Set the privacy boundary first
 
@@ -23,7 +23,7 @@ Ask one question at a time. Follow their stated goal. If they want to import fil
 
 - Offer a quick look at the [three fictional dashboards](https://longitudinal-health-visualizer.pages.dev/) or the same case cards in the offline viewer. Choose **Open dashboard** and **Back to gallery** to switch cases. For a practice download, choose **Practice a protected save** or use the [fictional packages](docs/intake.md#try-the-whole-update-with-fiction-first). Use a disposable password. Never mix practice and personal data.
 - To get files, use the [portal guide](docs/portals.md). Give one action and the expected screen. Ask only for nonidentifying menu labels. Guide a local download for the person’s own use. After two unsuccessful attempts, use the provider’s official help or request template. Only undertake an explicitly authorized read-only portal task in a permitted local setting. Stop at a profile change, renewed sign-in, new permission, payment, request or recipient.
-- Open `LongitudinalHealthVisualizer-v0.2.0-preview.12.html` in a full browser. Resolve any encrypted saving warning before entering personal details. To start with a question only, choose **Import medical records** → **Advanced options** → **Note** → **Question**.
+- Open `LongitudinalHealthVisualizer-v0.2.0-preview.13.html` in a full browser. Resolve any encrypted saving warning before entering personal details. To start with a question only, choose **Import medical records** → **Advanced options** → **Note** → **Question**.
 
 ## Handle all record preparation
 
@@ -44,13 +44,13 @@ In the approved local environment, handle all data preparation, denormalization,
 
 ## Save and return control
 
-When an import or edit changes the record, offer to help protect it without waiting for the person to ask. Say “Please create a file password in the offline viewer and save it separately. The viewer handles encryption. You can keep the password entirely private.” Explain that there’s no autosave or password reset.
+When an import or edit changes the record, offer to help protect it without waiting for the person to ask. Say “Please create a file password in the offline viewer and save it separately. The viewer handles encryption. You can keep the password entirely private.” Explain that AutoSave needs file permission and there is no password reset.
 
-Give the [private steps](docs/agent-workflow.md#help-the-person-save-privately) before pausing screen access and control. Keep both paused throughout creation, storage and verification, even in a fully local setup. **Protect your record** opens after an import that changes the record. After edits or **Cancel**, use **Save encrypted file**. The person chooses **Create a password for me** → **Show password**, stores it separately, confirms and chooses **Download dashboard**. They select the new HTML download, enter the stored password and choose **Verify and lock** or **Verify and keep working**.
+Give the [private steps](docs/agent-workflow.md#help-the-person-save-privately) before pausing screen access and control. Keep both paused throughout creation, storage and verification, even in a fully local setup. If AutoSave is on, wait for the saved time. For a new automatic file, have the person select **Save and enable AutoSave**, choose a new name and privately confirm the stored password with **Verify and enable AutoSave**. In manual mode, **Protect your record** opens after an import that changes the record. After edits or **Cancel**, use **Save**. The person chooses **Create a password for me** → **Show password**, stores it separately, confirms and chooses **Save dashboard**. They select the new HTML download, enter the stored password and choose **Verify and lock**.
 
 Ask only “Did you see **File verified**?” If the check fails, keep the viewer open and guide a private retry. A download alone never proves success. Keep the previous verified file and its password. Only resume authorized access when the person says it is safe.
 
-The person can open their own trusted, verified HTML dashboard directly and unlock it privately. Otherwise use **Open encrypted file** in a trusted blank viewer. It reads only the encrypted record from a dashboard or `.lhv` without executing code from the selected file. Have them check dates, counts and a familiar entry. Keep a protected backup. For a separate encrypted record, **Save encrypted file** → **Other file option** offers `.lhv`. Keep the matching viewer and use **Open encrypted file** for these or earlier `.lhv` files.
+The person can open their own trusted, verified HTML dashboard directly and unlock it privately. Otherwise use **Open encrypted file** in a trusted blank viewer. It reads only the encrypted record from a dashboard or `.lhv` without executing code from the selected file. Have them check dates, counts and a familiar entry. Keep a protected backup. For a separate encrypted record, **Save As** → **Other file option** offers `.lhv`. Keep the matching viewer and use **Open encrypted file** for these or earlier `.lhv` files.
 
 Only after import, offer relevant views such as **Trends**, **Care timeline**, **Changes** or **My focus**. In **Prepare for Visit**, check the exact preview of **Review one-page brief** before a download. Suggestions do not change saved selections. **Print brief** is the longer alternative. Both visit brief downloads and all CSVs are unencrypted. The family decides what to share and does the sharing. See [privacy and recovery](docs/privacy.md).
 

@@ -61,10 +61,10 @@ const Gallery = (() => {
       div('gallery-start',
         el('p', {}, privateActions ? 'Choose Guide me step by step to import all available history from each provider. Returning? Open your encrypted file to add a date range. ' : 'Start with all available history from each provider. Choose Download raw file on GitHub, open the viewer on your laptop and select “Guide me step by step”. Later, reopen your verified dashboard to add a date range. ',
           'Create one password-protected HTML file per person. The viewer encrypts the saved record with AES-256-GCM. Check where your browser saves downloads. Synced folders and automatic backups may create extra copies. Keep every copy private and store the password separately. Original exports and visit summaries need their own protection. Check for updated guidance before making a new file.'),
-        div('row', privateActions?.guide || el('a', {href:'https://github.com/littlejoeyc/longitudinalhealthvisualizer/blob/v14/offline/LongitudinalHealthVisualizer-v0.2.0-preview.12.html', rel:'noreferrer',
+        div('row', privateActions?.guide || el('a', {href:'https://github.com/littlejoeyc/longitudinalhealthvisualizer/blob/v15/offline/LongitudinalHealthVisualizer-v0.2.0-preview.13.html', rel:'noreferrer',
             class:'btn primary', target:'_blank'}, 'Download the blank viewer ↗'),
-          !privateActions && el('a', {href:'https://github.com/littlejoeyc/longitudinalhealthvisualizer/blob/v14/START-HERE.md', rel:'noreferrer',
-            class:'btn', target:'_blank', 'aria-label':'Read the V14 guide on GitHub (opens in a new tab)'}, 'Read the V14 guide ↗'), copy, button('View prompt', () => showPrompt(x, prompt)),
+          !privateActions && el('a', {href:'https://github.com/littlejoeyc/longitudinalhealthvisualizer/blob/v15/START-HERE.md', rel:'noreferrer',
+            class:'btn', target:'_blank', 'aria-label':'Read the V15 guide on GitHub (opens in a new tab)'}, 'Read the V15 guide ↗'), copy, button('View prompt', () => showPrompt(x, prompt)),
           privateActions && el('a', {class:'gallery-jump', href:'#offline-viewer'},
             'Use your files', el('span', {'aria-hidden':'true'}, ' ↓'))),
         el('p', {class:'muted'}, privateActions ? 'Use a full desktop browser. ' : 'This site shows fictional cases only. Use the offline viewer in a full desktop browser for your own files. ', 'Use online AI for directions only. Keep records and passwords out of chat.')));
@@ -81,7 +81,7 @@ const Gallery = (() => {
         'Check that the records belong to the same person before combining them. To add new records, reopen that person’s verified dashboard and choose Add data.',
         privateActions?.open),
       step('Protect your record',
-        'Create a password privately. Download your dashboard and verify that the password opens it. Store the password separately. There’s no autosave or password reset.',
+        'Create a password privately. Save your dashboard and verify that the password opens it. Store the password separately. Check the AutoSave status. There is no password reset.',
         privateActions?.protect));
   }
 

@@ -617,7 +617,7 @@ const Episodes = (() => {
       if (!review.length) return;
       episodes.append(line('Each row shows results linked to that encounter. Suggestions use the first later outpatient or follow-up result with a visit or episode link, across all dates. Check the source before confirming.'),
         small('A confirmation applies to these visits across all measurements. It leaves the source unchanged.' +
-          (x.demo ? '' : ' Use Save encrypted file to keep your choices.')),
+          (x.demo ? '' : ' Use Save to keep your choices.')),
         controls,list);
       function draw(start,focus) {
         const batch = review.slice(start,start+4);

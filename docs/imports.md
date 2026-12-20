@@ -1,6 +1,6 @@
 # Getting records into the dashboard
 
-**v0.2.0-preview.12** checks original FHIR R4 JSON exports, prepared JSON packages or one compatible results CSV in **EHR files**. It works offline with one or several files for the same person. Open your latest verified encrypted record before adding more files. Keep each person’s original documents in a separate private location.
+**v0.2.0-preview.13** checks original FHIR R4 JSON exports, prepared JSON packages or one compatible results CSV in **EHR files**. It works offline with one or several files for the same person. Open your latest verified encrypted record before adding more files. Keep each person’s original documents in a separate private location.
 
 The **Guide me step by step** route checks up to 5,000 files per selection, 2 GiB together before and after expansion. A file type check is preliminary. The full reader checks supported content and requires chart confirmation before importing. Choose a fresh selection after a failed batch. PDFs, images, spreadsheets, XML and mixed archives are not converted by the viewer.
 
@@ -35,7 +35,7 @@ Files are checked automatically. The viewer usually finds the issuing system in 
 
 The local agent handles labels. The viewer skips repeats and recognized older versions, applies supported corrections and preserves separate draws. [Unresolved results](intake.md#reconciliation-and-limits) stay in **History** and out of current views. A clear source correction newer than every earlier version can restore a single result. A changed panel component set requires a fresh record from a definitive export. An ambiguous note update is skipped with a warning that the earlier entry may be outdated. The viewer sets aside uncertain medication administrations.
 
-When an import changes your record, **Protect your record** opens. [Save and verify the new copy](privacy.md#save-a-copy-you-can-reopen). Choose **Verify and keep working** to continue in this tab. If you postpone with **Cancel**, choose **Save encrypted file** before leaving. There is no autosave.
+When an import changes your record, **Protect your record** opens. [Save and verify the new copy](privacy.md#save-a-copy-you-can-reopen). Choose **Verify and lock**, then open the verified file. If you postpone with **Cancel**, choose **Save** before leaving. Check the AutoSave status.
 
 ## More than one issuing system
 
@@ -92,7 +92,7 @@ For example, you copied the day the report arrived instead of the day the sample
 1. Open **Results**, select the saved collection date and choose **Correct result**. Enter the documented collection date and time. Preserve the reported status. Choose **Review result**. For a separate draw, cancel and choose **Add data** instead.
 2. Compare **Current** and **Proposed**. If prompted, verify the latest report and confirm that any other current match is a separate draw. If a result already has the proposed collection details, stop and reconcile the originals. Never invent a time to bypass a conflict.
 3. If linked, review **Documented visit link**. Keep the link and lab setting only if the report supports both. Otherwise remove them and recheck the visit. Confirm the same measurement and choose **Apply correction**.
-4. In **History**, use **View prior result** and **View corrected collection**. Check the count stayed the same. Check **My focus** and reselect the corrected result in **Summary** if needed. Choose **Save encrypted file** and [verify the new copy](privacy.md#save-a-copy-you-can-reopen).
+4. In **History**, use **View prior result** and **View corrected collection**. Check the count stayed the same. Check **My focus** and reselect the corrected result in **Summary** if needed. Choose **Save** and [verify the new copy](privacy.md#save-a-copy-you-can-reopen).
 
 The prior version stays out of charts and visit summaries. Older viewers may reject a record with corrected collection details. Keep the earlier file and viewer together. For a source-linked result, review the [revised FHIR export or package](intake.md) from the same issuer.
 

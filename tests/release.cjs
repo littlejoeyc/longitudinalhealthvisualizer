@@ -7,7 +7,7 @@ const path = require('node:path');
 const web = require('node:crypto').webcrypto;
 const read = p => fs.readFileSync(p,'utf8');
 const prompt = read('PROMPT.txt').trim();
-const version = '0.2.0-preview.12';
+const version = '0.2.0-preview.13';
 for(const doc of ['START-HERE.md','README.md','docs/quick-start.md']){
  const s=read(doc);
  assert(s.includes('v'+version),doc);

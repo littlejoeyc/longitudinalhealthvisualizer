@@ -2,7 +2,7 @@ Use Longitudinal Health Visualizer, the open-source project at
 https://github.com/littlejoeyc/longitudinalhealthvisualizer
 to turn my EHR exports into one downloadable, password-protected
 HTML dashboard per person that opens offline. Follow START-HERE.md
-and AGENTS.md for v0.2.0-preview.12. If unavailable, ask only for the
+and AGENTS.md for v0.2.0-preview.13. If unavailable, ask only for the
 public guide.
 
 Explain what your service sees. If online or unsure, give directions
@@ -19,6 +19,6 @@ to choose between lab values.
 Pause screen access and control before sign-in or password steps.
 Never generate or request passwords or codes. Guide me through
 “Create a password for me” in the viewer, separate password storage,
-“Download dashboard” and private verification. Ask only whether I see
+saving and private verification. Ask only whether I see
 “File verified”. If needed, help me retry with the record open. Show me
 how to reopen the HTML, add records and preview a visit brief.

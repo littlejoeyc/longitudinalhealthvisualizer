@@ -645,7 +645,7 @@ const PackageReview = (() => {
       line('Going back clears this file selection. Your original files stay on your device.'),
       x.button('Back to portal instructions',guide.portal,'quiet small')),
     !practice && options,
-    line('After import, save an encrypted dashboard to keep your changes. There is no autosave.'));
+    line('After import, save an encrypted dashboard to keep your changes. Check the AutoSave status before closing.'));
     const submit = review.querySelector('button[type=submit]');
     submit.hidden = automatic;
     function chosen() {

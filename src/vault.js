@@ -391,7 +391,7 @@ const Vault = (() => {
       const material = await crypto.subtle.importKey('raw', raw, 'PBKDF2', false, ['deriveKey']);
       return crypto.subtle.deriveKey(
         {name: 'PBKDF2', salt, iterations: 600000, hash: 'SHA-256'},
-        material, {name: 'AES-GCM', length: 256}, false, [use]
+        material, {name: 'AES-GCM', length: 256}, false, use === 'session' ? ['encrypt','decrypt'] : [use]
       );
     } finally {
       raw.fill(0);
@@ -441,8 +441,18 @@ const Vault = (() => {
     }
   }
 
-  async function seal(input, password) {
+  function session(key,salt) {
+    return input => encrypt(input,key,salt);
+  }
+  async function seal(input, password, ready) {
     requireCrypto(password);
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    const key = await keyFor(password,salt,'session');
+    const result = await encrypt(input,key,salt);
+    if (ready) ready(session(key,salt));
+    return result;
+  }
+  async function encrypt(input,key,salt) {
     let data = new TextEncoder().encode(JSON.stringify(record(input)));
     try {
       if (data.length > maxData) throw new Error(input.choices
@@ -458,9 +468,7 @@ const Vault = (() => {
           format = compressed;
         } else zipped.fill(0);
       }
-      const salt = crypto.getRandomValues(new Uint8Array(16));
       const iv = crypto.getRandomValues(new Uint8Array(12));
-      const key = await keyFor(password, salt, 'encrypt');
       const encrypted = await crypto.subtle.encrypt(algorithm(iv, format), key, data);
       return envelope(format, base64(salt), base64(iv), base64(new Uint8Array(encrypted)));
     } finally {
@@ -468,13 +476,13 @@ const Vault = (() => {
     }
   }
 
-  async function open(text, password) {
+  async function open(text, password, ready) {
     requireCrypto(password);
     let needsGzip = false;
     let data;
     try {
       const {format, salt, iv, ciphertext} = unpack(text);
-      const key = await keyFor(password, salt, 'decrypt');
+      const key = await keyFor(password, salt, ready ? 'session' : 'decrypt');
       data = new Uint8Array(await crypto.subtle.decrypt(algorithm(iv, format), key, ciphertext));
       if (format === compressed) {
         needsGzip = typeof DecompressionStream !== 'function';
@@ -494,6 +502,7 @@ const Vault = (() => {
         canonical = {...validated,ledger};
       }
       check(json === JSON.stringify(canonical));
+      if (ready) ready(session(key,salt));
       return validated;
     } catch {
       if (needsGzip) throw new Error('This browser cannot decompress the authenticated record. Open this file in a current desktop browser with gzip support.');

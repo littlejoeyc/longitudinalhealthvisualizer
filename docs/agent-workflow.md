@@ -1,6 +1,6 @@
 # Help a family bring records together
 
-**v0.2.0-preview.12 · Offline viewer**
+**v0.2.0-preview.13 · Offline viewer**
 
 Use [Longitudinal Health Visualizer on GitHub](https://github.com/littlejoeyc/longitudinalhealthvisualizer) to help turn EHR exports into **one downloadable, password-protected HTML dashboard per person**. The viewer and encrypted record travel together in a file that opens offline.
 
@@ -25,7 +25,7 @@ Use the [portal walkthroughs](portals.md) if needed. Give one action and the exp
 
 ## Prepare the record
 
-Open `LongitudinalHealthVisualizer-v0.2.0-preview.12.html` in a full browser. Resolve any warning about encrypted saving before opening private data. Practice with [two fictional exports](intake.md#try-the-whole-update-with-fiction-first). The read-only `Practice-Gallery.html` is for exploration only.
+Open `LongitudinalHealthVisualizer-v0.2.0-preview.13.html` in a full browser. Resolve any warning about encrypted saving before opening private data. Practice with [two fictional exports](intake.md#try-the-whole-update-with-fiction-first). The read-only `Practice-Gallery.html` is for exploration only.
 
 **In an authorized, fully local setup**, handle format identification, source checks, conversion, labeling, duplicate detection and review of changes for the family. Avoid technical questions when the files or documentation can answer them. Keep an account of missing pages, attachments, unsupported entries and skipped updates. Say what you could verify and what remains unknown. Never claim to have processed a private file from a hosted chat.
 
@@ -40,20 +40,30 @@ For [CSV and basic FHIR](imports.md#confirm-a-results-file), the viewer imports 
 
 ## Help the person save privately
 
-When an import or edit changes the record, offer to help the person save it. For example, “Let’s protect your work. Please create a file password in the offline viewer. It can make one for you. Save it separately so you can open the file again. There’s no autosave or password reset.”
+When an import or edit changes the record, offer to help the person save it. For example, “Let’s protect your work. Please create a file password in the offline viewer. It can make one for you. Save it separately so you can open the file again. Check the AutoSave status. There is no password reset.”
 
 Give these steps before the private part. Pause all screen access and control before password creation, entry or display, including when reopening a file. If you cannot pause, ask the person to disconnect sharing and control first. Never generate, request or handle the password. Do not inspect fields, clipboard contents, screenshots, files or logs to check the result.
 
-1. **Protect your record** opens when an import changes your record. After edits or **Cancel**, choose **Save encrypted file**. Choose **Create a password for me** → **Show password**. Or choose **Use my own password** and enter a unique password of at least 15 characters twice.
-2. Save it separately in a password manager or on paper somewhere safe, including all hyphens and capital letters. Tick **I saved this password separately.** Choose **Download dashboard**.
-3. At **Check your download**, select the HTML file you just downloaded and enter the password from your separate copy. Choose **Verify and lock** to finish or **Verify and keep working** to stay in the record.
+**Save and enable AutoSave** appears in supported desktop browsers such as Chrome and Edge. Choose a new, private HTML filename. Never replace the blank viewer. Store the actual name with your password separately. Enter the saved password and choose **Verify and enable AutoSave**. When the header shows **AutoSave on** and your filename, keep working in this tab. Next time open that file, unlock it, choose **Enable AutoSave**, select that same file and allow editing. Check the name before proceeding.
+
+**Manual saving** is available in Safari and Firefox and as a fallback. Choose **Save dashboard** to download a new encrypted file. Select that download in the viewer, enter its password and choose **Verify and lock**. Look for **File verified**. Close this tab and open the file named on the receipt from now on. Keep the previous copy until you have reopened the new one. Never use the browser’s Save Page command.
+
+**When updating**, use **Create Backup** first. It downloads a dated copy of the last saved record with the same password, excluding pending edits. Keep it private and test it. **Save** writes immediately when connected. Otherwise it starts a new save. **Save As** creates a separate file with a fresh password. Cancelling returns to the previous mode. Store backups carefully. Synced folders and automatic backups may make extra copies.
+
+AutoSave waits about five seconds after completed edits and starts immediately after confirmed imports. Wait for the saved time and no unsaved changes before closing. Temporary questions are excluded. A crash can lose pending edits. If saving stops, keep the tab open and use **Save As** with a new filename. Compare both copies before continuing. Only edit in one tab on one device. There is no password reset.
+
+**Manual mode walkthrough**
+
+1. **Protect your record** opens when an import changes your record. After edits or **Cancel**, choose **Save**. Choose **Create a password for me** → **Show password**. Or choose **Use my own password** and enter a unique password of at least 15 characters twice.
+2. Save it separately in a password manager or on paper somewhere safe, including all hyphens and capital letters. Tick **I saved this password separately.** Choose **Save dashboard**.
+3. At **Check your download**, select the HTML file you just downloaded and enter the password from your separate copy. Choose **Verify and lock**. Close this tab and reopen the verified file.
 
 Ask only “Did you see **File verified**?” A download or a familiar filename alone cannot confirm that the file opens. Keep access paused until the person says it’s safe to resume. Hosted assistants continue with directions only.
 
 - **If the check fails**, keep the viewer open. Have the person privately check the selected file and saved password, then try again. Use **Retry download** for a missing file. It has a new filename and the same password. If the password is lost while the record is open, use **Start over**. Never suggest locking, reloading or discarding the earlier copy to fix a failed check.
 - **If the check succeeds**, keep a protected backup and retain the earlier verified copy with its own password stored separately. This password protects the record inside the new dashboard. Original files, JSON packages, CSVs and visit briefs stay as they were.
 - **To return**, have the person open their own trusted, verified `.html` dashboard directly in a full browser. If unsure, use **Open encrypted file** in a trusted blank viewer. It reads only the encrypted record from the selected HTML or `.lhv` without executing the selected file’s code. The person enters the saved password privately and chooses **Unlock**. Check dates, counts and a familiar entry. If the viewer is already closed and the password is lost, see [recovery options](privacy.md#save-a-copy-you-can-reopen).
-- **For `.lhv` records**, use the separate viewer’s **Open encrypted file** with the original password. The next save defaults to a standalone HTML dashboard. To save only the encrypted record, choose **Save encrypted file** → **Other file option**, tick the data-only option and keep the matching viewer too.
+- **For `.lhv` records**, use the separate viewer’s **Open encrypted file** with the original password. The next save defaults to a standalone HTML dashboard. To save only the encrypted record, choose **Save As** → **Other file option**, tick the data-only option and keep the matching viewer too.
 
 ## Check a dashboard after import
 

@@ -7,12 +7,12 @@ import sys
 import guide
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = '0.2.0-preview.12'
+VERSION = '0.2.0-preview.13'
 ARTIFACT = f'LongitudinalHealthVisualizer-v{VERSION}.html'
 MODULES = ('import.js', 'fhir.js', 'vault.js', 'chart.js', 'catalog.js', 'agent.js',
            'plot.js', 'analysis.js', 'trends.js', 'notebook.js', 'care.js', 'journey.js',
            'dimensions.js', 'ledger.js', 'withdraw.js', 'combine.js', 'package.js', 'metrics.js', 'episodes.js',
-           'estimates.js', 'treatments.js', 'localmap.js', 'insights.js', 'mobile.js', 'brief.js', 'protect.js', 'portable.js', 'onboarding.js', 'app.js')
+           'estimates.js', 'treatments.js', 'localmap.js', 'insights.js', 'mobile.js', 'brief.js', 'protect.js', 'portable.js', 'saving.js', 'onboarding.js', 'app.js')
 STYLES = ('style.css', 'plot.css', 'analysis.css', 'trends.css', 'notebook.css', 'care.css', 'journey.css',
           'episodes.css', 'insights.css', 'intake.css', 'mobile.css')
 
@@ -57,7 +57,7 @@ def render(gallery=False):
         <h1>Unlock your medical dashboard</h1>
         <p>Use the password for this file. If you saved a newer copy, open that download instead.</p>
         <div><button type="button" class="btn primary" data-action="unlock">Unlock dashboard</button></div>
-        <p class="muted">Changes are saved as new downloads. This file keeps its original contents.</p>
+        <p class="muted">Locked. After unlocking, enable AutoSave if available or save a new encrypted copy.</p>
       </section>
     </div>
     <div id="lhv-data" hidden>@@SEALED@@</div>
