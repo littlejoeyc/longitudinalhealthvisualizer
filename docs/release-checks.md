@@ -4,6 +4,8 @@ Use only invented records for these checks. Keep dated results privately with th
 
 ## Reproduce the local preview
 
+When changing the release version, run `python3 -B scripts/build.py --sync-viewer-names` before rebuilding. This updates the viewer filenames and links in the README, start guide and quick start.
+
 1. Start from the v0.2.0-preview.11 kit’s matching source directory. Before publication use the reviewed commit. After publication use the matching source tag. A release from another revision cannot substitute for either. Work in a clean folder isolated from all personal records and prior version history. Review the complete file list, including hidden files, against the allowlist in [verify.py](../scripts/verify.py). Verify license scope and source provenance before running any code.
 2. Check that the two `offline/` starters contain only the blank viewer and guide. Run `python3 -B scripts/verify.py --require-gallery` from the source root. It checks the inventory, content, prompt, internal links, portal routes, tests, policies and deterministic output. No installed package tree is needed. Review each warning or failure before continuing.
 3. Run `python3 -B scripts/build.py ../viewer-output` with a fresh destination. Compare the viewer, guide and practice gallery with the SHA-256 manifest. For the source archive, run `python3 -B scripts/verify.py --require-gallery --package ../LongitudinalHealthVisualizer-v0.2.0-preview.11-source.zip`. Repeat from the extracted archive and compare the exact bytes.
