@@ -14,7 +14,9 @@ for(const doc of ['START-HERE.md','README.md','docs/quick-start.md']){
  assert(!s.includes('v'+version+'-rc.'),doc+' references an outdated release');
  assert.equal(s.split(prompt).length,2,doc+' must have one matching prompt');
 }
-assert.ok(read('README.md').indexOf(prompt) < 920);
+const opening = '> We built this tool to the best of our ability and are sharing it in the hope that others find it useful. The source code is available for anyone to inspect, modify and improve under the accompanying license. It is provided as-is, without guarantees. You are responsible for evaluating its suitability for your needs and protecting your data.';
+assert.equal(read('README.md').split('\n\n')[1],opening);
+assert.ok(read('README.md').replace(opening+'\n\n','').indexOf(prompt) < 920);
 for(const doc of ['resources/index.json','resources/portals.json']) assert.equal(JSON.parse(read(doc)).release,'v'+version);
 assert.equal(JSON.parse(read('resources/portals.json')).routes.length,10);
 for(const file of ['src/index.html','src/app.js']){
