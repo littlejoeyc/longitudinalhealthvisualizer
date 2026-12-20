@@ -239,6 +239,42 @@ const Client = (() => {
     link.remove();
     setTimeout(() => URL.revokeObjectURL(url), 2000);
   }
+  // Only the fixed, bundled readers become code. File content and user choices
+  // travel as structured data to a short-lived, dedicated local worker.
+  async function backgroundDecode(raw,options) {
+    if (galleryOnly || remoteCopy) throw Error('Open the downloaded viewer offline.');
+    const direct=()=>PackageReview.decode(raw,options);
+    if (typeof Worker!=='function' || typeof makeFhir!=='function') return direct();
+    function decodeTask() {
+      self.onmessage=async ({data})=>{
+        try {
+          const decoded=await PackageReview.decode(data.raw,data.options);
+          self.postMessage({decoded});
+        } catch(error) {
+          self.postMessage({problem:error.message || 'Check the selected export.'});
+        }
+      };
+    }
+    const program=["'use strict';", 'const Fhir=('+makeFhir.toString()+')();',
+      'const Ledger=('+makeLedger.toString()+')();',
+      'const PackageReview=('+makePackageReview.toString()+')();',
+      '('+decodeTask.toString()+')();'].join('\n');
+    let url, reader;
+    try {
+      url=URL.createObjectURL(new Blob([program],{type:'text/javascript'}));
+      reader=new Worker(url);
+    } catch {
+      if (url) URL.revokeObjectURL(url);
+      return direct();
+    }
+    try {
+      return await new Promise((resolve,reject)=>{
+        reader.onmessage=({data})=>data.problem ? reject(Error(data.problem)) : resolve(data.decoded);
+        reader.onerror=reader.onmessageerror=()=>reject(Error('The local reader stopped. Try a smaller export or a different desktop browser.'));
+        reader.postMessage({raw,options});
+      });
+    } finally { reader.terminate(); URL.revokeObjectURL(url); }
+  }
   async function readFile(control, maxMB) {
     const file = control.files[0];
     if (!file || !file.size) throw Error('Choose a nonempty file.');
@@ -460,7 +496,7 @@ const Client = (() => {
     modal(newerCopy ? 'Unlock earlier copy' : savedPage ? 'Unlock dashboard' : 'Open encrypted file', form('Unlock', async current => {
       try {
         entry.mask();
-        const text = file ? Portable.extract(await readFile(file, 66)) : Portable.embedded;
+        const text = file ? Portable.extract(await readFile(file, 770)) : Portable.embedded;
         if (!current()) return;
         const record = await Vault.open(text, entry.pass.value);
         if (!current()) return;
@@ -562,7 +598,7 @@ const Client = (() => {
         // Compare the entire downloaded program and ciphertext. Reject extra
         // bytes as well as older versions encrypted with the same password.
         if (file.files[0]?.size !== size) throw Error(mismatch);
-        const text = await readFile(file,66);
+        const text = await readFile(file,770);
         if (!current()) return;
         if (text !== contents) throw Error(mismatch);
         try {
@@ -617,10 +653,10 @@ const Client = (() => {
   }
 
   function validateSize(next) {
-    if (next.notes.length > (next.ledger ? 3000 : 1000)) throw Error('This exceeds the clinical entry limit.');
-    if (next.history.length > 10000) throw Error('This change exceeds the 10,000 prior result limit.');
-    if (new TextEncoder().encode(JSON.stringify(next)).length > 48 * 1024 * 1024 - 1024)
-      throw Error('This would exceed the encrypted file limit. Use a smaller batch.');
+    if (next.notes.length > 100000) throw Error('This exceeds the clinical entry limit.');
+    if (next.history.length > 500000) throw Error('This change exceeds the 500,000 prior result limit.');
+    if (new TextEncoder().encode(JSON.stringify(next)).length > 512 * 1024 * 1024)
+      throw Error('The combined record exceeds the saved size limit. Keep your last verified copy and use a separate dashboard for additional years.');
   }
   function visitKey(r) {
     if (data.ledger) return Ledger.key(data,r);
@@ -646,7 +682,7 @@ const Client = (() => {
       _gapKey: {configurable:true,value:gaps.links.get(row)},
       _uncertainGap: {configurable:true,value:gaps.ambiguous.has(row) || gaps.unmatched.has(row)}
     });
-    if (data.ledger) Insights.materialize(data);
+    rowGroups.delete(data.rows);
     state.journey = null;
   }
   function retainLinks(next) {
@@ -761,8 +797,9 @@ const Client = (() => {
     // A confirmed, current comparison must be rechecked when clinical inputs
     // change. A retained historical entry remains dated to its earlier source.
     const evidence = n => !n.review && !['Question', 'Missing report'].includes(n.kind);
-    const changed = selected || next.notes.some(n => evidence(n) && !data.notes.includes(n))
-      || data.notes.some(n => evidence(n) && !next.notes.includes(n));
+    const beforeNotes = new Set(data.notes), afterNotes = new Set(next.notes);
+    const changed = selected || next.notes.some(n => evidence(n) && !beforeNotes.has(n))
+      || data.notes.some(n => evidence(n) && !afterNotes.has(n));
     if (changed) {
       let invalidated = 0;
       next.notes = next.notes.map(n => {
@@ -1027,7 +1064,7 @@ const Client = (() => {
       const basic=mode.value==='basic';
       source.hidden=basic;
       hint.textContent=basic ? 'Use a single Observation or a collection of simple results up to 4 MiB. Visit links, panels and medication records require Full record.'
-        : 'Review supported entries from one FHIR R4 export up to 16 MiB. Confirm the person and source before applying.';
+        : 'Review supported entries from one FHIR R4 export up to 512 MiB. Confirm the person and source before applying.';
     });
     const file = input('file', { accept: fhir ? '.json,application/json' : '.csv,text/csv', required: true });
     // A custom source and document label describe only the chosen export.
@@ -1042,7 +1079,7 @@ const Client = (() => {
       // header in that case, without raising the limit or parsing a partial file.
       const selected = file.files[0];
       if (fhir && mode.value==='full') {
-        const raw = await readFile(file,16);
+        const raw = await readFile(file,512);
         if (!current()) return;
         if (!globalThis.crypto?.subtle) throw Error('Use a full browser with Web Crypto to check and save this record.');
         if (/^[\s\uFEFF]*\{\s*"format"\s*:\s*"lhv-intake-1"/.test(raw))
@@ -1068,7 +1105,7 @@ const Client = (() => {
         if (!current()) return;
         Insights.checkCsvHeader(prefix);
       }
-      const text = await readFile(file, 4);
+      const text = fhir ? await readFile(file, 4) : selected;
       if (!current()) return;
       return stageFlatFile(text, fhir);
     }, title(fhir ? 'FHIR JSON' : 'CSV results', 'h3'),
@@ -1080,19 +1117,21 @@ const Client = (() => {
     fhir && line('Different providers may use the same patient ID for different people. Check the source and person before importing.', 'notice'),
     alias() && line('The ' + (fhir ? 'subject reference' : 'patient column') + ' must match ' + alias() + '.', 'notice'),
     field(fhir ? 'FHIR file (.json)' : 'Results file (.csv)', file),
-    line(fhir ? 'One person per file. Full records can be up to 16 MiB, with at most 5,000 current results and 1,000 clinical entries per FHIR file. Use JSON, not a ZIP.'
-      : 'One person per record. UTF-8 files up to 4 MiB. A record can hold up to 5,000 current results. The viewer skips uncertain matches.'));
+    line(fhir ? 'One person per file. Full records can be up to 512 MiB, with at most 1,000,000 current results and 100,000 clinical entries per FHIR file. Use JSON, not a ZIP.'
+      : 'One person per record. UTF-8 files up to 256 MiB and 1,000,000 results, subject to memory and saved record size. The viewer skips uncertain matches.'));
   }
-  function stageFlatFile(text, fhir, guide) {
+  async function stageFlatFile(text, fhir, guide) {
+    if (!text) throw Error('Choose a nonempty local file.');
     if (Ledger.labeled(data)) throw Error('Use a matching fictional package for updates to this practice record.');
-    if (!fhir) Insights.checkCsvHeader(text);
+    if (!fhir) Insights.checkCsvHeader(typeof text === 'string' ? text :
+      new TextDecoder().decode(await text.slice(0,4096).arrayBuffer()));
     let rows;
     if (fhir) {
       try { rows = Intake.fhir(text); }
       catch (err) {
         throw Error(err.message + ' Keep the original intact. Ask for a complete FHIR R4 JSON export with source identifiers.');
       }
-    } else rows = Intake.csv(text);
+    } else rows = typeof text === 'string' ? Intake.csv(text) : await Intake.csvFile(text);
     if (!rows.length) throw Error('No results found in this file.');
     if (rows[0].patient === demoAlias && active)
       throw Error('Patient/Demo is reserved. Save and lock this record before previewing the supplied examples.');
@@ -1153,7 +1192,7 @@ const Client = (() => {
     const drafts = new Map();
     function show(mode) {
       const back = () => show(mode);
-      const packageContext={...context(),readFile,pager,checkAlias,validateSize,guide,
+      const packageContext={...context(),readFile,backgroundDecode,pager,checkAlias,validateSize,guide,
           stageFlatFile:(raw,basic)=>stageFlatFile(raw,basic,guide),
           enrich: (next,wrappers) => {
             const prior = next.agentLabels || [];
@@ -1183,7 +1222,7 @@ const Client = (() => {
           onclick: () => show(id) }, name)));
       const main = mode === 'package';
       const methods = el('details', {class:'intake-methods',open:!main},
-        el('summary',{},'More ways to add data'),tabs);
+        el('summary',{},'Advanced options'),tabs);
       const available = globalThis.crypto?.subtle && globalThis.crypto.getRandomValues;
       const draft = drafts.get(mode);
       if (main && !draft.querySelector('.intake-methods')) draft.querySelector('.actions').prepend(methods);
@@ -1565,7 +1604,10 @@ const Client = (() => {
     return row._gapKey || Dimensions.key(row);
   }
   function describeRow(row) {return Dimensions.describe(row,row._meta,state.rules);}
+  const rowGroups = new WeakMap();
   function groupRows() {
+    const cached = rowGroups.get(data.rows);
+    if (cached && cached.rules === state.rules) return cached.groups.slice();
     const map = new Map();
     for (const row of data.rows) {
       const key = seriesKey(row);
@@ -1576,9 +1618,15 @@ const Client = (() => {
     for (const group of all) {
       group.group=describeRow(group.rows.find(r=>!r._gapKey)||group.rows[0]).group;
       group.rows.sort((a, b) => when(a).localeCompare(when(b)));
-      group.keywords = group.rows.map(r => (Catalog.search(r)+' '+describeRow(r).terms).toLowerCase());
+      const rules=state.rules;
+      let keywords;
+      Object.defineProperty(group,'keywords',{get(){
+        return keywords ??= group.rows.map(r => (Catalog.search(r)+' '+Dimensions.describe(r,r._meta,rules).terms).toLowerCase());
+      }});
     }
-    return all.sort((a, b) => a.test.localeCompare(b.test));
+    all.sort((a,b)=>a.test.localeCompare(b.test));
+    rowGroups.set(data.rows,{rules:state.rules,groups:all});
+    return all.slice();
   }
   function focusTest(group) {
     state.trendKeys = [group.key];
@@ -1950,7 +1998,7 @@ const Client = (() => {
       return;
     }
     modal('About this tool', div('stack',
-      line('Longitudinal Health Visualizer · v0.2.0-preview.11', 'eyebrow'),
+      line('Longitudinal Health Visualizer · v0.2.0-preview.12', 'eyebrow'),
       title('One offline dashboard per person', 'h3'),
       line('No account or portal connection is needed. Only open records on a trusted device. Download a new password-protected dashboard after changes. Lock closes the record and clears this page.'),
       title('Reading the charts', 'h3'),

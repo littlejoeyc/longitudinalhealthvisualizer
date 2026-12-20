@@ -7,7 +7,7 @@ import sys
 import guide
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = '0.2.0-preview.11'
+VERSION = '0.2.0-preview.12'
 ARTIFACT = f'LongitudinalHealthVisualizer-v{VERSION}.html'
 MODULES = ('import.js', 'fhir.js', 'vault.js', 'chart.js', 'catalog.js', 'agent.js',
            'plot.js', 'analysis.js', 'trends.js', 'notebook.js', 'care.js', 'journey.js',
@@ -28,9 +28,21 @@ def render(gallery=False):
     html = text('index.html')
     script = "\n(function () {\n'use strict';\n" + '\n;\n'.join(
         text(f) for f in MODULES) + "\n})();\n"
+    if not gallery:
+        # Expose fixed module factories to the local worker without duplicating
+        # the reader code or executing text taken from an import.
+        for module in ('Fhir', 'Ledger', 'PackageReview'):
+            start = 'const ' + module + ' = (() => {'
+            if script.count(start) != 1:
+                raise ValueError('Reader factory changed')
+            prefix, body = script.split(start)
+            source, end = body.split('\n})();', 1)
+            script = (prefix + 'const make' + module + ' = () => {' + source +
+                      '\n};\nconst ' + module + ' = make' + module + '();' + end)
+        html = html.replace("frame-src 'none'", "frame-src 'none'; worker-src blob:")
     # Only editorial portal instructions are bundled. No patient or account inputs.
     import portals
-    routes = [{k:r[k] for k in ('name','formats','prerequisite','browser','app','next','expected','pending','stop','fallback')}
+    routes = [{k:r[k] for k in ('name','formats','prerequisite','browser','app','next','expected','pending','stop','fallback','update')}
               for r in portals.load()['routes']]
     token = '/*@@LOCAL_ROUTES@@*/ []'
     if script.count(token) != 1:

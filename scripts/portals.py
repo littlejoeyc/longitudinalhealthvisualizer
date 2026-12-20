@@ -11,6 +11,13 @@ BEGIN = '## Find your portal'
 END = '## Get a copy another way'
 
 
+FIRST = ('**First download** · Work through every hospital, clinic and independent lab separately. Choose all available dates and categories. If a date is required, start at the earliest available date and end today. If the portal limits a range, request consecutive periods without gaps. Keep a private list of any dates you still need.')
+REQUEST = ('> Please provide my complete electronic chart for all available dates, including older systems. Please include visits and admissions, clinical notes, diagnoses, procedures, lab results, imaging and pathology reports, vitals, prescriptions, doses given, allergies and immunizations. Please include collection times, units, reference ranges, corrections and withdrawals. If available, please provide single-person FHIR R4 JSON and a readable copy through a secure channel. Please tell me about omissions, fees or forms before proceeding.')
+UPDATE = ('**Later downloads** · Open your latest verified dashboard and choose **Add data**. For each provider, use the last date through which you checked coverage, even if a newer test appears. As a starting point, go back 30 days from that date and download through today. Extend the range for gaps, delayed reports or older corrections. If coverage is uncertain, request all dates again. Keep the same import route and source identity when possible.')
+CHECK = ('**Check each download** · Compare the person, source, earliest and latest dates, missing years and record types with the portal and the import review. A summary or a successful import cannot prove completeness. Keep original reports, including anything omitted from the dashboard. A date filter can miss changes to older records. Periodically check a full export again.')
+FILES = ('**Choose the right file.** Under **EHR files**, select supported FHIR R4 JSON, prepared packages or one compatible results CSV. Check what is inside any archive before assuming it will work. A trusted local helper can prepare supported CDA XML, XDM ZIP or HL7 ORU files. If you receive PDFs, images or HTML reports, ask for a structured copy. Renaming files will not convert them.')
+
+
 def source_link(item):
     prefix = {'vendor': 'Vendor', 'practice': 'Practice'}[item['type']]
     return f"[{prefix} · {item['label']}]({item['url']})"
@@ -30,7 +37,7 @@ def load():
         raise ValueError('Check the portal schema and route numbers')
     urls = [data['selection']['url'], data['help']]
     for r in routes:
-        if r['liveTested'] is not False or not r['sources'] or r['reviewed'] != data['reviewed']:
+        if not r['update'].strip() or r['liveTested'] is not False or not r['sources'] or r['reviewed'] != data['reviewed']:
             raise ValueError('Review evidence and scope for every portal')
         urls.extend(s['url'] for s in r['sources'])
     for url in urls:
@@ -51,12 +58,14 @@ def short_guide(data):
     paragraphs = [
         f'**I’m not sure.** Look for the app name or the practice’s portal name. When unsure, ask the office which system it uses. These examples come from public guides reviewed {checked}. We did not test live accounts. Local menus can differ.'
     ]
-    paragraphs.append('**Choose the right file.** Supported FHIR R4 JSON and prepared packages open under **EHR files**. For the viewer’s CSV template use the results CSV option. A trusted local helper can prepare supported CDA XML, XDM ZIP or HL7 ORU files. Read a PDF or photo alongside the viewer and enter only clear results manually. Do not rename a file to change its format.')
+    paragraphs.extend([FIRST, REQUEST, UPDATE, CHECK, FILES])
     for route in data['routes']:
         links = []
         for source in route['sources']:
             if source['type'] == 'practice':
                 label = 'Practice example'
+                if route['id'] == 1:
+                    label = 'Full request example' if 'Rochester' in source['label'] else 'Visit summary example'
                 if route['id'] == 3:
                     label = 'App example' if 'app' in source['label'] else 'Web example'
             elif route['id'] == 7:
@@ -66,7 +75,7 @@ def short_guide(data):
             else:
                 label = 'Vendor guide'
             links.append(f"[{label}]({source['url']})")
-        paragraphs.append(f"**{route['id']}. {route['name']}** {route['short']} " + ' · '.join(links))
+        paragraphs.append(f"**{route['id']}. {route['name']}** {route['short']} **Update** · {route['update']} " + ' · '.join(links))
     return guide.split(BEGIN)[0] + BEGIN + '\n\n' + '\n\n'.join(paragraphs) + '\n\n' + END + guide.split(END)[1]
 
 
@@ -78,7 +87,7 @@ def long_guide(data):
         '**I’m not sure.** Match the name in the app or on the portal. If the practice uses its own name, ask the office which guide applies. Similar names can lead to different systems.',
         'Choose a copy for yourself. If an address, recipient or transfer appears, back out. A menu called Send may contain a download option. Use it only if the next action clearly saves a local copy. Choose a private destination and check whether it syncs elsewhere.',
         'For an assistant, this guide grants no access to a portal or file. Give one instruction at a time. Ask only for menu labels. Never request a login, code, screenshot, passphrase, invitation or private link. Leave sign-in, requests and sending to the person. Stop after two unsuccessful attempts and refer them to official help.',
-        '**Choose the right file.** Supported FHIR R4 JSON and prepared packages open under **EHR files**. For the viewer’s CSV template use the results CSV option. A trusted local helper can prepare supported CDA XML, XDM ZIP or HL7 ORU files. Read a PDF or photo alongside the viewer and enter only clear results manually. Do not rename a file to change its format.',
+        FIRST, REQUEST, UPDATE, CHECK, FILES,
         '## Find the name you see',
         '\n'.join(f"- **{r['id']}** · {r['name']}" for r in data['routes']),
         'Labels and file formats can vary by practice, version and access level. A practice example describes one installation. Where an app step is unclear, try the provider’s browser portal. A missing item can still be pending, restricted or held elsewhere.'
@@ -93,6 +102,7 @@ def long_guide(data):
             r['prerequisite'],
             f"**In the app** · {r['app']}",
             f"**In a browser** · {r['browser']} {r['next']}",
+            f"**Update** · {r['update']}",
             f"**What to expect** · {r['expected']}",
             f"**File options** · {' · '.join(r['formats'])}",
             f"**Still waiting?** {r['pending']}",
@@ -101,10 +111,10 @@ def long_guide(data):
         ])
     lines.extend([
         '## If you need another route',
-        'Ask for the records that answer your question. For trends, request dated values, units, reference intervals and corrections. For a transfer, ask about discharge summaries, reports and pending tests. A medication order alone cannot show which doses were given.',
+        'Contact the records office for any missing periods or categories. Use the full request above for a first download. For an update, adapt the request below.',
         'Check the person, dates, delivery method, destination, forms and costs before submitting a request yourself. Look for a confirmation and check its status before trying again. For a link that expired, use the provider’s official channel to request a fresh copy.',
-        '> Please send me a copy of [records] for [dates] through your secure portal. Please include any corrections. If available, I would like a readable copy and a file for software. Please let me know about fees or forms first.',
-        'Keep the original in a private folder for one person. Check the actual dates and any gaps. For paper, photos or unsupported files, enter one clearly readable result at a time. Keep uncertain dates or recollections in notes. See [supported imports](imports.md).',
+        '> Please provide my updated records from [start date] through [end date] in the same format as before through your secure portal. Please include older records corrected, withdrawn or released since [last download date]. If available, I would like a readable copy and a file for software. Please let me know about fees or forms first.',
+        'Keep the original in a private folder for one person. Check the actual dates and any gaps. Ask for a structured replacement for unsupported files. Keep your prior dashboard until you have saved and verified the new one. See [supported imports](imports.md).',
         '## How we chose the routes',
         f"The [US office-based physician survey]({data['selection']['url']}) lists ten named developers in Appendix Table 2 for 2024. It measures physicians’ primary systems. It cannot tell us which portals families use or whether a practice enables a feature. See the [federal guide to requesting records]({data['help']}).",
         'See the [structured index](../resources/portals.json) for alternate names and source evidence. The instructions are original. The linked guides and marks belong to their publishers. No endorsement is implied.'

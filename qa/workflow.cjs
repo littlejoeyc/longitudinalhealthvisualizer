@@ -57,7 +57,7 @@ function screen(html,url,width) {
    const option=btn(name,dialog), methods=option.closest('details');
    assert(methods && !methods.open);
    const summary=one('summary',methods);
-   assert.equal(summary.textContent,'More ways to add data');
+   assert.equal(summary.textContent,'Advanced options');
    summary.click();
    assert(methods.open);
    click(name,dialog);
@@ -307,9 +307,12 @@ async function practice(html,url,offline=false) {
  try {
    const home=one('#welcome');
    if(!offline){
-     const guideLink=one('a[href$="/blob/main/START-HERE.md"]',home);
+     const guideLink=one('a[href$="/blob/v14/START-HERE.md"]',home);
      assert.equal(guideLink.rel,'noreferrer');
-     assert.match(guideLink.textContent,/Read the V13 guide/);
+     const downloadLink=one('a[href$="/offline/LongitudinalHealthVisualizer-v0.2.0-preview.12.html"]',home);
+     assert.equal(downloadLink.rel,'noreferrer');
+     assert.match(downloadLink.textContent,/Download the blank viewer/);
+     assert.match(guideLink.textContent,/Read the V14 guide/);
      assert(home.textContent.includes('Guide me step by step'));
    }
    const cases=[...home.querySelectorAll('button[data-case]')];

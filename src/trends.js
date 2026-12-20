@@ -124,7 +124,25 @@ const Trends = (() => {
     if (s.chart !== 'scatter') s.beforeScatter = null;
     const selected = () => x.state.trendKeys.map(key => known.get(key));
     const exactNotes = x.data.notes.filter(n => !n.review && day(n.date)).sort((a, b) => a.date.localeCompare(b.date));
-    const dates = [...x.data.rows, ...exactNotes].map(r => r.date).sort();
+    const calendar = new Set();
+    for (const row of x.data.rows) calendar.add(row.date);
+    for (const note of exactNotes) calendar.add(note.date);
+    const dates = [...calendar].sort();
+    // Groups from groupRows and the notes above are ordered by local date.
+    // Include every draw at both boundaries. Never infer an intraday order.
+    function visible(rows, [start,end]) {
+      function bound(date, after) {
+        let lo = 0, hi = rows.length;
+        while (lo < hi) {
+          const mid = Math.floor((lo + hi) / 2), d = rows[mid].date;
+          if (d < date || (after && d === date)) lo = mid + 1;
+          else hi = mid;
+        }
+        return lo;
+      }
+      const a = bound(start,false), b = bound(end,true);
+      return a === 0 && b === rows.length ? rows : rows.slice(a,b);
+    }
     const domain = [dates[0], dates.at(-1)];
     const years = [...new Set(dates.map(d => d.slice(0, 4)))].reverse();
     const windowDates = () => valid(x.dayRange) ? x.dayRange : domain;
@@ -331,7 +349,7 @@ const Trends = (() => {
           button('Apply dates', () => apply([from.value, to.value]), 'primary'))));
     }
     function datesBar(range, items) {
-      const dates = items.flatMap(g => g.rows.map(r => r.date)).sort();
+      const dates = items.flatMap(g => [g.rows[0].date, g.rows.at(-1).date]).sort();
       const fit = [dates[0], dates.at(-1)];
       const actions = periods.map(p => action(p, p, () => setRange(preset(domain, p), p, p),
         'small quiet', { 'aria-pressed': String(s.period === p && same(range, preset(domain, p))),
@@ -415,17 +433,31 @@ const Trends = (() => {
         if (!days.has(n.date)) days.set(n.date, []);
         days.get(n.date).push(n);
       }
-      const entries = [...days].map(([date, list]) => {
+      const dates = [...days];
+      const entry = ([date, list]) => {
         const open = () => list.length === 1 ? x.noteDetail(list[0]) :
           x.modal('Notes · ' + date, div('stack', list.map(n => button(
             [el('strong', {}, join([n.kind, n.source])), el('small', {}, n.text.slice(0, 120))],
             () => x.noteDetail(n), 'tr-pick'))));
         return el('button', { type: 'button', onclick: open, class: 'tr-event' },
           el('small', {}, date), el('strong', {}, list.length === 1 ? list[0].kind : count(list.length, 'note')));
-      });
+      };
+      const entries = div('tr-strip'), nav = div('row');
+      function page(start,focus) {
+        const end = Math.min(start+100, dates.length);
+        entries.replaceChildren(...dates.slice(start,end).map(entry));
+        entries.scrollLeft = 0;
+        nav.replaceChildren(...[
+          start && button('Earlier dates', () => page(start-100,true), 'small'),
+          el('small', {role:'status'}, (start+1)+'–'+end+' of '+dates.length+' dates'),
+          end < dates.length && button('Later dates', () => page(end,true), 'small')
+        ].filter(Boolean));
+        if (focus) entries.querySelector('button')?.focus();
+      }
+      if (dates.length) page(0,false);
       return el('section', { class: 'tr-events', 'aria-label': 'Dated events' },
         div('row between', title('Events', 'h3'), button('All notes', () => x.go('notes'), 'small quiet')),
-        entries.length ? div('tr-strip', entries) : line('No notes with exact dates in this window.'),
+        dates.length > 100 && nav, dates.length ? entries : line('No notes with exact dates in this window.'),
         el('small', { class: 'muted' }, 'Only exact note dates appear here. Timing alone cannot establish cause.'));
     }
     function expand() {
@@ -488,8 +520,8 @@ const Trends = (() => {
     function draw(refocus = '') {
       const before = refocus && findControl(refocus)?.getBoundingClientRect?.().top;
       const items = selected(), range = windowDates();
-      const rows = items.map(g => g.rows.filter(r => within(r, range)));
-      const notes = exactNotes.filter(n => within(n, range));
+      const rows = items.map(g => visible(g.rows,range));
+      const notes = visible(exactNotes,range);
       const timeline = s.chart === 'timeline';
       const tools = toolbar(items);
       if (items.some(g => !Dimensions.compatible(g.rows))) {
@@ -498,10 +530,11 @@ const Trends = (() => {
       }
       const options = {
         advanced: s.advanced, expanded, events: s.advanced ? notes : [],
+        visible: new Map(items.map((g,i) => [g,rows[i]])),
         domain: bounds(range), onRange: next => setRange(next), overlay: s.layout === 'overlay'
       };
       const charts = s.chart==='position' ?
-        [Plot.view(x,items,range,{...options,positions:Insights.metrics(x.data)})] : !timeline ? [Analysis.view(x, items, range, s.chart)]
+        [Plot.view(x,items,range,{...options,positions:Metrics.references})] : !timeline ? [Analysis.view(x, items, range, s.chart)]
         : s.layout === 'individual' ? items.map((g, i) => Plot.view(x, [g], range, { ...options, colors: [i] }))
           : [Plot.view(x, items, range, { ...options, colors: items.map((_, i) => i) })];
       const total = rows.flat(), group = new Set(items.map(g => g.group));

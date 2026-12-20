@@ -1,24 +1,26 @@
 # Your health dashboard, offline
 
-Longitudinal Health Visualizer · v0.2.0-preview.11 · Offline guide
+Longitudinal Health Visualizer · v0.2.0-preview.12 · Offline guide
 
 Create one password-protected HTML dashboard per person from supported health exports. Use a full desktop browser. No AI account is required. If you want help, ask an assistant for directions only. Keep records and passwords off chat.
 
 ## Guide me step by step
 
-Open the blank viewer in a full desktop browser and choose **Guide me step by step**. No AI, account with this project or command line is needed for supported downloads.
+[Download the blank viewer](offline/LongitudinalHealthVisualizer-v0.2.0-preview.12.html) on GitHub using **Download raw file**. Open `LongitudinalHealthVisualizer-v0.2.0-preview.12.html` in a full desktop browser and choose **Guide me step by step**. If you already extracted the kit, open the copy in its top folder.
+
+**First import.** List every hospital, clinic and laboratory. For each one, request all available history, all dates and every available category. Ask separately about older archives and missing categories. Keep your original files. The dashboard displays supported information only.
 
 1. Choose **Myself** or **Someone I help** with permission. Start separately for each person. You don’t have to enter a name to begin.
 2. Choose the portal your clinic uses or **I’m not sure / another portal**. Check the download examples. If the portal offers only a report you can read, expand the request for the records office. Stop remote control and screen sharing before signing in privately.
 3. Once you have the downloads, work offline. Choose **I already have files** or **Check my files**. Drop your files or select them from a private folder. If a file cannot be read, check the explanation for each file. Choose a new selection to retry. A compatible table of results must be selected by itself.
-4. Check the original charts, dates, results, warnings and omissions. The guide cannot tell whether the export included your entire record. Confirm only one person’s files, then import.
+4. Check the original charts, dates, results, warnings and omissions. The guide cannot tell whether the export included your entire record. Confirm only one person’s files. For a structured import, enter the requested end date for each provider after including every part of the export. Leave the start date empty for all history. If uncertain, leave both dates blank. Repeat for the other providers. If a missing measurement date stops import, request a corrected export. Never invent a date.
 5. Save your password separately, download the encrypted dashboard and verify the saved copy. Keep the original exports private. There is no automatic save or password reset.
 
-**Coming back?** Open your latest verified copy and choose **Add data** → **Guide me step by step**. On the blank viewer you can also choose **Update an existing dashboard** inside the guide. Use **Practice a protected save** to rehearse with a fictional note.
+**Coming back?** Open your latest verified copy and choose **Add data** → **Guide me step by step**. On the blank viewer you can also choose **Update an existing dashboard** inside the guide. Use the saved export dates to request an overlapping range for each provider. The default 30 days is adjustable. Check older corrections periodically with a fresh full export. A result date cannot establish export completeness. Use **Practice a protected save** to rehearse with a fictional note.
 
 ## Explore three fictional dashboards
 
-If you only have the GitHub link, choose **Code** → **Download ZIP**. Extract the ZIP and open the **offline** folder. In the complete kit you can start in its top folder. Open `LongitudinalHealthVisualizer-v0.2.0-preview.11.html` in a full browser. Click any illustrated case or choose **Open dashboard**. Try following a lab correction in Crohn’s disease, comparing school and therapy visits in cerebral palsy or finding a heart scan after surgery. Choose **Back to gallery** to switch cases.
+If you only have the GitHub link, choose **Code** → **Download ZIP**. Extract the ZIP and open the **offline** folder. In the complete kit you can start in its top folder. Open `LongitudinalHealthVisualizer-v0.2.0-preview.12.html` in a full browser. Click any illustrated case or choose **Open dashboard**. Try following a lab correction in Crohn’s disease, comparing school and therapy visits in cerebral palsy or finding a heart scan after surgery. Choose **Back to gallery** to switch cases.
 
 The complete kit also has a separate `Practice-Gallery.html` to browse all three cases offline. The gallery is read-only. Keep personal information out of it. See section 10.1 of the [LOINC notice](https://loinc.org/kb/license) for identifiers used in the examples.
 
@@ -31,7 +33,7 @@ Use Longitudinal Health Visualizer, the open-source project at
 https://github.com/littlejoeyc/longitudinalhealthvisualizer
 to turn my EHR exports into one downloadable, password-protected
 HTML dashboard per person that opens offline. Follow START-HERE.md
-and AGENTS.md for v0.2.0-preview.11. If unavailable, ask only for the
+and AGENTS.md for v0.2.0-preview.12. If unavailable, ask only for the
 public guide.
 
 Explain what your service sees. If online or unsure, give directions
@@ -63,7 +65,7 @@ If available, ask for an export that software can read, such as FHIR JSON. Keep 
 
 1. In the offline viewer, choose **Use your files**, then **Import medical records** → **EHR files**. For an update, open your latest verified dashboard, unlock it privately and choose **Add data** → **EHR files**. Resolve any warning about encrypted saving before using personal files.
 2. Choose one or more FHIR R4 JSON exports or prepared JSON files for the same person. Different providers are fine. The viewer checks your files automatically on this device.
-3. At **Confirm source charts**, check the person on each original chart, including any open record. If they all belong together, tick the box and choose **Import records**. If unsure, close the window and keep them separate. If nothing changed, choose **Done**.
+3. At **Confirm source charts**, check the person on each original chart, including any open record. If they all belong together, tick the box and choose **Import records**. If unsure, close the window and keep them separate. If no clinical data changed, choose **Save export dates** to record a new request when available, or **Done** to leave the record unchanged.
 
 **If a source is missing**, keep your files selected. For the indicated file under **File types and source details**, use the issuing system verified with the provider and choose **Check files**. Reuse that source for updates. Never enter a sign-in link or change IDs to make files match.
 
@@ -121,29 +123,37 @@ Use the practice’s usual app or website. Sign in privately and check the pract
 
 ## Find your portal
 
-**I’m not sure.** Look for the app name or the practice’s portal name. When unsure, ask the office which system it uses. These examples come from public guides reviewed December 18, 2026. We did not test live accounts. Local menus can differ.
+**I’m not sure.** Look for the app name or the practice’s portal name. When unsure, ask the office which system it uses. These examples come from public guides reviewed December 19, 2026. We did not test live accounts. Local menus can differ.
 
-**Choose the right file.** Supported FHIR R4 JSON and prepared packages open under **EHR files**. For the viewer’s CSV template use the results CSV option. A trusted local helper can prepare supported CDA XML, XDM ZIP or HL7 ORU files. Read a PDF or photo alongside the viewer and enter only clear results manually. Do not rename a file to change its format.
+**First download** · Work through every hospital, clinic and independent lab separately. Choose all available dates and categories. If a date is required, start at the earliest available date and end today. If the portal limits a range, request consecutive periods without gaps. Keep a private list of any dates you still need.
 
-**1. Epic MyChart** Under Test Results, select a test, compare its trends and download the PDF. For visits, try Menu → Document Center → Visit Records, then check Requested Records. [Vendor guide](https://www.mychart.org/l/en-us/help/download-results/) · [Practice example](https://www.austinregionalclinic.com/patient-guide/mychart-tips/download-visit-and-health-summaries)
+> Please provide my complete electronic chart for all available dates, including older systems. Please include visits and admissions, clinical notes, diagnoses, procedures, lab results, imaging and pathology reports, vitals, prescriptions, doses given, allergies and immunizations. Please include collection times, units, reference ranges, corrections and withdrawals. If available, please provide single-person FHIR R4 JSON and a readable copy through a secure channel. Please tell me about omissions, fees or forms before proceeding.
 
-**2. MEDITECH MHealth** Choose the facility. On its website, try Health Record → Health Summary → Download Health Summary. A protected ZIP may hold an HTML summary. Keep the password private. [Vendor guide](https://ehr.meditech.com/support/meditech-mhealth) · [Practice example](https://www.wkhs.com/docs/willisknightonhealthlibraries/patient-portal/quick-tips/health-summary.pdf)
+**Later downloads** · Open your latest verified dashboard and choose **Add data**. For each provider, use the last date through which you checked coverage, even if a newer test appears. As a starting point, go back 30 days from that date and download through today. Extend the range for gaps, delayed reports or older corrections. If coverage is uncertain, request all dates again. Keep the same import route and source identity when possible.
 
-**3. eClinicalWorks and healow** Try My Records → PHR in the app, set dates and tap View. If email opens, cancel. In a browser try Medical Records → Personal Health Record, choose dates and look for a PDF. [App example](https://www.datocms-assets.com/13812/1724443829-accessing-sharing-lab-results-healow-app.pdf) · [Web example](https://www.datocms-assets.com/13812/1724443832-accessing-sharing-lab-results-web-portal-v4.pdf)
+**Check each download** · Compare the person, source, earliest and latest dates, missing years and record types with the portal and the import review. A summary or a successful import cannot prove completeness. Keep original reports, including anything omitted from the dashboard. A date filter can miss changes to older records. Periodically check a full export again.
 
-**4. athenahealth and athenaPatient** Choose the practice. In its web portal look for My Health → Health Records. Set dates and choose a download for yourself. Try the browser if the app only displays results. [Vendor guide](https://www.athenahealth.com/patient-login/faq) · [Practice example](https://www.herself-health.com/athena-resources)
+**Choose the right file.** Under **EHR files**, select supported FHIR R4 JSON, prepared packages or one compatible results CSV. Check what is inside any archive before assuming it will work. A trusted local helper can prepare supported CDA XML, XDM ZIP or HL7 ORU files. If you receive PDFs, images or HTML reports, ask for a structured copy. Renaming files will not convert them.
 
-**5. Oracle Health, Cerner and HealtheLife** Check the profile. Try Share Record → Download for one visit or the entire record. Look for PDF and XML. In older HealtheLife portals try Health Record → View and Download. [Vendor guide](https://docs.oracle.com/en/industries/health/health-patient-portal/hppug/download-health-record.html) · [Practice example](https://www.stonybrookmedicine.edu/sites/default/files/HOW%20TO%20NAVIGATE%20THE%20PORTAL_v3.pdf)
+**1. Epic MyChart** Ask for the complete chart for yourself. Some sites use Menu → Sharing → Request Medical Record Release. For summaries, use Document Center → Visit Records → All Visits, download and check Requested Records. **Update** · Under Visit Records, choose Date Range, select the overlapping period and check Requested Records. Ask for corrections and results outside those visits. [Vendor guide](https://www.mychart.org/l/en-us/features/share/) · [Full request example](https://www.urmc.rochester.edu/medical-records/request-medical-records) · [Visit summary example](https://www.austinregionalclinic.com/patient-guide/mychart-tips/download-visit-and-health-summaries)
 
-**6. NextGen and NextMD** Under My Chart → View My Chart, open the download menu. Choose the visit and try Download My Data for PDF or Save CCDA for XML. If no chart appears, look for Request Health Record. [Vendor guide](https://www.nextmd.com/Help/en-US/NextMDPatientUserGuide.pdf#page=69)
+**2. MEDITECH MHealth** Request all dates from each facility. For a current summary try Health Record → Health Summary → Create New Health Summary → Download Health Summary. A protected ZIP can contain only a summary. **Update** · Refresh the summary and check recent visits. If dates cannot be selected, request the update period from the facility. [Vendor guide](https://ehr.meditech.com/support/meditech-mhealth) · [Practice example](https://www.wkhs.com/docs/willisknightonhealthlibraries/patient-portal/quick-tips/health-summary.pdf)
 
-**7. Practice Fusion and former Patient Fusion** Patient Fusion has closed. Confirm the current portal with the practice. If it offers FollowMyHealth, use its verified invitation and route 8. Otherwise request a copy from the office. [Closure notice](https://www.patientfusion.com/)
+**3. eClinicalWorks and healow** Try Medical Records → Personal Health Record in the browser. Set the widest dates, submit and check the report. Ask for the complete electronic record if you only see a lab PDF. **Update** · Change the From and To dates to the update period. Check for late results and request a structured update. [App example](https://www.datocms-assets.com/13812/1724443829-accessing-sharing-lab-results-healow-app.pdf) · [Web example](https://www.datocms-assets.com/13812/1724443832-accessing-sharing-lab-results-web-portal-v4.pdf)
 
-**8. FollowMyHealth at participating Allscripts or Veradigm practices** In a browser, try My Health → Summary → Send → Export Clinical Documents. Continue only with a local download. Pick dates and documents, then HTML or CCD XML. Check the deadline for a full export. [Vendor guide](https://userguide.followmyhealth.com/#page=132)
+**4. athenahealth and athenaPatient** In each practice portal try My Health → Health Records. Choose the widest date range and Download. Repeat for missing periods or ask for a complete copy. **Update** · Return to Health Records and change the date range to the update period for this practice. Download and check newly released results. [Vendor guide](https://www.athenahealth.com/patient-login/faq) · [Practice example](https://www.herself-health.com/athena-resources)
 
-**9. Modernizing Medicine, ModMed and APPatient** Look in Tests & Results or visit notes and choose the report date. The guides confirm viewing only. If the practice offers no local download or private print option, ask for a copy. [Vendor guide](https://www.modmed.com/what-we-do/patient-communication/patient-portal/) · [Practice example](https://www.aoaortho.com/wp-content/uploads/2024/05/Guide-to-Patient-Portal-1.pdf)
+**5. Oracle Health, Cerner and HealtheLife** Try Share Record → Download → Entire record. Keep XML and PDF. If Health Record → View and Download lists only discharge summaries, request the full chart. **Update** · If there is no date filter, choose Entire record again or ask for the update period. Single visit can miss changes elsewhere. [Vendor guide](https://docs.oracle.com/en/industries/health/health-patient-portal/hppug/download-health-record.html) · [Practice example](https://www.stonybrookmedicine.edu/sites/default/files/HOW%20TO%20NAVIGATE%20THE%20PORTAL_v3.pdf)
 
-**10. Greenway and MyHealthRecord** Try My Health → Summary. Look for the Blue Button download for a summary or one visit. Older versions offered PDF or XML. Ask the practice if the button is missing. [Practice example](https://theheartcenterofmemphis.com/images/PatientPortalInstructionsforPatients.pdf#page=20)
+**6. NextGen and NextMD** Try My Chart → Request Health Record → Chart Date → All and check the practice before submitting. For a chart download, look under View My Chart for Save CCDA or Download My Data. **Update** · Under Request Health Record, choose Chart Date → Custom and enter the overlapping period. Check the request confirmation. [Vendor guide](https://www.nextmd.com/Help/en-US/NextMDPatientUserGuide.pdf#page=69)
+
+**7. Practice Fusion and former Patient Fusion** Patient Fusion has closed. Verify the current portal with the practice. If it offers FollowMyHealth use route 8. Ask the office for all dates, including care before the switch. **Update** · Use the current portal or ask the records office for updates. Include any gap around the portal change. [Closure notice](https://www.patientfusion.com/)
+
+**8. FollowMyHealth at participating Allscripts or Veradigm practices** In a browser with full access, try My Health → Summary → Send → Export All My Data. Check status there and download within 48 hours of generation. Use local download only. **Update** · For documents, choose Summary → Send → Export Clinical Documents → Download to this computer or an external storage device. Continue, set Date Range, apply, select the documents and download as CCD XML if offered. Recheck other changes separately. [Vendor guide](https://userguide.followmyhealth.com/#page=132)
+
+**9. Modernizing Medicine, ModMed and APPatient** Ask for the complete record from the practice. Check Tests & Results and visit notes for omissions. The reviewed guides confirm viewing only. **Update** · Request the new date range from the practice and compare the latest released results with the update. [Vendor guide](https://www.modmed.com/what-we-do/patient-communication/patient-portal/) · [Practice example](https://www.aoaortho.com/wp-content/uploads/2024/05/Guide-to-Patient-Portal-1.pdf)
+
+**10. Greenway and MyHealthRecord** Try My Health → Summary → Blue Button for the record. Keep XML and PDF if available. Check the dates and request any missing history. **Update** · If there is no date range, refresh the summary or request the update period. A single visit can omit other changes. [Practice example](https://theheartcenterofmemphis.com/images/PatientPortalInstructionsforPatients.pdf#page=20)
 
 ## Get a copy another way
 

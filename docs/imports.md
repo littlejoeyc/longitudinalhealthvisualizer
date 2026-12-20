@@ -1,29 +1,37 @@
 # Getting records into the dashboard
 
-**v0.2.0-preview.11** checks original FHIR R4 JSON exports, prepared JSON packages or one compatible results CSV in **EHR files**. It works offline with one or several files for the same person. Open your latest verified encrypted record before adding more files. Keep each person’s original documents in a separate private location.
+**v0.2.0-preview.12** checks original FHIR R4 JSON exports, prepared JSON packages or one compatible results CSV in **EHR files**. It works offline with one or several files for the same person. Open your latest verified encrypted record before adding more files. Keep each person’s original documents in a separate private location.
 
-The **Guide me step by step** route checks up to 100 files per selection, 48 MiB together. A file type check is preliminary. The full reader checks supported content and requires chart confirmation before importing. Choose a fresh selection after a failed batch. PDFs, images, spreadsheets, XML and ZIP files are not converted by the viewer.
+The **Guide me step by step** route checks up to 5,000 files per selection, 2 GiB together before and after expansion. A file type check is preliminary. The full reader checks supported content and requires chart confirmation before importing. Choose a fresh selection after a failed batch. PDFs, images, spreadsheets, XML and mixed archives are not converted by the viewer.
+
+## Import all available history, then update
+
+Choose the same chart for every file. Collect exports from each provider. The ZIP reader accepts supported JSON files only, stored or deflated. It rejects mixed content, damaged, encrypted and unsupported archives as a batch. Request structured exports if needed. Keep originals and inspect source notices. The reader cannot reconstruct information omitted by a portal.
+
+An optional export window is stored per issuing system in the encrypted record. Enter dates only for complete selections. Reopen the last verified file and request an overlapping range, normally starting 30 days before the previous end date. Check for gaps and late corrections. Separate CSV imports lack the same source tracking.
+
+Use a recent desktop browser with gzip support to reopen compressed records. These caps are validation ceilings. On larger collections, browser memory, string length, or time limits can be reached sooner. Try smaller batches if needed. The combined uncompressed record must still fit 512 MiB. Keep the last verified copy until the replacement reopens and its contents are checked.
 
 ## Choose the safest available route
 
 **MyChart.** Open the organization's official portal yourself. Confirm the selected chart and the dates you need. Look for a record download, document center, visit summary or results view. An electronic request may take time and may return a PDF or an archive rather than structured observations. Read the coverage and status in the portal. Check dates and the selected person again after downloading. Do not send the portal password or a request link to a helper. See [MyChart record sharing](https://www.mychart.org/l/en-us/features/share/).
 
-**Other systems and paper.** Ask for a dated report with individual results, units, reference intervals and collection times. Let a trusted local assistant check the [supported files](local-agent.md#check-mixed-exports-in-one-pass) first. For an optional single entry choose **More ways to add data** → **Manual**. The Note tab can hold an approximate date, a question, a remembered concern or a request for a missing report. Keep unknown details blank. A family note never becomes a measured result automatically.
+**Other systems and paper.** Ask for a dated report with individual results, units, reference intervals and collection times. Let a trusted local assistant check the [supported files](local-agent.md#check-mixed-exports-in-one-pass) first. For an optional single entry choose **Advanced options** → **Manual**. The Note tab can hold an approximate date, a question, a remembered concern or a request for a missing report. Keep unknown details blank. A family note never becomes a measured result automatically.
 
-**PDFs, images and clinical summaries.** The browser cannot read PDFs, images, spreadsheets, raw archives, XML or live portal feeds. The local kit includes a separate converter for supported exports. Ask your assistant to guide you to a structured download or help request one. A local assistant can prepare supported documents and flag what it skipped. Leave uncertain readings out of the charts. A structured export might still require a dedicated converter. Do not remove clinical context just to force an import.
+**PDFs, images and clinical summaries.** The browser cannot read PDFs, images, spreadsheets, arbitrary archives, XML or live portal feeds. The local kit includes a separate converter for supported exports. Ask your assistant to guide you to a structured download or help request one. A local assistant can prepare supported documents and flag what it skipped. Leave uncertain readings out of the charts. A structured export might still require a dedicated converter. Do not remove clinical context just to force an import.
 
 ## FHIR exports and prepared packages
 
-Choose **Import medical records** or **Add data** → **EHR files**. Select files for one person, up to 48 MiB together. Add larger collections in batches. Keep **unencrypted JSON** outside the software, hosted chats and online converters.
+Choose **Import medical records** or **Add data** → **EHR files**. Select files for one person, up to 2 GiB together. Add larger collections in batches. Keep **unencrypted JSON** outside the software, hosted chats and online converters.
 
 | File | What to do |
 |---|---|
-| [Original FHIR R4 JSON](fhir.md) | Select one or more exports up to 16 MiB each. The viewer reads supported results, panels, visits, episodes, reports and medication entries directly. |
+| [Original FHIR R4 JSON](fhir.md) | Select one or more exports up to 512 MiB each. The viewer reads supported results, panels, visits, episodes, reports and medication entries directly. |
 | [Prepared package](intake.md) | Choose an ordinary `lhv-intake-1` JSON package or a checked `lhv-agent-1` handoff from a [trusted local agent](local-agent.md). Use the supplied practice cases separately. |
 | [CDA XML, XDM or ORU](documents.md) | Have a fully local helper prepare one package per supported source file first. Keep the original and the unencrypted output private. |
 | Existing basic FHIR import | Use **FHIR** → **Basic results only** for a [legacy update](#basic-fhir-r4-json-tab), up to 4 MiB. Avoid importing the same observations through two routes. |
 
-Files are checked automatically. The viewer usually finds the issuing system in FHIR entry addresses. If needed, keep your selection and enter the [verified source](fhir.md#identify-the-source) under **File types and source details**. At **Confirm source charts**, check every original chart and the open record. Tick the box and choose **Import records** only if all belong to one person. Choose **Done** when nothing changes.
+Files are checked automatically. The viewer usually finds the issuing system in FHIR entry addresses. If needed, keep your selection and enter the [verified source](fhir.md#identify-the-source) under **File types and source details**. At **Confirm source charts**, check every original chart and the open record. Tick the box and choose **Import records** only if all belong to one person. If no clinical data changed, choose **Save export dates** to record a new request when available, or **Done** to leave the record unchanged.
 
 The local agent handles labels. The viewer skips repeats and recognized older versions, applies supported corrections and preserves separate draws. [Unresolved results](intake.md#reconciliation-and-limits) stay in **History** and out of current views. A clear source correction newer than every earlier version can restore a single result. A changed panel component set requires a fresh record from a definitive export. An ambiguous note update is skipped with a warning that the earlier entry may be outdated. The viewer sets aside uncertain medication administrations.
 
@@ -43,7 +51,7 @@ The [local agent](local-agent.md) checks familiar names against the bundled cata
 
 **Export all results** and **Export comparison** create tables for analysis. The viewer cannot import them. Never remove columns to force an import. If the original record is unavailable, check the original reports or packages before rebuilding.
 
-A single supported CSV goes through the **EHR files** picker. For the template, choose **Import medical records** or **Add data**, then **More ways to add data** → **CSV**. Download a blank header from that tab. Copy the needed data into a new UTF-8, comma-separated file outside the project directory. Keep the source file unchanged. A spreadsheet can alter dates, trim leading zeroes or evaluate formulas. Prefer a local plain-text editor for untrusted data.
+A single supported CSV goes through the **EHR files** picker. For the template, choose **Import medical records** or **Add data**, then **Advanced options** → **CSV**. Download a blank header from that tab. Copy the needed data into a new UTF-8, comma-separated file outside the project directory. Keep the source file unchanged. A spreadsheet can alter dates, trim leading zeroes or evaluate formulas. Prefer a local plain-text editor for untrusted data.
 
 | Column | What to enter |
 | --- | --- |
@@ -60,7 +68,7 @@ A single supported CSV goes through the **EHR files** picker. For the template, 
 | note | Optional report comment up to 2,000 characters. Excluded from visit exports. |
 | code, specimen, panel | Optional original identifiers or descriptions. A code is descriptive and does not authorize automatic merging. |
 
-Use one row per result. Double-quote fields containing a comma, a line break or a quote. Double interior quotes. Do not include extra columns. A basic record without an EHR source ledger accepts up to 5,000 current results, 10,000 earlier versions and 1,000 notes. See [limits for EHR records](intake.md#reconciliation-and-limits). The CSV and basic FHIR tabs each accept up to 4 MiB per file. Numeric text is limited to plain decimals with up to 15 significant digits, 12 decimal places and magnitude at most one trillion. Use a note if precision or interpretation would be lost.
+Use one row per result. Double-quote fields containing a comma, a line break or a quote. Double interior quotes. Do not include extra columns. A basic record without an EHR source ledger accepts up to 1,000,000 current results, 500,000 earlier versions and 100,000 notes within the combined record size limit. See [limits for EHR records](intake.md#reconciliation-and-limits). CSV accepts up to 256 MiB and legacy basic FHIR accepts 4 MiB. Numeric text is limited to plain decimals with up to 15 significant digits, 12 decimal places and magnitude at most one trillion. Use a note if precision or interpretation would be lost.
 
 ## Basic FHIR R4 JSON tab
 
@@ -73,7 +81,7 @@ Choose **FHIR** → **Basic results only** for this earlier subset. See the [inv
 
 ## Confirm a results file
 
-For a compatible CSV in **EHR files**, review begins automatically. In **More ways to add data**, the dedicated **CSV** and **FHIR** → **Basic results only** routes use **Review file**. At **Confirm results file**, check the person and note any skipped entries. If all belong to the same person, tick the box and choose **Import results**. If there are no additions, choose **Done**. Otherwise follow **Protect your record** to [save and verify the new copy](privacy.md#save-a-copy-you-can-reopen).
+For a compatible CSV in **EHR files**, review begins automatically. In **Advanced options**, the dedicated **CSV** and **FHIR** → **Basic results only** routes use **Review file**. At **Confirm results file**, check the person and note any skipped entries. If all belong to the same person, tick the box and choose **Import results**. If there are no additions, choose **Done**. Otherwise follow **Protect your record** to [save and verify the new copy](privacy.md#save-a-copy-you-can-reopen).
 
 The viewer adds clear new rows, skips exact repeats and leaves uncertain matches or conflicting entries out. Existing values remain unchanged. Basic imports lack the stable source identifiers needed to recognize many corrections. If the original contains a revision, obtain an authoritative export and use a separate EHR record for overlapping results. Never invent a date or alter a source label to get around a warning.
 

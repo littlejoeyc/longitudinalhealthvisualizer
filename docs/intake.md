@@ -1,6 +1,6 @@
 # Bring results, visits and notes into one record
 
-**v0.2.0-preview.11 · EHR files**
+**v0.2.0-preview.12 · EHR files**
 
 1. In the offline viewer, choose **Import medical records** → **EHR files**. To update a dashboard you created and trust, open the latest verified HTML file directly, unlock it privately and choose **Add data** → **EHR files**.
 2. Select one or more [FHIR R4 JSON exports](fhir.md#coverage), prepared packages or [local agent handoffs](local-agent.md) for **one person**. The viewer checks them automatically and can combine [multiple providers](multi-source.md) in memory.
@@ -162,10 +162,10 @@ A matching manual, CSV or basic FHIR result can block a source import because it
 
 | Limit | Scope |
 | --- | --- |
-| 48 MiB | All files selected together in **EHR files**. Use another batch for remaining files. |
-| 16 MiB, 10,000 resources, 5,000 results and 1,000 clinical entries | Each original FHIR R4 JSON export. Keep references and linked resources together. |
+| 2 GiB | All files selected together in **EHR files**. Use another batch for remaining files. |
+| 512 MiB, 1,000,000 resources, 1,000,000 results and 100,000 clinical entries | Each original FHIR R4 JSON export. Keep references and linked resources together. |
 | 24 MiB | Each output of the optional Python preparation tools. Individual adapters have additional limits. |
-| 15,000 current results and 3,000 current clinical entries | A protected record with an EHR ledger, including combined sources. A basic record without a ledger supports 5,000 results and 1,000 notes. |
-| 10,000 historical results and 5,000 earlier imported notes | Per protected record. Metadata, warnings, saved selections and history must also fit the encrypted payload. |
+| 1,000,000 current results and 100,000 current clinical entries | A protected record with an EHR ledger, including combined sources. The same limits apply to basic records. |
+| 500,000 historical results and 500,000 earlier imported notes | Per protected record. Metadata, warnings, saved selections and history must also fit the encrypted payload. |
 
-The dashboard and optional data-only `.lhv` use the same `lhv-1` encrypted record. New fields can prevent older viewers from opening it. Keep a protected backup and the matching viewer for data-only files.
+The dashboard and optional data-only `.lhv` use the same encrypted record, up to 512 MiB before compression. Compatible browsers can compress larger records before encryption in `lhv-2`. Keep a matching viewer. Earlier `lhv-1` files remain readable. New fields can prevent older viewers from opening it. Keep a protected backup and the matching viewer for data-only files.

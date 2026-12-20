@@ -23,7 +23,7 @@ examples/synthetic/example.csv examples/synthetic/observation.json
 scripts/gut_case.py tests/test_gut_case.py docs/gut-case.md
 scripts/review_dates.py scripts/enrich_demo.py docs/fictional-reports.md
 scripts/pages.py scripts/prepare.py scripts/documents.py scripts/fhir.py scripts/practice.py src/practice.js
-qa/deps/package.json qa/deps/package-lock.json qa/workflow.cjs qa/full-record.cjs qa/review.cjs qa/correction.cjs qa/family.cjs docs/browser-checks.md
+qa/deps/package.json qa/deps/package-lock.json qa/workflow.cjs qa/full-record.cjs qa/review.cjs qa/correction.cjs qa/family.cjs qa/stress.cjs docs/browser-checks.md
 src/withdraw.js tests/withdraw.cjs src/combine.js tests/combine.cjs tests/automatic.cjs
 src/mobile.js src/mobile.css qa/mobile.cjs src/brief.js tests/brief.cjs src/intake.css
 src/agent.js scripts/agent.py tests/test_agent.py docs/local-agent.md
@@ -69,6 +69,15 @@ def require(ok, reason):
         raise ValueError(reason)
 
 
+def check_apis(text):
+    # Permit only these three reviewed messages on the private reader channel.
+    for statement in ("self.postMessage({decoded});",
+                      "self.postMessage({problem:error.message || 'Check the selected export.'});",
+                      "reader.postMessage({raw,options});"):
+        text = text.replace(statement, '', 1)
+    require(not BLOCK_JS.search(text), 'sensitive API in application code')
+
+
 def review_text(name, data):
     require(len(data) <= 2_000_000 and b'\0' not in data, 'unexpected binary or size')
     text = data.decode('utf-8')
@@ -76,7 +85,7 @@ def review_text(name, data):
     for reason, rule in PATTERNS.items():
         require(not re.search(rule, norm, re.I), name + ' needs review for ' + reason)
     if name.startswith('src/') and name.endswith('.js'):
-        require(not BLOCK_JS.search(text), name + ' uses a sensitive API')
+        check_apis(text) if name == 'src/app.js' else require(not BLOCK_JS.search(text), name + ' uses a sensitive API')
     return text
 
 
@@ -187,7 +196,7 @@ def check_page(data):
     import base64
     digest = base64.b64encode(hashlib.sha256(script.encode()).digest()).decode()
     require("script-src 'sha256-" + digest + "'" in directives, 'script hash mismatch')
-    require(not BLOCK_JS.search(script), 'sensitive API in bundle')
+    check_apis(script)
     require(not re.search(r'@import\s|url\(\s*["\']?\s*(?:https?:|//|data:|file:)', html, re.I),
             'unexpected dependency')
     subprocess.run(['node', '--check'], input=script.encode(), check=True, stderr=subprocess.DEVNULL)

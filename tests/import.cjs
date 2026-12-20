@@ -6,8 +6,8 @@ const { test } = require('node:test');
 const vm = require('node:vm');
 
 const read = path => readFileSync(path, 'utf8');
-const context = vm.createContext({}, { codeGeneration: { strings: false, wasm: false } });
-const { csv, fhir, row, stage, analyze, template } = vm.runInContext(read('src/import.js') + '\nIntake', context);
+const context = vm.createContext({TextDecoder}, { codeGeneration: { strings: false, wasm: false } });
+const { csv, csvFile, fhir, row, stage, analyze, template } = vm.runInContext(read('src/import.js') + '\nIntake', context);
 const input = { patient: 'Example-A', date: '2024-02-29', test: 'Marker', source: 'Example clinic', value: '4.10', unit: 'u' };
 const result = { ...input, time: '', low: '', high: '', flag: '', code: '', specimen: '', panel: '', note: '', status: 'final' };
 const header = 'date,patient,test,source,value,unit';
@@ -187,12 +187,26 @@ test('untrusted strings remain inert data', () => {
   assert.equal(context.executed, undefined);
 });
 
-test('limits apply to UTF-8 bytes, batch size and resulting current set', () => {
-  assert.throws(() => csv('µ'.repeat(2 * 1024 * 1024 + 1)), /4 MiB/);
-  assert.throws(() => csv(header + '\n' + (line + '\n').repeat(5001)), /5,000/);
-  const rows = Array.from({ length: 5000 }, (_, i) => ({ ...input, test: String(i) }));
+test('V14 upload limits apply to bytes, batch size and resulting set', async () => {
+  const rows = Array.from({length:5001}, (_, i) => ({...input,test:String(i)}));
   assert.equal(stage(rows, [rows[0]])[0].kind, 'duplicate');
-  assert.throws(() => stage(rows, [input]), /5,000/);
+  assert.equal(stage(rows, [input])[0].kind, 'new');
+  assert.throws(() => stage(Array(1000001), []), /1,000,000/);
+  assert.throws(() => stage([], Array(1000001)), /1,000,000/);
+  await assert.rejects(csvFile({size:256*1024*1024+1}), /256 MiB/);
+  // Constrain the same byte counter without a 257 MiB test allocation.
+  const tiny = vm.runInNewContext(read('src/import.js').replace('maxBytes = 256 * 1024 * 1024','maxBytes = 100')+'\nIntake');
+  assert.throws(() => tiny.csv('µ'.repeat(51)), /256 MiB/);
+});
+
+test('streamed CSV preserves quoted lines and split UTF-8, refuses a partial result', async () => {
+  const text = '\ufeff'+header+',note\r\n'+line+',"A😊\r\n""quoted"""\r\n'+line.replace('Marker','Marker2')+',end';
+  const parts = bytes => ({size:bytes.length,stream:()=>new ReadableStream({
+    start(controller) {for(const b of bytes) controller.enqueue(Uint8Array.of(b));controller.close();}
+  })});
+  assert.deepEqual(await csvFile(parts(Buffer.from(text))), csv(text));
+  await assert.rejects(csvFile(parts(Buffer.concat([Buffer.from(text),Buffer.from([0xff])]))));
+  await assert.rejects(csvFile(parts(Buffer.from(text+'\r\nbad,row'))),/Column count/);
 });
 
 test('published synthetic CSV and Observation can be reviewed together', () => {

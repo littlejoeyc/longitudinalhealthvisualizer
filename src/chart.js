@@ -216,6 +216,12 @@ const Chart = (() => {
   }
 
   function plot(rows, notes = []) {
+    if (rows.length > 1500) {
+      const title = 'Open Trends to explore the full series';
+      return frame(title, 'All results remain in the table.', 96, 4,
+        '<g text-anchor="middle"><text x="50%" y="36">Large series · ' + rows.length +
+        ' results</text><text x="50%" y="62">See Trends or the table below</text></g>');
+    }
     const all = rows.map((row, index) => ({
       row, index, day: Date.parse(row.date + 'T00:00:00Z') / 86400000,
       value: row.status === 'missing' ? null : number(row.value),

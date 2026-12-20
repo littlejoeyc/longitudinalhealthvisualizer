@@ -222,7 +222,8 @@ const Analysis = (() => {
   }
 
   function axis(values) {
-    const lo = Math.min(...values), hi = Math.max(...values);
+    let lo = Infinity, hi = -Infinity;
+    for (const value of values) { lo = Math.min(lo,value); hi = Math.max(hi,value); }
     if (lo === hi) return {ticks:[[50, String(lo)]], position:() => 50};
     const middle = (lo + hi) / 2;
     const roomy = concise(lo) !== concise(middle) && concise(hi) !== concise(middle);
@@ -302,8 +303,9 @@ const Analysis = (() => {
       skipped > 0 && el('details', {}, el('summary', {}, count(skipped, 'date') + ' skipped'),
         el('ul', {}, Object.entries(reasons).map(([reason, n]) =>
           el('li', {}, reason + ' · ' + count(n, 'date'))))),
-      pairs.length > 0 && scatterPlot(x, a, b, pairs),
-      pairs.length > 0 && line('Choose a dot for both results. A number on a dot counts dates with the same values. Use arrow keys to move between dots.'),
+      pairs.length > 1500 && line('The calculation uses every eligible pair. Choose View all pairs for exact values or narrow the dates to 1,500 pairs or fewer to see the scatter plot.', 'notice'),
+      pairs.length > 0 && pairs.length <= 1500 && scatterPlot(x, a, b, pairs),
+      pairs.length > 0 && pairs.length <= 1500 && line('Choose a dot for both results. A number on a dot counts dates with the same values. Use arrow keys to move between dots.'),
       !pairs.length && line('Try another pair or a wider date range.'),
       x.state.trends?.advanced && pairs.length > 0 && pairsTable(x, a, b, pairs));
   }
@@ -372,6 +374,8 @@ const Analysis = (() => {
     function cell(s, i, date) {
       const rows = s.days.get(date);
       if (!rows) return el('td', {'aria-label':'No entry'}, '—');
+      if (rows.length > 20) return el('td', {}, x.button('View all ' + rows.length + ' readings',
+        () => x.modal(s.first.test + ' · ' + date, x.resultsTable([...rows]), true), 'small'));
       return el('td', {}, rows.map(row => {
         const cls = exact(row) ? 'an-shade-' + Math.round(scales[i].position(+row.value) / 25) : '';
         return reading(x, row, cls, rows.length > 1);

@@ -2,9 +2,9 @@
 const Vault = (() => {
   // The version fixes the encoding, KDF, algorithm, tag length and schema.
   // Untrusted files cannot choose the work factor or trigger a weaker mode.
-  const format = 'lhv-1';
-  const maxFile = 64 * 1024 * 1024;
-  const maxData = 48 * 1024 * 1024 - 1024;
+  const plain = 'lhv-1', compressed = 'lhv-2';
+  const maxFile = 768 * 1024 * 1024;
+  const maxData = 512 * 1024 * 1024;
   const rowFields = [
     'patient', 'date', 'time', 'test', 'value', 'unit', 'low', 'high',
     'source', 'flag', 'status', 'note', 'code', 'specimen', 'panel'
@@ -113,8 +113,8 @@ const Vault = (() => {
 
   // A print selection may consist solely of notes. It never needs an alias.
   function selection(results, entries, ledger = false, print = false) {
-    check(Array.isArray(results) && results.length <= (ledger ? 15000 : 5000)
-      && Array.isArray(entries) && entries.length <= (ledger ? 3000 : 1000));
+    check(Array.isArray(results) && results.length <= 1000000
+      && Array.isArray(entries) && entries.length <= 100000);
     const rows = Array.from(results, row);
     const notes = Array.from(entries, note);
     const ids = new Set();
@@ -243,7 +243,7 @@ const Vault = (() => {
     check(before !== after);
     if (data.rows.some(r => identity(r) === after))
       throw Error('Another result already has these collection details. Compare the original reports before correcting this entry.');
-    if (data.history.length >= 10000) throw Error('This correction exceeds the limit of 10,000 earlier results.');
+    if (data.history.length >= 500000) throw Error('This correction exceeds the limit of 500,000 earlier results.');
     const next = {...data, rows:data.rows.slice(), history:[...data.history,previous]};
     next.rows[pos] = replacement;
     // Keep every earlier manual revision pointing to the same current draw,
@@ -272,8 +272,8 @@ const Vault = (() => {
   function record(input) {
     const named = input && own(input, 'patient');
     fields(input, named ? ['rows', 'notes', 'history', 'patient'] : ['rows', 'notes', 'history'],
-      named ? ['focus','links','ledger','repairs','choices','agentLabels'] : []);
-    check(Array.isArray(input.history) && input.history.length <= 10000);
+      named ? ['focus','links','ledger','repairs','choices','agentLabels','exports'] : []);
+    check(Array.isArray(input.history) && input.history.length <= 500000);
     const {rows, notes} = selection(input.rows, input.notes, own(input,'ledger'));
     const history = Array.from(input.history, row);
     if (typeof Ledger !== 'undefined' && !own(input,'ledger')) {
@@ -327,6 +327,18 @@ const Vault = (() => {
       });
     }
     if (own(input,'choices')) validated.choices = choices(input.choices,validated);
+    // User-confirmed export windows are scheduling metadata, never proof of coverage.
+    if (own(input,'exports')) {
+      check(Array.isArray(input.exports) && input.exports.length <= 100000);
+      validated.exports = Array.from(input.exports, item => {
+        fields(item, ['issuer','from','through']);
+        const issuer = checkedText(item.issuer,1024);
+        const from = checkedText(item.from,10), through = checkedText(item.through,10);
+        check(issuer.trim() && Intake.calendar(through) &&
+          (!from || (Intake.calendar(from) && from <= through)));
+        return {issuer,from,through};
+      });
+    }
     return validated;
   }
 
@@ -346,7 +358,7 @@ const Vault = (() => {
     return bytes;
   }
 
-  function envelope(salt, iv, ciphertext) {
+  function envelope(format, salt, iv, ciphertext) {
     return JSON.stringify({format, salt, iv, ciphertext});
   }
 
@@ -355,9 +367,9 @@ const Vault = (() => {
     // Parse only the four flat strings written by envelope(). Avoid parsing
     // arbitrary nested JSON before authentication. decode() checks padding.
     const match = /^\{"format":"([^"]{5})","salt":"([^"]{24})","iv":"([^"]{16})","ciphertext":"([^"]+)"\}$/.exec(text);
-    check(match && match[1] === format);
+    check(match && (match[1] === plain || match[1] === compressed));
     const [, , salt, iv, ciphertext] = match;
-    const data = {salt: decode(salt), iv: decode(iv), ciphertext: decode(ciphertext)};
+    const data = {format: match[1], salt: decode(salt), iv: decode(iv), ciphertext: decode(ciphertext)};
     check(data.salt.length === 16 && data.iv.length === 12
       && data.ciphertext.length > 16 && data.ciphertext.length <= maxData + 16);
     return data;
@@ -386,22 +398,71 @@ const Vault = (() => {
     }
   }
 
-  function algorithm(iv) {
+  function algorithm(iv, format) {
     return {name: 'AES-GCM', iv, additionalData: new TextEncoder().encode(format), tagLength: 128};
+  }
+
+  // Compress before encryption only when both transforms are available.
+  // The authenticated format tag selects the transform. Never decompress
+  // unauthenticated data and never trust an embedded output length.
+  async function transform(data,stream) {
+    const reader = stream.readable.getReader(), writer = stream.writable.getWriter();
+    const chunks = [];
+    let total = 0;
+    const write = (async () => {
+      for (let i = 0; i < data.length; i += 65536)
+        await writer.write(data.subarray(i,i+65536));
+      await writer.close();
+    })();
+    const read = (async () => {
+      while (true) {
+        const {value,done} = await reader.read();
+        if (done) break;
+        total += value.length;
+        if (total > maxData) {
+          value.fill(0);
+          await reader.cancel();
+          throw Error('This record exceeds 512 MiB.');
+        }
+        chunks.push(value);
+      }
+    })();
+    try {
+      await Promise.all([read,write]);
+      const result = new Uint8Array(total);
+      let offset = 0;
+      for (const chunk of chunks) {
+        result.set(chunk,offset);
+        offset += chunk.length;
+      }
+      return result;
+    } finally {
+      for (const chunk of chunks) chunk.fill(0);
+    }
   }
 
   async function seal(input, password) {
     requireCrypto(password);
-    const data = new TextEncoder().encode(JSON.stringify(record(input)));
+    let data = new TextEncoder().encode(JSON.stringify(record(input)));
     try {
       if (data.length > maxData) throw new Error(input.choices
         ? 'The record and selections exceed the encrypted file limit. Clear some brief or comparison selections and try again.'
         : 'The record is too large for an encrypted file.');
+      let format = plain;
+      if (data.length >= 4 * 1024 * 1024 && typeof CompressionStream === 'function' &&
+          typeof DecompressionStream === 'function') {
+        const zipped = await transform(data,new CompressionStream('gzip'));
+        if (zipped.length < data.length) {
+          data.fill(0);
+          data = zipped;
+          format = compressed;
+        } else zipped.fill(0);
+      }
       const salt = crypto.getRandomValues(new Uint8Array(16));
       const iv = crypto.getRandomValues(new Uint8Array(12));
       const key = await keyFor(password, salt, 'encrypt');
-      const encrypted = await crypto.subtle.encrypt(algorithm(iv), key, data);
-      return envelope(base64(salt), base64(iv), base64(new Uint8Array(encrypted)));
+      const encrypted = await crypto.subtle.encrypt(algorithm(iv, format), key, data);
+      return envelope(format, base64(salt), base64(iv), base64(new Uint8Array(encrypted)));
     } finally {
       data.fill(0);
     }
@@ -409,11 +470,18 @@ const Vault = (() => {
 
   async function open(text, password) {
     requireCrypto(password);
+    let needsGzip = false;
     let data;
     try {
-      const {salt, iv, ciphertext} = unpack(text);
+      const {format, salt, iv, ciphertext} = unpack(text);
       const key = await keyFor(password, salt, 'decrypt');
-      data = new Uint8Array(await crypto.subtle.decrypt(algorithm(iv), key, ciphertext));
+      data = new Uint8Array(await crypto.subtle.decrypt(algorithm(iv, format), key, ciphertext));
+      if (format === compressed) {
+        needsGzip = typeof DecompressionStream !== 'function';
+        const expanded = await transform(data,new DecompressionStream('gzip'));
+        data.fill(0);
+        data = expanded;
+      }
       const json = new TextDecoder('utf-8', {fatal: true, ignoreBOM: true}).decode(data);
       const parsed = JSON.parse(json);
       const validated = record(parsed);
@@ -428,6 +496,7 @@ const Vault = (() => {
       check(json === JSON.stringify(canonical));
       return validated;
     } catch {
+      if (needsGzip) throw new Error('This browser cannot decompress the authenticated record. Open this file in a current desktop browser with gzip support.');
       throw new Error('Could not open this file. Check the password and use an intact, supported encrypted file.');
     } finally {
       if (data) data.fill(0);

@@ -1,6 +1,6 @@
 # How a report becomes a timeline
 
-**Local preview v0.2.0-preview.11**
+**Local preview v0.2.0-preview.12**
 
 The viewer prepares a table in memory on import. Each row combines one current result with its source, linked visit, navigation labels and calculated comparisons. This is called denormalization. The [local agent](local-agent.md) and viewer do it automatically. No spreadsheet, code mapping or analysis question is needed.
 

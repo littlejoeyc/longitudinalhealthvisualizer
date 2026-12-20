@@ -1,4 +1,4 @@
-# Origins and distribution · v0.2.0-preview.11
+# Origins and distribution · v0.2.0-preview.12
 
 No external JavaScript, font, image pack, framework, terminology database, analytics script or portal interface ships in the offline HTML. Source code and SVG artwork are original. Scope is documented in [LICENSE](LICENSE).
 

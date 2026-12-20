@@ -68,7 +68,7 @@ const Combine = (() => {
         } else {
           if (entry.type === 'note') notes++;
           else results++;
-          check(notes <= 3000 && results <= 15000, 'Use at most 15,000 results and 3,000 clinical entries in a batch.');
+          check(notes <= 100000 && results <= 1000000, 'Use at most 1,000,000 results and 100,000 clinical entries in a batch.');
           items.set(id,entry);
         }
       }

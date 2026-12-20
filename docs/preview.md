@@ -1,4 +1,4 @@
-# V13 review build · v0.2.0-preview.11
+# V14 review build · v0.2.0-preview.12
 
 Start with START-HERE.html in the extracted kit on a desktop browser. The hosted gallery is for fictional examples only. Keep all private files outside the kit, repository and synced folders.
 
@@ -6,7 +6,7 @@ Start with START-HERE.html in the extracted kit on a desktop browser. The hosted
 
 ## What changed
 
-V13 adds an offline guide for new dashboards and updates. It uses the same file readers and encryption as direct import. Ten portal examples and a records-office request help locate downloads. The guide uses fixed local instructions and does not access accounts, run a model or contact a server. Sign in separately. Menus and file availability vary.
+V14 starts with all available history and suggests overlapping updates from confirmed export windows. Read the capacity and archive limits in [Imports](imports.md). In this preview the gallery links to the v14 branch. Change both links and their checks together before a main release. Ten portal examples and a records-office request help locate downloads. The guide uses fixed local instructions and does not access accounts, run a model or contact a server. Sign in separately. Menus and file availability vary.
 
 ## Retained protections
 
@@ -24,3 +24,15 @@ Start with an empty viewer. Under EHR files import the two files beginning with 
 ## Review status
 
 This is a corrective preview. Do not infer clinical validation or physical phone support from the simulated checks. Test a copy before adopting a new viewer and keep your previous verified file. Only the two files produced by scripts/pages.py are intended for the public gallery.
+
+## Reproduce the century test
+
+Use Node 24 with the pinned interaction test dependencies from the release checks. Run from the source root. These commands use invented records. Start with 2,000 results on modest devices. Larger runs can require several gigabytes of memory.
+
+```sh
+node --expose-gc --max-old-space-size=3200 qa/stress.cjs mixed 160000
+node --expose-gc --max-old-space-size=3200 qa/stress.cjs dom 100000
+node --expose-gc --max-old-space-size=2000 qa/stress.cjs stream 1000000
+```
+
+The first run checks 1926 through 2025, full replay, an overlapping correction, encrypted reopening and a repeated update. The second uses a simulated desktop viewer. The third measures only streaming CSV parsing and duplicate staging. Repetitive fictional data compresses unusually well. No test establishes that arbitrary portal exports or all devices can reach the application limits.

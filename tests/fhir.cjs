@@ -136,6 +136,16 @@ async function revisions() {
 }
 
 async function boundaries() {
+  // An ordinary multi-resource Bundle can exceed the old per-file and
+  // resource limits. Keep the independent per-scalar and depth checks below.
+  const large=encode({resourceType:'Bundle',type:'collection',entry:[
+    {resource:sample()},...Array.from({length:10001},(_,i)=>({resource:{
+      resourceType:'Organization',id:'facility-'+i,description:'x'.repeat(1660)}}))]});
+  assert(Buffer.byteLength(large)>16*1024*1024);
+  const reviewed=await parse(large);
+  assert.equal(reviewed.results.length,1);
+  assert.equal(reviewed.results[0].row.value,'7.25');
+  assert(reviewed.warnings.length>0);
   const raw = encode(sample());
   const replace = token => raw.replace('7.25', token);
   for (const [literal, plain] of [['-0.000','-0.000'], ['1.2300e+1','12.300'], ['-1e-12','-0.000000000001'],

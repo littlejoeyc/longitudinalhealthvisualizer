@@ -11,8 +11,8 @@ const Intake = (() => {
   const names = Object.keys(limits);
   const template = names.join(',') + '\r\n';
   const identity = ['patient', 'date', 'time', 'source', 'test', 'code', 'specimen', 'panel'];
-  const maxRows = 5000;
-  const maxBytes = 4 * 1024 * 1024;
+  const maxRows = 1000000;
+  const maxBytes = 256 * 1024 * 1024;
   const own = (obj, name) => Object.prototype.hasOwnProperty.call(obj, name);
 
   function check(ok, message) {
@@ -27,7 +27,7 @@ const Intake = (() => {
     for (const char of text) {
       const n = char.codePointAt(0);
       bytes += n < 128 ? 1 : n < 2048 ? 2 : n < 65536 ? 3 : 4;
-      check(bytes <= maxBytes, 'Imports are limited to 4 MiB.');
+      check(bytes <= maxBytes, 'Imports are limited to 256 MiB.');
     }
     return text.replace(/^\uFEFF/, '');
   }
@@ -93,9 +93,9 @@ const Intake = (() => {
   // This is a preview, never a mutation. A conflicting batch has no implicit
   // winner, even if one version matches a result already in the current set.
   function stage(previous, rows, ledger = false) {
-    const cap = ledger ? 15000 : maxRows;
+    const cap = maxRows;
     check(Array.isArray(previous) && Array.isArray(rows), 'Expected lists of results.');
-    check(previous.length <= cap && rows.length <= maxRows, 'Use at most 5,000 results per set.');
+    check(previous.length <= cap && rows.length <= maxRows, 'Use at most 1,000,000 results per set.');
     let patient = '', count = previous.length;
     const current = new Map(), incoming = new Map(), preview = [];
     function read(raw) {
@@ -122,7 +122,7 @@ const Intake = (() => {
       } else if (found) {
         kind = same(found.result, result) ? 'duplicate' : 'conflict';
       } else {
-        check(++count <= cap, ledger ? 'Use at most 15,000 results.' : 'The current set would exceed 5,000 results.');
+        check(++count <= cap, 'The current set would exceed 1,000,000 results.');
         kind = 'new';
       }
       incoming.set(key, result);
@@ -262,9 +262,58 @@ const Intake = (() => {
   // Parse complete logical records, including newlines and doubled quotes
   // inside quoted fields. No spreadsheet expressions are interpreted.
   function csv(raw) {
-    const text = input(raw);
-    let pos = 0, headers;
-    const rows = [];
+    const state = {rows:[]};
+    csvBatch(input(raw),state);
+    return checkedBatch(state.rows);
+  }
+
+  // A quoted newline is data. Split only outside quotes, even when doubled
+  // quotes, UTF-8 or CRLF straddle file chunks. No partial batch can escape.
+  async function csvFile(file) {
+    check(file.size > 0 && file.size <= maxBytes, 'Choose a non-empty CSV up to 256 MiB.');
+    const decoder = new TextDecoder('utf-8',{fatal:true,ignoreBOM:true});
+    if (!file.stream) return csv(decoder.decode(await file.arrayBuffer()));
+    const reader = file.stream().getReader();
+    const state = {rows:[]};
+    let pending = '', quoted = false, bytes = 0, first = true;
+    try {
+      while (true) {
+        const {value,done} = await reader.read();
+        if (done) break;
+        bytes += value.length;
+        check(bytes <= maxBytes, 'Imports are limited to 256 MiB.');
+        let chunk = decoder.decode(value,{stream:true});
+        if (first && chunk.length) {
+          chunk = chunk.replace(/^\uFEFF/,'');
+          first = false;
+        }
+        // A trailing CR waits for the next character to resolve CRLF.
+        let cut = pending.endsWith('\r') && !quoted && chunk && chunk[0] !== '\n' ? pending.length : 0;
+        for (let i = 0; i < chunk.length; i++) {
+          const ch = chunk[i];
+          if (ch === '"') quoted = !quoted;
+          if (!quoted && (ch === '\n' || (ch === '\r' && i+1 < chunk.length && chunk[i+1] !== '\n')))
+            cut = pending.length + i + 1;
+        }
+        pending += chunk;
+        if (cut) {
+          csvBatch(pending.slice(0,cut),state);
+          pending = pending.slice(cut);
+        }
+        check(pending.length <= 65536, 'A CSV record exceeds the supported field lengths.');
+      }
+      check(bytes === file.size, 'The file changed while reading it.');
+      csvBatch(pending + decoder.decode(),state);
+      return checkedBatch(state.rows);
+    } finally {
+      try { await reader.cancel(); } catch {}
+      reader.releaseLock();
+    }
+  }
+
+  function csvBatch(text,state) {
+    let pos = 0, headers = state.headers;
+    const rows = state.rows;
     while (pos < text.length) {
       const fields = [];
       const label = 'CSV record ' + (headers ? rows.length + 2 : 1) + '. ';
@@ -307,7 +356,7 @@ const Intake = (() => {
         headers = fields;
       } else {
         check(fields.length === headers.length, label + 'Column count differs from the header.');
-        check(rows.length < maxRows, 'Use at most 5,000 results per import.');
+        check(rows.length < maxRows, 'Use at most 1,000,000 results per import.');
         const rawRow = {};
         headers.forEach((name, i) => { rawRow[name] = fields[i]; });
         try {
@@ -317,7 +366,7 @@ const Intake = (() => {
         }
       }
     }
-    return checkedBatch(rows);
+    state.headers = headers;
   }
 
   // This reader accepts the JSON subset used below. Ordinary JSON.parse on
@@ -543,5 +592,5 @@ const Intake = (() => {
     return alias;
   }
 
-  return Object.freeze({ csv, fhir, row, stage, analyze, patient, calendar, template });
+  return Object.freeze({ csv, csvFile, fhir, row, stage, analyze, patient, calendar, template });
 })();

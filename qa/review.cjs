@@ -212,7 +212,7 @@ async function run() {
   const openFlat=async (kind,text,counts)=>{
     const before=json(app.data);
     Array.from(d.querySelectorAll('#dashboard button')).find(b=>b.textContent.trim()==='Add data').click();
-    const methods=all('details').find(el=>el.querySelector('summary')?.textContent==='More ways to add data');
+    const methods=all('details').find(el=>el.querySelector('summary')?.textContent==='Advanced options');
     assert(methods && !methods.open);
     methods.querySelector('summary').click();
     click(kind);

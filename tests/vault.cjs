@@ -8,7 +8,7 @@ const { randomBytes, webcrypto, createCipheriv, pbkdf2Sync } = require('node:cry
 const source = ['import','vault','ledger','withdraw','metrics','insights','catalog','dimensions','care','episodes','treatments']
   .map(name => fs.readFileSync('src/'+name+'.js','utf8')).join('\n;\n');
 const run = crypto => vm.runInNewContext("'use strict';\n" + source + '\n({Intake,Vault});',
-  {crypto, TextEncoder, TextDecoder, atob, btoa}, {codeGeneration: {strings:false, wasm:false}});
+  {crypto, TextEncoder, TextDecoder, atob, btoa, CompressionStream, DecompressionStream}, {codeGeneration: {strings:false, wasm:false}});
 const {Intake, Vault} = run(webcrypto);
 
 const token = () => randomBytes(12).toString('hex');
@@ -205,6 +205,25 @@ async function test() {
     await assert.rejects(Vault.open(invalid, password), {message: failed});
   }
 
+  const window = {issuer:'Invented clinic',from:'',through:'2025-01-31'};
+  const large = {...record, patient:alias, exports:[window],
+    rows:Array.from({length:5200},(_,i)=>({...result,panel:String(i),note:'Z'.repeat(850)})), history:[]};
+  const zipped = await Vault.seal(large,password);
+  assert.equal(JSON.parse(zipped).format,'lhv-2');
+  assert(zipped.length < 4*1024*1024);
+  assert(!zipped.includes(window.issuer));
+  assert.equal(JSON.stringify(await Vault.open(zipped,password)),JSON.stringify(Vault.record(large)));
+  await assert.rejects(Vault.open(zipped.replace('lhv-2','lhv-1'),password), {message:failed});
+  await assert.rejects(Vault.open(zipped,token()), {message:failed});
+  for (const bad of [{issuer:' '},{from:'2025-02-01'},{through:'2025-02-29'},{extra:true}])
+    assert.throws(()=>Vault.record({...record,patient:alias,exports:[{...window,...bad}]}));
+  // Check the decompressed bound without allocating a full-size expansion.
+  const noGzip=vm.runInNewContext(source+'\n;Vault',{crypto:webcrypto,TextEncoder,TextDecoder,atob,btoa});
+  await assert.rejects(noGzip.open(zipped,password),/gzip support/);
+  await assert.rejects(noGzip.open(zipped,token()),{message:failed});
+  const smaller = vm.runInNewContext(source.replace('maxData = 512 *','maxData = 1 *')+'\n;Vault',
+    {crypto:webcrypto,TextEncoder,TextDecoder,atob,btoa,CompressionStream,DecompressionStream});
+  await assert.rejects(smaller.open(zipped,password),{message:failed});
   const fixture = fixtureMaker(password);
   await savedChoices(password,fixture);
   assert.equal(JSON.stringify(await Vault.open(fixture(before), password)), before);

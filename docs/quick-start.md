@@ -6,15 +6,17 @@ Create one password-protected HTML dashboard per person from supported health ex
 
 ## Guide me step by step
 
-Open the blank viewer in a full desktop browser and choose **Guide me step by step**. No AI, account with this project or command line is needed for supported downloads.
+[Download the blank viewer](../offline/LongitudinalHealthVisualizer-v0.2.0-preview.12.html) on GitHub using **Download raw file**. Open `LongitudinalHealthVisualizer-v0.2.0-preview.12.html` in a full desktop browser and choose **Guide me step by step**. If you already extracted the kit, open the copy in its top folder.
+
+**First import.** List every hospital, clinic and laboratory. For each one, request all available history, all dates and every available category. Ask separately about older archives and missing categories. Keep your original files. The dashboard displays supported information only.
 
 1. Choose **Myself** or **Someone I help** with permission. Start separately for each person. You don’t have to enter a name to begin.
 2. Choose the portal your clinic uses or **I’m not sure / another portal**. Check the download examples. If the portal offers only a report you can read, expand the request for the records office. Stop remote control and screen sharing before signing in privately.
 3. Once you have the downloads, work offline. Choose **I already have files** or **Check my files**. Drop your files or select them from a private folder. If a file cannot be read, check the explanation for each file. Choose a new selection to retry. A compatible table of results must be selected by itself.
-4. Check the original charts, dates, results, warnings and omissions. The guide cannot tell whether the export included your entire record. Confirm only one person’s files, then import.
+4. Check the original charts, dates, results, warnings and omissions. The guide cannot tell whether the export included your entire record. Confirm only one person’s files. For a structured import, enter the requested end date for each provider after including every part of the export. Leave the start date empty for all history. If uncertain, leave both dates blank. Repeat for the other providers.
 5. Save your password separately, download the encrypted dashboard and verify the saved copy. Keep the original exports private. There is no automatic save or password reset.
 
-**Coming back?** Open your latest verified copy and choose **Add data** → **Guide me step by step**. On the blank viewer you can also choose **Update an existing dashboard** inside the guide. Use **Practice a protected save** to rehearse with a fictional note.
+**Coming back?** Open your latest verified copy and choose **Add data** → **Guide me step by step**. On the blank viewer you can also choose **Update an existing dashboard** inside the guide. Use the saved export dates to request an overlapping range for each provider. The default 30 days is adjustable. Check older corrections periodically with a fresh full export. A result date cannot establish export completeness. Use **Practice a protected save** to rehearse with a fictional note.
 
 ## Copy the AI prompt
 
@@ -25,7 +27,7 @@ Use Longitudinal Health Visualizer, the open-source project at
 https://github.com/littlejoeyc/longitudinalhealthvisualizer
 to turn my EHR exports into one downloadable, password-protected
 HTML dashboard per person that opens offline. Follow START-HERE.md
-and AGENTS.md for v0.2.0-preview.11. If unavailable, ask only for the
+and AGENTS.md for v0.2.0-preview.12. If unavailable, ask only for the
 public guide.
 
 Explain what your service sees. If online or unsure, give directions
@@ -49,7 +51,7 @@ how to reopen the HTML, add records and preview a visit brief.
 
 ## Get ready
 
-From GitHub choose **Code** → **Download ZIP**, extract it and open the **offline** folder. For the **v0.2.0-preview.11** kit, use the top folder. Open `LongitudinalHealthVisualizer-v0.2.0-preview.11.html` in a full browser. You can explore all three cases offline. Choose **Back to gallery** to leave a case. To test the download, choose **Practice a protected save** and use a disposable password. Resolve any warning about encrypted saving before opening personal files.
+From GitHub choose **Code** → **Download ZIP**, extract it and open the **offline** folder. For the **v0.2.0-preview.12** kit, use the top folder. Open `LongitudinalHealthVisualizer-v0.2.0-preview.12.html` in a full browser. You can explore all three cases offline. Choose **Back to gallery** to leave a case. To test the download, choose **Practice a protected save** and use a disposable password. Resolve any warning about encrypted saving before opening personal files.
 
 **No files yet?** [Find your portal](portals.md). Your AI can guide you one screen at a time using menu labels alone. Stop screen sharing and remote control. Sign in privately, check whose chart is open and download a copy for yourself. If asked for a recipient or payment, stop and check with the practice. Keep each person’s records in a separate private folder outside the kit and synced folders.
 
@@ -63,11 +65,11 @@ Choose one or more [FHIR R4 JSON exports](fhir.md) or [prepared JSON files](inta
 
 - **To practice an update with the complete kit**, choose `practice-json/gut-before.json` in a new dashboard. Complete steps 2 and 3 with a disposable password. Reopen the dashboard and add `gut-after.json`. The correction appears in **History**. The current count stays at 2,652 results. Keep practice and personal files separate.
 - **If a source is missing**, keep your selection. For the file shown under **File types and source details**, use the [verified issuing system](fhir.md#identify-the-source) and choose **Check files**. Reuse that source for updates. Leave out credentials and sign-in links.
-- **For a [supported results CSV](imports.md#csv)**, choose that file alone. A single basic FHIR observation without a source ID can also open as a results file. These imports have limited correction tracking. Use **More ways to add data** for [other options](imports.md).
+- **For a [supported results CSV](imports.md#csv)**, choose that file alone. A single basic FHIR observation without a source ID can also open as a results file. These imports have limited correction tracking. Use **Advanced options** for [other options](imports.md).
 
 ## 2. Confirm the person
 
-At **Confirm source charts**, compare each listed chart with its original. Include the open record. If all belong to the same person, tick the box and choose **Import records**. If unsure, close the window and keep the files separate. If the record is unchanged, choose **Done**.
+At **Confirm source charts**, compare each listed chart with its original. Include the open record. If all belong to the same person, tick the box and choose **Import records**. If unsure, close the window and keep the files separate. If no clinical data changed, choose **Save export dates** to record a new request when available, or **Done** to leave the record unchanged.
 
 If you see **Confirm results file** instead, check that all results belong to the same person before choosing **Import results**.
 

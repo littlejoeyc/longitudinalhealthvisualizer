@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "release": "v0.2.0-preview.11",
-  "reviewed": "2026-12-18",
+  "release": "v0.2.0-preview.12",
+  "reviewed": "2026-12-19",
   "scope": "US portal navigation examples. No live chart tests. Check local wording first.",
   "selection": {
     "url": "https://healthit.gov/data/data-briefs/office-based-physician-electronic-health-record-adoption-2008-2024/",
@@ -25,10 +25,10 @@
         "MyChart"
       ],
       "prerequisite": "Choose the correct organization and open the intended chart.",
-      "app": "For a lab, open Test Results and choose the dated result. Some organizations open the browser for visit records.",
-      "browser": "For a lab, look for Compare result trends. For visits, try Menu → Document Center → Visit Records.",
-      "next": "Save the trend PDF, or select the visits or date range and preview the summary.",
-      "expected": "A trend covers one test. A visit download can include several summaries.",
+      "app": "In MyChart, look for Document Center. Visit Records may open your browser.",
+      "browser": "For a complete copy, check for a medical record request. One organization uses Menu → Sharing → Request Medical Record Release. Request all dates for yourself.",
+      "next": "For the available summaries, try Menu → Document Center → Visit Records → All Visits. Preview, request the download, then check Requested Records.",
+      "expected": "All Visits can provide visit summaries and a short health summary in a ZIP. Compare with your full request. A test trend PDF covers only one test.",
       "formats": [
         "PDF",
         "ZIP for some visit downloads"
@@ -36,16 +36,10 @@
       "pending": "For a visit download, check Requested Records if available. A formal record request can take longer.",
       "stop": "Back out of Share Everywhere or any recipient form.",
       "fallback": "Ask the organization for the missing time period, corrections or a computer-readable copy.",
-      "short": "Under Test Results, select a test, compare its trends and download the PDF. For visits, try Menu → Document Center → Visit Records, then check Requested Records.",
-      "reviewed": "2026-12-18",
+      "short": "Ask for the complete chart for yourself. Some sites use Menu → Sharing → Request Medical Record Release. For summaries, use Document Center → Visit Records → All Visits, download and check Requested Records.",
+      "reviewed": "2026-12-19",
       "liveTested": false,
       "sources": [
-        {
-          "type": "vendor",
-          "label": "Epic trend help",
-          "url": "https://www.mychart.org/l/en-us/help/download-results/",
-          "evidence": "public page or document"
-        },
         {
           "type": "vendor",
           "label": "Epic record requests",
@@ -54,11 +48,24 @@
         },
         {
           "type": "practice",
+          "label": "University of Rochester record requests",
+          "url": "https://www.urmc.rochester.edu/medical-records/request-medical-records",
+          "evidence": "public page or document"
+        },
+        {
+          "type": "practice",
           "label": "Austin Regional Clinic visit example",
           "url": "https://www.austinregionalclinic.com/patient-guide/mychart-tips/download-visit-and-health-summaries",
           "evidence": "public page or document"
+        },
+        {
+          "type": "vendor",
+          "label": "Epic trend help",
+          "url": "https://www.mychart.org/l/en-us/help/download-results/",
+          "evidence": "public page or document"
         }
-      ]
+      ],
+      "update": "Under Visit Records, choose Date Range, select the overlapping period and check Requested Records. Ask for corrections and results outside those visits."
     },
     {
       "id": 2,
@@ -70,17 +77,17 @@
       ],
       "prerequisite": "Select the facility where the care took place. Similar portal names can belong to different systems.",
       "app": "In MHealth, check the organization and look for the record. Use its website if download controls are missing.",
-      "browser": "One facility uses Health Record → Health Summary.",
-      "next": "Choose Download Health Summary if offered. Set any archive password yourself.",
-      "expected": "The facility example puts a readable summary inside a protected archive. Extracted files can be unprotected.",
+      "browser": "Ask the facility’s records office for all dates. To check the available summary, try Health Record → Health Summary.",
+      "next": "If offered, choose Create New Health Summary to refresh it, then Download Health Summary. Set any archive password yourself.",
+      "expected": "One facility supplies a protected ZIP with an HTML summary. Keep extracted copies private and check the full record separately.",
       "formats": [
         "ZIP with an HTML summary in the facility example"
       ],
       "pending": "Check the browser download list. For delayed records, use the status instructions from the facility.",
       "stop": "Stop if the facility is missing or the only option is Send Health Summary.",
       "fallback": "Ask the facility’s records team for access or for the individual lab reports.",
-      "short": "Choose the facility. On its website, try Health Record → Health Summary → Download Health Summary. A protected ZIP may hold an HTML summary. Keep the password private.",
-      "reviewed": "2026-12-18",
+      "short": "Request all dates from each facility. For a current summary try Health Record → Health Summary → Create New Health Summary → Download Health Summary. A protected ZIP can contain only a summary.",
+      "reviewed": "2026-12-19",
       "liveTested": false,
       "sources": [
         {
@@ -91,11 +98,12 @@
         },
         {
           "type": "practice",
-          "label": "Willis Knighton summary example, pp. 1–2",
+          "label": "Willis Knighton summary example, pp. 1–4",
           "url": "https://www.wkhs.com/docs/willisknightonhealthlibraries/patient-portal/quick-tips/health-summary.pdf",
           "evidence": "indexed public text"
         }
-      ]
+      ],
+      "update": "Refresh the summary and check recent visits. If dates cannot be selected, request the update period from the facility."
     },
     {
       "id": 3,
@@ -106,18 +114,18 @@
         "eCW"
       ],
       "prerequisite": "Confirm the practice and profile. PHR means personal health record.",
-      "app": "One practice uses My Records → PHR. Set dates and choose View.",
-      "browser": "At the same practice, open Medical Records → Personal Health Record. Enter dates and use Submit to display the report.",
-      "next": "Look above the report for a local PDF download.",
-      "expected": "The selected period should be visible. Look for the individual results you need.",
+      "app": "One practice uses My Records → PHR. Choose the earliest date through today and tap View. Cancel any email draft.",
+      "browser": "At one practice, use Medical Records → Personal Health Record. Enter the earliest date through today, then Submit to view.",
+      "next": "Check the dates above the report. Save the PDF privately as a reference and ask for a structured copy for import.",
+      "expected": "This example documents results in a PDF. Ask the practice for the rest of the chart, including older and corrected records.",
       "formats": [
         "PDF in the practice example"
       ],
       "pending": "Check the browser download list. Ask the practice about any unreleased results.",
       "stop": "An app download can open an email draft. Cancel without sending or keeping an attachment in drafts.",
       "fallback": "Try the practice website or ask the office for a readable copy.",
-      "short": "Try My Records → PHR in the app, set dates and tap View. If email opens, cancel. In a browser try Medical Records → Personal Health Record, choose dates and look for a PDF.",
-      "reviewed": "2026-12-18",
+      "short": "Try Medical Records → Personal Health Record in the browser. Set the widest dates, submit and check the report. Ask for the complete electronic record if you only see a lab PDF.",
+      "reviewed": "2026-12-19",
       "liveTested": false,
       "sources": [
         {
@@ -132,7 +140,8 @@
           "url": "https://www.datocms-assets.com/13812/1724443832-accessing-sharing-lab-results-web-portal-v4.pdf",
           "evidence": "public page or document"
         }
-      ]
+      ],
+      "update": "Change the From and To dates to the update period. Check for late results and request a structured update."
     },
     {
       "id": 4,
@@ -144,17 +153,17 @@
       ],
       "prerequisite": "Choose the practice. Each practice can show different periods of care.",
       "app": "Look for the results in athenaPatient. If the download control is absent, open the practice’s web portal.",
-      "browser": "One practice uses My Health → Health Records.",
-      "next": "Select the dates and documents you need, preview them if possible and choose the option to save a copy.",
-      "expected": "Check that the preview includes the requested period and the right practice.",
+      "browser": "In the practice portal, try My Health → Health Records.",
+      "next": "Select the earliest date through today. Choose Download for yourself. If the period is limited, repeat for consecutive ranges and check for gaps.",
+      "expected": "Check the practice name, date coverage and categories before import. Request missing categories from that practice.",
       "formats": [
         "Check the offered format before saving"
       ],
       "pending": "Check the browser download list. For an incomplete period, ask the practice about release timing.",
       "stop": "Back out of email, exchange or connection to another app.",
       "fallback": "Ask the practice for older records or an electronic copy in a format you can read.",
-      "short": "Choose the practice. In its web portal look for My Health → Health Records. Set dates and choose a download for yourself. Try the browser if the app only displays results.",
-      "reviewed": "2026-12-18",
+      "short": "In each practice portal try My Health → Health Records. Choose the widest date range and Download. Repeat for missing periods or ask for a complete copy.",
+      "reviewed": "2026-12-19",
       "liveTested": false,
       "sources": [
         {
@@ -169,7 +178,8 @@
           "url": "https://www.herself-health.com/athena-resources",
           "evidence": "public page or document"
         }
-      ]
+      ],
+      "update": "Return to Health Records and change the date range to the update period for this practice. Download and check newly released results."
     },
     {
       "id": 5,
@@ -180,11 +190,11 @@
         "HealtheLife",
         "My HealtheLife"
       ],
-      "prerequisite": "Switch to the right profile before selecting a visit.",
+      "prerequisite": "Check the selected profile and healthcare organization.",
       "app": "If a local download is unavailable in the app, open the organization’s web portal.",
-      "browser": "Look under Share Record for Download. An older HealtheLife example uses Health Record → View and Download.",
-      "next": "Select Single visit and choose the visit, or select Entire record if needed. Confirm Download.",
-      "expected": "Oracle describes both a readable file and a structured file. A local visit summary may cover only discharged visits.",
+      "browser": "Try Share Record → Download → Entire record. Confirm Download.",
+      "next": "Keep both XML and PDF. Older HealtheLife installations may instead offer Health Record → View and Download for individual discharged visits.",
+      "expected": "Check the dates and contents of the XML and PDF. A discharge summary can omit other encounters. Ask about older or pending material.",
       "formats": [
         "PDF",
         "XML"
@@ -192,8 +202,8 @@
       "pending": "Look in browser downloads. If the visit is still open, ask the facility when the summary will be released.",
       "stop": "Leave Send untouched. Stop if you cannot verify which profile the download covers.",
       "fallback": "Ask the facility for the individual reports or periods missing from the summary.",
-      "short": "Check the profile. Try Share Record → Download for one visit or the entire record. Look for PDF and XML. In older HealtheLife portals try Health Record → View and Download.",
-      "reviewed": "2026-12-18",
+      "short": "Try Share Record → Download → Entire record. Keep XML and PDF. If Health Record → View and Download lists only discharge summaries, request the full chart.",
+      "reviewed": "2026-12-19",
       "liveTested": false,
       "sources": [
         {
@@ -208,7 +218,8 @@
           "url": "https://www.stonybrookmedicine.edu/sites/default/files/HOW%20TO%20NAVIGATE%20THE%20PORTAL_v3.pdf",
           "evidence": "public page or document"
         }
-      ]
+      ],
+      "update": "If there is no date filter, choose Entire record again or ask for the update period. Single visit can miss changes elsewhere."
     },
     {
       "id": 6,
@@ -220,18 +231,18 @@
       ],
       "prerequisite": "Check the practice, person and date of the chart version.",
       "app": "Use the web portal if the chart download menu is missing in the app.",
-      "browser": "In Enterprise 5.2, open My Chart → View My Chart and find the menu for downloading or sending.",
-      "next": "Choose the chart revision for the visit. Download My Data saves a PDF. Save CCDA provides the structured option.",
-      "expected": "Check the visit date in the saved file. A chart revision date may differ from the collection day.",
+      "browser": "In Enterprise 5.2, try My Chart → Request Health Record. Check the person and practice, choose Chart Date → All and submit the request yourself.",
+      "next": "For an available chart, use My Chart → View My Chart → Download and send my chart. Check the revision date, then choose Save CCDA for XML or Download My Data for PDF.",
+      "expected": "A visit revision may cover less than the full request. Compare dates and categories. The revision date may differ from the collection date.",
       "formats": [
         "PDF",
         "C-CDA XML"
       ],
       "pending": "For a requested copy, look for the submission confirmation and follow the practice’s delivery instructions.",
       "stop": "Stop if the next screen asks for a provider or destination address.",
-      "fallback": "If no chart appears, look under My Chart for Request Health Record. Review the practice, person and dates before making a request yourself.",
-      "short": "Under My Chart → View My Chart, open the download menu. Choose the visit and try Download My Data for PDF or Save CCDA for XML. If no chart appears, look for Request Health Record.",
-      "reviewed": "2026-12-18",
+      "fallback": "Ask the practice for a complete electronic copy if the request menu is unavailable.",
+      "short": "Try My Chart → Request Health Record → Chart Date → All and check the practice before submitting. For a chart download, look under View My Chart for Save CCDA or Download My Data.",
+      "reviewed": "2026-12-19",
       "liveTested": false,
       "sources": [
         {
@@ -240,7 +251,8 @@
           "url": "https://www.nextmd.com/Help/en-US/NextMDPatientUserGuide.pdf#page=69",
           "evidence": "public page or document"
         }
-      ]
+      ],
+      "update": "Under Request Health Record, choose Chart Date → Custom and enter the overlapping period. Check the request confirmation."
     },
     {
       "id": 7,
@@ -252,16 +264,16 @@
       "prerequisite": "Confirm the current portal directly with the practice. Patient Fusion has closed.",
       "app": "Use the replacement app only after the practice confirms it.",
       "browser": "The former Patient Fusion website explains the change. It no longer provides chart sign-in.",
-      "next": "If the practice uses FollowMyHealth and you have access, continue to route 8.",
-      "expected": "You may need a practice invitation or help reconnecting a profile.",
+      "next": "If your practice uses FollowMyHealth, use route 8. Request a full copy from the practice if prior records are missing.",
+      "expected": "Confirm that the replacement portal includes care from before the switch. Ask the office for any missing years.",
       "formats": [
         "No download from the closed service"
       ],
       "pending": "Ask the practice about a missing invitation or a pending records request.",
       "stop": "Do not enter credentials into a page claiming to restore your former account.",
       "fallback": "If the practice uses a different portal, ask for its name and an electronic copy.",
-      "short": "Patient Fusion has closed. Confirm the current portal with the practice. If it offers FollowMyHealth, use its verified invitation and route 8. Otherwise request a copy from the office.",
-      "reviewed": "2026-12-18",
+      "short": "Patient Fusion has closed. Verify the current portal with the practice. If it offers FollowMyHealth use route 8. Ask the office for all dates, including care before the switch.",
+      "reviewed": "2026-12-19",
       "liveTested": false,
       "sources": [
         {
@@ -270,7 +282,8 @@
           "url": "https://www.patientfusion.com/",
           "evidence": "public page or document"
         }
-      ]
+      ],
+      "update": "Use the current portal or ask the records office for updates. Include any gap around the portal change."
     },
     {
       "id": 8,
@@ -281,21 +294,21 @@
         "FollowMyHealth",
         "FMH"
       ],
-      "prerequisite": "Confirm that the practice uses FollowMyHealth and that the intended profile is connected.",
-      "app": "Use the browser if you cannot find the export options in the app.",
-      "browser": "In My Health → Summary, the Send menu includes Export Clinical Documents.",
-      "next": "Choose local download before continuing. Filter the dates and select the documents to save.",
-      "expected": "Look for a list of available documents and an option to save them on your device.",
+      "prerequisite": "Check the connected profile and providers. The full export requires the patient or someone authorized with full access.",
+      "app": "Use the browser for the full export. The vendor documents this option on the web only.",
+      "browser": "Choose My Health → Summary → Send → Export All My Data. Request the export if none is ready.",
+      "next": "Return to the same menu to download the file to your device. Do not transmit it. Check the creation date of an existing file.",
+      "expected": "This export covers data held in FollowMyHealth, including personal entries and connected sources. Check for missing providers and unsupported formats.",
       "formats": [
-        "HTML",
-        "CCD XML",
+        "Full export contents may need preparation",
+        "HTML or CCD XML for clinical documents",
         "ZIP for grouped documents"
       ],
-      "pending": "For a separate full export, check Export All My Data for processing status and the download deadline.",
+      "pending": "Check Export All My Data for progress. The vendor guide gives 48 hours from file creation to download it.",
       "stop": "Cancel if a recipient, email address or transfer is required. Opening a menu never authorizes sending.",
       "fallback": "Ask the practice for the missing reports if the list is empty.",
-      "short": "In a browser, try My Health → Summary → Send → Export Clinical Documents. Continue only with a local download. Pick dates and documents, then HTML or CCD XML. Check the deadline for a full export.",
-      "reviewed": "2026-12-18",
+      "short": "In a browser with full access, try My Health → Summary → Send → Export All My Data. Check status there and download within 48 hours of generation. Use local download only.",
+      "reviewed": "2026-12-19",
       "liveTested": false,
       "sources": [
         {
@@ -304,7 +317,8 @@
           "url": "https://userguide.followmyhealth.com/#page=132",
           "evidence": "public page or document"
         }
-      ]
+      ],
+      "update": "For documents, choose Summary → Send → Export Clinical Documents → Download to this computer or an external storage device. Continue, set Date Range, apply, select the documents and download as CCD XML if offered. Recheck other changes separately."
     },
     {
       "id": 9,
@@ -316,8 +330,8 @@
       ],
       "prerequisite": "Open the practice’s portal. The practice controls what it releases.",
       "app": "In APPatient, look for the result or visit note. Use the practice website if the item is missing.",
-      "browser": "One practice shows Tests & Results and visit notes.",
-      "next": "Select the report date. Use a local download or print option only if offered and the destination is private.",
+      "browser": "Ask the practice for a complete electronic copy covering all dates. Check the available visit notes and Tests & Results in its portal.",
+      "next": "Compare the portal reports with the export. Use a local download only if offered. Ask for structured files if the portal allows viewing only.",
       "expected": "You may see a report without a way to save it. The guides confirm viewing only.",
       "formats": [
         "No download format confirmed"
@@ -325,15 +339,15 @@
       "pending": "Check the dated results or visit notes. Ask when the practice expects to release a missing report.",
       "stop": "Do not use Compose or any sharing control to try to download a report.",
       "fallback": "Ask the office for a readable electronic copy.",
-      "short": "Look in Tests & Results or visit notes and choose the report date. The guides confirm viewing only. If the practice offers no local download or private print option, ask for a copy.",
-      "reviewed": "2026-12-18",
+      "short": "Ask for the complete record from the practice. Check Tests & Results and visit notes for omissions. The reviewed guides confirm viewing only.",
+      "reviewed": "2026-12-19",
       "liveTested": false,
       "sources": [
         {
           "type": "vendor",
           "label": "ModMed overview",
           "url": "https://www.modmed.com/what-we-do/patient-communication/patient-portal/",
-          "evidence": "public page or document"
+          "evidence": "indexed public text"
         },
         {
           "type": "practice",
@@ -341,7 +355,8 @@
           "url": "https://www.aoaortho.com/wp-content/uploads/2024/05/Guide-to-Patient-Portal-1.pdf",
           "evidence": "public page or document"
         }
-      ]
+      ],
+      "update": "Request the new date range from the practice and compare the latest released results with the update."
     },
     {
       "id": 10,
@@ -353,9 +368,9 @@
       ],
       "prerequisite": "Select the right profile, especially if several people use the same login.",
       "app": "Try the practice’s web portal if the mobile screen has no download controls.",
-      "browser": "An older Greenway guide shows My Health → Summary and a Blue Button option.",
-      "next": "Look for the download control. If you need a single visit, select that visit first.",
-      "expected": "Check whether the saved copy covers one visit or a broader period.",
+      "browser": "In the older Greenway guide, open My Health → Summary and choose the Blue Button for the record.",
+      "next": "Save the XML if available and a readable PDF for comparison. Avoid narrowing to a single visit for the first download.",
+      "expected": "Check the dates and categories in the summary. Ask the practice for the full chart if any years or records are missing.",
       "formats": [
         "PDF",
         "XML in the older guide"
@@ -363,8 +378,8 @@
       "pending": "Check browser downloads. For a pending report, ask the practice about its release schedule.",
       "stop": "Back out of Send Health Record or any request for an address.",
       "fallback": "If the Blue Button is missing, ask the practice how to get a copy from its current system.",
-      "short": "Try My Health → Summary. Look for the Blue Button download for a summary or one visit. Older versions offered PDF or XML. Ask the practice if the button is missing.",
-      "reviewed": "2026-12-18",
+      "short": "Try My Health → Summary → Blue Button for the record. Keep XML and PDF if available. Check the dates and request any missing history.",
+      "reviewed": "2026-12-19",
       "liveTested": false,
       "sources": [
         {
@@ -373,7 +388,8 @@
           "url": "https://theheartcenterofmemphis.com/images/PatientPortalInstructionsforPatients.pdf#page=20",
           "evidence": "public page or document"
         }
-      ]
+      ],
+      "update": "If there is no date range, refresh the summary or request the update period. A single visit can omit other changes."
     }
   ]
 }

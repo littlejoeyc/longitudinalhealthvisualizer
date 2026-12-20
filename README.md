@@ -2,11 +2,11 @@
 
 ## Guide me step by step
 
-**[Read the V13 guide](START-HERE.md)** to find your portal export, check your files and save one password-protected dashboard per person. No AI account is required.
+**[Read the V14 guide](START-HERE.md)** to start with all available history from each provider. Keep one encrypted dashboard per person. No AI account is required.
 
-1. [Get the offline viewer](offline/LongitudinalHealthVisualizer-v0.2.0-preview.11.html) and choose **Download raw file**.
+1. [Download the blank viewer](offline/LongitudinalHealthVisualizer-v0.2.0-preview.12.html) and choose **Download raw file**.
 2. Open it in a desktop browser and choose **Guide me step by step**.
-3. Try **Practice a protected save** with a fictional note or use your own supported files offline.
+3. Import your exports offline. Later, reopen the verified copy and choose **Add data** for an overlapping date range.
 
 [Explore three fictional dashboards](https://longitudinal-health-visualizer.pages.dev/) in the read-only gallery.
 
@@ -19,7 +19,7 @@ Use Longitudinal Health Visualizer, the open-source project at
 https://github.com/littlejoeyc/longitudinalhealthvisualizer
 to turn my EHR exports into one downloadable, password-protected
 HTML dashboard per person that opens offline. Follow START-HERE.md
-and AGENTS.md for v0.2.0-preview.11. If unavailable, ask only for the
+and AGENTS.md for v0.2.0-preview.12. If unavailable, ask only for the
 public guide.
 
 Explain what your service sees. If online or unsure, give directions
@@ -59,13 +59,13 @@ Open the blank viewer in a full desktop browser and choose **Guide me step by st
 
 [LOINC notice and terms](https://loinc.org/kb/license#:~:text=This%20material%20contains%20content%20from%20LOINC) · [File support](docs/imports.md)
 
-**Choose the right file.** Supported FHIR R4 JSON and prepared packages open under **EHR files**. For the viewer’s CSV template use the results CSV option. A trusted local helper can prepare supported CDA XML, XDM ZIP or HL7 ORU files. Read a PDF or photo alongside the viewer and enter only clear results manually. Do not rename a file to change its format.
+**Choose the right file.** Supported FHIR R4 JSON and prepared packages open under **EHR files**. For the viewer’s CSV template use the results CSV option. A trusted local helper can prepare supported CDA XML, XDM ZIP or HL7 ORU files. For PDFs and photos, request structured records. A ZIP containing only supported JSON can be read directly. Do not rename a file to change its format.
 
-**Only have this GitHub page?** Open the [blank viewer](offline/LongitudinalHealthVisualizer-v0.2.0-preview.11.html) and choose **Download raw file**. Or choose **Code** → **Download ZIP**, extract the ZIP and open the `offline` folder. It contains the same ready-to-use viewer and [guide](offline/START-HERE.html). No build or AI account is required. [LOINC notice and terms](https://loinc.org/kb/license#:~:text=This%20material%20contains%20content%20from%20LOINC)
+**Only have this GitHub page?** Open the [blank viewer](offline/LongitudinalHealthVisualizer-v0.2.0-preview.12.html) and choose **Download raw file**. Or choose **Code** → **Download ZIP**, extract the ZIP and open the `offline` folder. It contains the same ready-to-use viewer and [guide](offline/START-HERE.html). No build or AI account is required. [LOINC notice and terms](https://loinc.org/kb/license#:~:text=This%20material%20contains%20content%20from%20LOINC)
 
-**Check the version before starting.** Match the viewer, guide and prompt to v0.2.0-preview.11. If a published kit shows a different number, use the files linked above together. For an unchanging link, open this README on GitHub and press the Y key to pin the commit before following the links. Keep earlier working copies until the new save reopens correctly.
+**Check the version before starting.** Match the viewer, guide and prompt to v0.2.0-preview.12. If a published kit shows a different number, use the files linked above together. For an unchanging link, open this README on GitHub and press the Y key to pin the commit before following the links. Keep earlier working copies until the new save reopens correctly.
 
-In the **v0.2.0-preview.11** kit, both files are also at the top level. Open `LongitudinalHealthVisualizer-v0.2.0-preview.11.html` in a full desktop browser. Keep your exports and dashboards separate from the software.
+In the **v0.2.0-preview.12** kit, both files are also at the top level. Open `LongitudinalHealthVisualizer-v0.2.0-preview.12.html` in a full desktop browser. Keep your exports and dashboards separate from the software.
 
 1. **Get your exports.** Stop screen sharing and remote control. Sign in privately to your provider’s usual portal. Check whose chart is open and download a copy for yourself. Your AI can walk you through the [portal menus](docs/portals.md) using just their labels. Keep each person’s files in a separate private folder outside GitHub, the kit and synced folders.
 2. **Import files.** In the offline viewer, choose **Use your files**, then **Import medical records** → **EHR files**. Select one or more [FHIR JSON exports](docs/fhir.md) or [prepared files](docs/intake.md) for one person. The viewer checks them automatically. If a source is missing, use the [verified issuing system](docs/fhir.md#identify-the-source) for the file shown and choose **Check files**. For [other formats](docs/imports.md), a trusted, fully local [AI assistant](docs/local-agent.md) can identify and prepare supported files. Keep original reports.
@@ -92,7 +92,7 @@ With the full kit, to [practice an update](docs/intake.md#try-the-whole-update-w
 | What happened around a visit? | Start in **Care timeline**. [Compare visits](docs/episodes.md) distinguishes linked readings from nearby dates. [Treatment dates](docs/treatments.md) show timing alone. |
 | What’s missing? | Check the source notices and add a **Missing report** or **Question** in **Clinical Notes**. |
 | What should I take to an appointment? | In **Prepare for Visit**, choose **Review one-page brief**. Check the full preview before **Download one-page brief**. For a longer selection use **Print brief** → **Download summary**. |
-| What if I have a different format? | See [supported imports](docs/imports.md), [clinical documents](docs/documents.md) and [local preparation](docs/local-agent.md). For paper or a question only, open **More ways to add data** and use **Manual** or **Note**. |
+| What if I have a different format? | See [supported imports](docs/imports.md), [clinical documents](docs/documents.md) and [local preparation](docs/local-agent.md). For paper or a question only, open **Advanced options** and use **Manual** or **Note**. |
 
 For a new viewer version, keep the previous verified dashboard and test a copy first. Check dates, counts, history, links and saved choices after saving and reopening. Keep the matching viewer with any `.lhv` files. Avoid reimporting the same reports through different routes.
 

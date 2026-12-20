@@ -100,6 +100,22 @@ const Episodes = (() => {
       const exact = eligible(row);
       return {row, exact, day:day(row.date), time:stamp(row), seen:0};
     }).sort((a,b) => a.day-b.day);
+    // Keep visit links independent of collection dates, even for records
+    // outside the requested range. Find each window in the sorted series.
+    const linked = new Map();
+    for (const e of entries) if (e.row._visit) {
+      if (!linked.has(e.row._visit)) linked.set(e.row._visit, []);
+      linked.get(e.row._visit).push(e);
+    }
+    function lowerBound(target) {
+      let lo = 0, hi = entries.length;
+      while (lo < hi) {
+        const mid = Math.floor((lo + hi) / 2);
+        if (entries[mid].day < target) lo = mid + 1;
+        else hi = mid;
+      }
+      return lo;
+    }
     const events = visits.map(visit => {
       const from = visit.start || visit.date;
       const through = visit.end || visit.through || visit.date;
@@ -109,12 +125,10 @@ const Episodes = (() => {
         date !== visit.date || (visit.through && visit.through !== last) ||
         (consistent(v.start,v.end) && v.start.ns > v.end.ns)) throw Error('Check the visit dates and times.');
       const bins = {before:[], during:[], after:[], uncertain:[]};
-      const outside = [];
-      for (const e of entries) {
-        if (e.day < v.a-days || e.day > v.b+days) {
-          if (e.row._visit === visit.id) outside.push(e.row);
-          continue;
-        }
+      const outside = (linked.get(visit.id) || [])
+        .filter(e => e.day < v.a-days || e.day > v.b+days).map(e => e.row);
+      for (let i = lowerBound(v.a-days); i < entries.length && entries[i].day <= v.b+days; i++) {
+        const e = entries[i];
         const phase = classify(e,v);
         bins[phase].push(e);
         ++e.seen;

@@ -1,6 +1,6 @@
 # Help a family bring records together
 
-**v0.2.0-preview.11 · Offline viewer**
+**v0.2.0-preview.12 · Offline viewer**
 
 Use [Longitudinal Health Visualizer on GitHub](https://github.com/littlejoeyc/longitudinalhealthvisualizer) to help turn EHR exports into **one downloadable, password-protected HTML dashboard per person**. The viewer and encrypted record travel together in a file that opens offline.
 
@@ -25,7 +25,7 @@ Use the [portal walkthroughs](portals.md) if needed. Give one action and the exp
 
 ## Prepare the record
 
-Open `LongitudinalHealthVisualizer-v0.2.0-preview.11.html` in a full browser. Resolve any warning about encrypted saving before opening private data. Practice with [two fictional exports](intake.md#try-the-whole-update-with-fiction-first). The read-only `Practice-Gallery.html` is for exploration only.
+Open `LongitudinalHealthVisualizer-v0.2.0-preview.12.html` in a full browser. Resolve any warning about encrypted saving before opening private data. Practice with [two fictional exports](intake.md#try-the-whole-update-with-fiction-first). The read-only `Practice-Gallery.html` is for exploration only.
 
 **In an authorized, fully local setup**, handle format identification, source checks, conversion, labeling, duplicate detection and review of changes for the family. Avoid technical questions when the files or documentation can answer them. Keep an account of missing pages, attachments, unsupported entries and skipped updates. Say what you could verify and what remains unknown. Never claim to have processed a private file from a hosted chat.
 

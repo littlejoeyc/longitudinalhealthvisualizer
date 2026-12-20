@@ -602,6 +602,11 @@ async function combined(){
    assert(dash.hidden && dash.textContent==='');
    click('Import medical records');
    await checkFiles(wrapper('Sodium'),b,a);
+   const windows=[...dialog.querySelectorAll('.guide-window')];
+   assert.equal(windows.length,2);
+   const windowsBySource=new Map(windows.map(node=>[one('bdi',node).textContent,node]));
+   one('.guide-through',windowsBySource.get('Example A')).value='2025-05-31';
+   one('.guide-through',windowsBySource.get('Example B')).value='2025-07-31';
    await importRecords();
    tab('Results');
    assert.equal(rows().length,2);
@@ -649,7 +654,13 @@ async function combined(){
    assert.equal(rows().length,1);
    assert(rows()[0].textContent.includes('135 mmol/L'));
    assert.deepEqual(errors,[]);assert.deepEqual(requests,[]);assert.equal(downloads.length,1);
-   console.log('PASS batch rollback, checked labels, chart confirmation, repeats, conflicts, blocked replay and encrypted history');
+   click('Add data');click('Guide me step by step',dialog);one('.guide-choice',dialog).click();
+   const cards=[...dialog.querySelectorAll('.guide-cards .guide-window')];
+   assert.equal(cards.length,2);
+   const plans=new Map(cards.map(node=>[one('bdi',node).textContent,one('.guide-next',node).textContent]));
+   assert.match(plans.get('Example A'),/2025-05-01/);
+   assert.match(plans.get('Example B'),/2025-07-01/);
+   console.log('PASS batch rollback, checked labels, chart confirmation, repeats, conflicts, blocked replay, independent dates and encrypted history');
  } catch(e) {console.error(dialog.querySelector('[role=alert]:not([hidden])')?.textContent);throw e;}
  finally{dom.window.close();}
 }
@@ -661,7 +672,7 @@ async function guided(width) {
  const entered='Patient/Invented-Guide';
  const data=JSON.stringify({format:'lhv-intake-1',issuer:'Example clinic',patient:entered,
    notes:[],encounters:[],warnings:['Invented omission'],results:[{
-     row:{patient:entered,date:'2025-03-12',test:'Sample',unit:'u',value:'8',source:'Sample clinic'},meta:{id:'sample',lab:true}
+     row:{patient:entered,date:'1961-03-12',test:'Sample',unit:'u',value:'8',source:'Sample clinic'},meta:{id:'sample',lab:true}
    }]});
  const file=new File([data],'fictional-source.json');
  try {
@@ -669,6 +680,7 @@ async function guided(width) {
    assert(!dialog.querySelector('input'));
    assert.equal(d.activeElement,one('h2',dialog));
    assert.match(dialog.textContent,/permission/);
+   assert.match(dialog.textContent,/all available dates/);
    one('.guide-choice:nth-of-type(2)',dialog).click();
    const portal=one('select',dialog);
    assert.equal(portal.options.length,11);
@@ -683,6 +695,7 @@ async function guided(width) {
    click('Select request text',dialog);
    const request=one('textarea',dialog);
    assert(request.readOnly && request.value.includes('FHIR R4 JSON'));
+   assert.match(request.value,/all available dates/);
    assert.equal(request.selectionEnd,request.value.length);
    assert.equal(request.selectionStart,0);
    click('Check my files',dialog);
@@ -692,6 +705,9 @@ async function guided(width) {
    assert(!dialog.querySelector('invented-file'));
    assert(one('.guide-files',dialog).textContent.includes('<invented-file>.pdf'));
    assert(dash.hidden && !downloads.length);
+   setFile(file,new File(['PK\u0003\u0004'],'bad.zip'));
+   await wait(()=>dialog.querySelector('[role=alert]:not([hidden])')?.textContent.includes('File 2'));
+   assert(!one('.guide-files',dialog).hidden && one('.guide-files',dialog).textContent.includes('bad.zip'));
    click('Back to portal instructions',dialog);
    assert.equal(one('select',dialog).value,'1');
    click('I already have files',dialog);
@@ -700,21 +716,63 @@ async function guided(width) {
    assert(one('.intake-warnings',dialog).open);
    assert.match(dialog.textContent,/What I found/);
    assert.match(dialog.textContent,/No clinical entries/);
+   const end = '1961-03-31';
+   one('.guide-through',dialog).value=end;
+   assert.equal(one('.guide-from',dialog).value,'');
    await importRecords({keepPrompt:true});
    assert.match(dialog.textContent,/Step 5 of 5/);
    const key=web.randomUUID(),copy=await downloadRecord(key),text=await copy.blob.text();
-   for (const value of [entered,file.name,'<invented-file>',key])assert(!text.includes(value));
+   for (const value of [entered,file.name,'<invented-file>',key,end,'Example clinic'])assert(!text.includes(value));
    await verifyAndLock(copy,key);
    click(guide);click('Update an existing dashboard',dialog);setFile(text);
    one('input[type=password]',dialog).value=key;
    await v.submit('Unlock',()=>!dialog.open);
-   click('Add data');click(guide,dialog);selectPerson();click('I already have files',dialog);
+   const showPlan=()=>{click('Add data');click(guide,dialog);selectPerson();};
+   showPlan();
+   assert(one('.guide-cards',dialog).textContent.includes('Example clinic'));
+   assert.match(one('.guide-next',dialog).textContent,/1961-03-01/);
+   const overlap=one('.guide-plan input[type=number]',dialog);
+   overlap.value='7';overlap.dispatchEvent(event('input'));
+   assert.match(one('.guide-next',dialog).textContent,/1961-03-24/);
+   overlap.value='-1';overlap.dispatchEvent(event('input'));
+   assert.equal(one('.guide-next',dialog).textContent,'');
+   assert.match(one('[role=alert]',dialog).textContent,/whole number/);
+   overlap.value='30';overlap.dispatchEvent(event('input'));
+   click('I already have files',dialog);
    await checkFiles(file);
-   assert.match(dialog.textContent,/No changes to save/);
+   assert.match(dialog.textContent,/No clinical changes/);
    assert(!dialog.textContent.includes('After you confirm'));
    click('Done',dialog);
-   assert.equal(downloads.length,1);assert.deepEqual(errors,[]);assert.deepEqual(requests,[]);
-   console.log('PASS guided setup',width,'ten portal routes, mixed rejection, review, save, verify, reopen and unchanged update');
+   assert.equal(downloads.length,1);
+   showPlan();click('I already have files',dialog);await checkFiles(file);
+   click('Save export dates',dialog);
+   const from=one('.guide-from',dialog),through=one('.guide-through',dialog);
+   one('input[type=checkbox][required]',dialog).click();
+   from.value='1961-06-01';through.value='1961-05-31';
+   await v.submit('Save export dates',()=>dialog.querySelector('[role=alert]:not([hidden])'));
+   assert.match(one('[role=alert]',dialog).textContent,/on or before/);
+   from.value='1961-05-01';
+   await v.submit('Save export dates',()=>dialog.querySelector('h2')?.textContent==='Protect your record');
+   const updated=await downloadRecord(key);
+   await verifyAndLock(updated,key);
+   click(guide);click('Update an existing dashboard',dialog);setFile(await updated.blob.text());
+   one('input[type=password]',dialog).value=key;
+   await v.submit('Unlock',()=>!dialog.open);
+   showPlan();
+   assert.match(one('.guide-next',dialog).textContent,/1961-05-01/);
+   assert.match(one('.guide-cards',dialog).textContent,/1961-04-01 to 1961-04-30/);
+   assert.match(one('.guide-cards',dialog).textContent,/Recorded requests \(2\)/);
+   const toggle=[...dialog.querySelectorAll('summary')].find(s=>s.textContent==='Optional reminder');
+   toggle.click();
+   assert.equal(downloads.length,2);
+   click('Download calendar event',dialog);
+   const reminder=downloads.at(-1);
+   assert.equal(reminder.name,'reminder.ics');
+   const eventText=await reminder.blob.text();
+   assert.match(eventText,/SUMMARY:Review saved files/);
+   for (const value of [entered,file.name,key,end,'Example clinic']) assert(!eventText.includes(value));
+   assert.equal(downloads.length,3);assert.deepEqual(errors,[]);assert.deepEqual(requests,[]);
+   console.log('PASS guided setup',width,'ten portal routes, mixed rejection, protected export windows, overlap, gaps, replay and generic reminder');
  } finally {dom.window.close()}
 }
 

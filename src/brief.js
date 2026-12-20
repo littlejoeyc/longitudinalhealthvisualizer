@@ -68,12 +68,12 @@ const Brief = (() => {
       return '<p class="info">A trend needs comparable, exact numeric results on two or more dates. See the table for the selected evidence.</p>';
     const first = points[0].r, last = points.at(-1).r;
     const values = points.map(p => +p.r.value);
-    const lo = Math.min(...values), hi = Math.max(...values);
+    const lo = values.reduce((a,b)=>Math.min(a,b)), hi = values.reduce((a,b)=>Math.max(a,b));
     const labels = [...new Set([hi,lo])].map(v => points[values.indexOf(v)].r.value);
     const left = Math.max(54, Math.max(...labels.map(s => s.length))*9 + 16);
     const x = r => (left + (628-left)*(day(r)-day(first))/(day(last)-day(first))).toFixed(2);
     const y = v => hi === lo ? 48 : (12 + 70*(hi-v)/(hi-lo)).toFixed(2);
-    const gap = Math.max(...points.slice(1).map(({r},i) => day(r) - day(points[i].r)));
+    const gap = points.reduce((m,{r},i)=>i ? Math.max(m,day(r)-day(points[i-1].r)) : m,0);
     const name = join([first.test,first.unit,Ledger.displaySource(first)]);
     const caption = 'Table rows ' + points.map(p=>p.n).join(', ') + ' · Longest interval between plotted dates ' + count(gap,'day');
     return `<figure><h2>${esc(name)}</h2>

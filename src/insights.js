@@ -3,8 +3,33 @@
 const Insights = (() => {
   'use strict';
   const cache=new WeakMap();
+  // Resolve gaps against the entire record before partitioning. An ambiguous
+  // missing unit must never become comparable because of a display filter.
+  function seriesIndex(rows) {
+    const gaps=Dimensions.gaps(rows,r=>r._meta||{}).links;
+    const groups=new Map(), membership=new WeakMap();
+    for (const row of rows) {
+      const key=JSON.stringify([row.patient,gaps.get(row)||Dimensions.key(row,row._meta||{})]);
+      if (!groups.has(key)) groups.set(key,[]);
+      const group=groups.get(key);
+      group.push(row);
+      membership.set(row,group);
+    }
+    // Keep only the selected series' rolling windows while browsing.
+    let active, derived;
+    return Object.freeze({size:rows.length,get(row){
+      const group=membership.get(row);
+      if (!group) return;
+      if (active!==group) {
+        derived=Metrics.compute(group);
+        active=group;
+      }
+      return derived.get(row);
+    }});
+  }
   function metrics(data) {
-    if(!cache.has(data)) cache.set(data,Metrics.compute(data.rows));
+    if (!cache.has(data)) cache.set(data,data.rows.length>15000
+      ? seriesIndex(data.rows) : Metrics.compute(data.rows));
     return cache.get(data);
   }
   const fmt = v => v == null || !Number.isFinite(v) ? '—' : String(+v.toPrecision(5));
@@ -163,20 +188,17 @@ const Insights = (() => {
     if(formulaLike(value)) s="'"+s;
     return '"'+s.replace(/"/g,'""')+'"';
   }
-  // Keep the wide table in memory only. The same derivation runs on load,
-  // after reconciliation and when an optional local mapping changes.
-  const tables = new WeakMap();
-  function materialize(data,rules) {
-    const ready=tables.get(data);
-    if (ready && ready.rules===rules) return ready.table;
-    const derived=metrics(data), visits=new Map();
+  // Produce the wide analytical export one row at a time in input order.
+  // Use a single all-series pass for export so interleaved series do not
+  // cause repeated recomputation. Do not retain the export after download.
+  function* materialize(data,rules) {
+    const derived=data.rows.length>15000 ? Metrics.compute(data.rows) : metrics(data);
+    const visits=new Map();
     for (const n of data.notes) if (['Visit','Episode'].includes(n.kind)) {
       const v=Ledger.encounter(data,n);
       visits.set(n.id,{kind:v.kind||n.encounterKind||n.kind,start:v.start||n.date,end:v.end||n.through,episodeId:v.episodeId});
     }
-    const table=data.rows.map(row=>flat(row,derived.get(row),visits.get(row._visit),rules));
-    tables.set(data,{rules,table});
-    return table;
+    for(const row of data.rows) yield flat(row,derived.get(row),visits.get(row._visit),rules);
   }
   function csv(data,rules) {
     const out=[], practice=Ledger.practice(data);
@@ -222,7 +244,7 @@ const Insights = (() => {
         return quote(row[name]);
       }).join(',')+'\r\n';
       bytes+=encoder.encode(line).length;
-      if(bytes>4*1024*1024) throw Error('The results CSV would exceed the 4 MiB import limit. No partial file was created. Save an encrypted file instead.');
+      if(bytes>256*1024*1024) throw Error('The results CSV would exceed the 256 MiB import limit. No partial file was created. Save an encrypted file instead.');
       out.push(line);
     }
     // Use the real reader and identity checks. Even identical repeated draws
@@ -244,7 +266,7 @@ const Insights = (() => {
     },x.line('This unencrypted CSV includes '+x.count(included,'current basic result')+' across all dates, including the alias, sources, codes and result comments. Keep the download in a private folder outside the project.','notice'),
     excluded>0 && x.line('Excluded '+x.count(excluded,'package result')+' to protect source IDs. Use EHR files for updates.','notice'),
     x.line('Includes manual, CSV and basic FHIR results only. Standalone notes, visit links, history, focus, mappings and calculations stay out. Use Save encrypted file to keep the full record.'),
-    x.line('Choose Import medical records or Add data. Select the unedited CSV on its own. Avoid spreadsheets, which can change dates and IDs. Limit of 5,000 results and 4 MiB. Formula-like text stops the export.'),
+    x.line('Choose Import medical records or Add data. Select the unedited CSV on its own. Avoid spreadsheets, which can change dates and IDs. Limit of 1,000,000 results and 256 MiB. Formula-like text stops the export.'),
     x.destinationWarning(),
     x.check('I want an unencrypted copy of these basic results.',confirm)));
   }

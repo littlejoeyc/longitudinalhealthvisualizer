@@ -1,6 +1,6 @@
 # Prepare a clinical document on your device
 
-For **v0.2.0-preview.11**, a fully local helper can prepare supported structured documents. A text-only summary or scan may need a new structured export. The reader can miss results found only in narrative text.
+For **v0.2.0-preview.12**, a fully local helper can prepare supported structured documents. A text-only summary or scan may need a new structured export. The reader can miss results found only in narrative text.
 
 ## Stop on an ORU deletion or wrong-result notice
 
