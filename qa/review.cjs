@@ -16,7 +16,10 @@ const instrument = `
   const actions = {`;
 const log = new VirtualConsole(), errors = [], requests = [];
 log.on('jsdomError',e=>errors.push(e));
-const dom = new JSDOM(html.replace(/\n  const actions = \{\n    new: /, '\n'+instrument+'\n    new: '), {url:require('node:url').pathToFileURL('review.html').href,runScripts:'dangerously', virtualConsole:log, pretendToBeVisual:true, beforeParse(w) {
+// Instrument the action table independently of the first action's name.
+const marker = '\n  const actions = {\n';
+assert.equal(html.split(marker).length,2,'Expected one viewer action table');
+const dom = new JSDOM(html.replace(marker, instrument+'\n'), {url:require('node:url').pathToFileURL('review.html').href,runScripts:'dangerously', virtualConsole:log, pretendToBeVisual:true, beforeParse(w) {
   const denied=()=>{requests.push('network');throw Error('Network disabled')};
   for(const key of ['XMLHttpRequest','WebSocket','EventSource','fetch']) w[key]=denied;
   w.navigator.sendBeacon=denied;
