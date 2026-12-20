@@ -39,17 +39,9 @@ const Trends = (() => {
   // Count only explicit source labels. Preserve every other label verbatim in details.
   function flag(row) {
     if (row.status === 'missing' && !row._meta?.qualitative) return 'missing';
-    const f = (row.flag || '').trim();
-    const coding = row._meta?.interpretation;
-    if (coding) {
-      const [system, code] = coding.split('|');
-      if (system !== 'http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation') return 'unclassified';
-      if (code === 'N') return 'normal';
-      return ['H','L','HH','LL','A','AA'].includes(code) ? 'flagged' : 'unclassified';
-    }
-    if (/^(?:N|normal)$/i.test(f)) return 'normal';
-    return /^(?:H|L|A|HH|LL|AA|high|low|abnormal|critical(?: high| low)?)$/i.test(f)
-      ? 'flagged' : 'unclassified';
+    if (Dimensions.coding(row).conflict) return 'unclassified';
+    const {meaning} = Dimensions.interpretation(row);
+    return !meaning ? 'unclassified' : meaning === 'normal' ? 'normal' : 'flagged';
   }
   function flags(rows) {
     const counts = { flagged: 0, normal: 0, unclassified: 0, missing: 0 };
@@ -533,7 +525,7 @@ const Trends = (() => {
           total.some(r => r._uncertainGap) &&
             line('A missing result has no unique matching series. Check the report before interpreting the gap.', 'notice'),
           total.some(r => Dimensions.conflict(r)) &&
-            line('Check the supplied unit or code against the report. These readings are excluded from calculations.', 'notice'),
+            line('Check the test label, code, unit or conflicting flag against the report. Affected readings are excluded from calculations. Open a reading for details.', 'notice'),
           ...charts,
           s.advanced && eventsRail(notes),
           line('Cards show the latest date in view. Observed spans use exact readings in this window. Reported limits are separate.'),

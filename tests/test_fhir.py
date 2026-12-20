@@ -113,6 +113,21 @@ def fiction():
 
 
 class Fhir(unittest.TestCase):
+    def test_specimen_collection_site(self):
+        observation = sample(specimen={'reference':'Specimen/one'})
+        specimen = clinical('Specimen','one',type={'text':'Fluid'},collection={})
+        def meta():
+            return read(bundle(observation,specimen))['results'][0]['meta']
+        self.assertNotIn('bodySite',meta())
+        for site in ('Left knee','Right knee'):
+            specimen['collection']['bodySite'] = {'text':site}
+            self.assertEqual(meta()['bodySite'],'Specimen collection · '+site)
+        observation['bodySite'] = {'text':'Right knee'}
+        self.assertEqual(meta()['bodySite'],'Observation and specimen collection · Right knee')
+        observation['bodySite'] = {'text':'Left knee'}
+        with self.assertRaisesRegex(ValueError,'sites differ'):
+            meta()
+
     def test_site_flag_and_distinct_collection(self):
         system = 'http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation'
         record = sample(bodySite={'coding':[{'system':'urn:local','code':'L','display':'Left'}]},

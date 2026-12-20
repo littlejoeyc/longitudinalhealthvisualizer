@@ -238,3 +238,17 @@ for (const [mode,cls] of [['scatter','an-point'],['correlation','an-cell'],['hea
     }
   }
 }
+
+{
+  const chemistry = code => group([142,144].map((v,i)=>sample('Sodium',i+1,v,
+    {unit:'mmol/L',code,specimen:'Serum'})));
+  for (const code of ['LN|2823-3','http://loinc.org|2823-3','https://loinc.org|2823-3']) {
+    const wrong = chemistry(code);
+    assert.equal(analyze(wrong).numbers.length,0);
+    assert.equal(compare(wrong,right).pairs.length,0);
+    assert.ok(!Analysis.distribution(analyze(wrong)));
+    assert.match(Dimensions.describe(wrong.rows[0]).review,/test label/);
+  }
+  assert.equal(Analysis.distribution(analyze(chemistry('LN|2951-2'))).mean,143);
+  assert.equal(Analysis.distribution(analyze(chemistry('local|2823-3'))).mean,143);
+}

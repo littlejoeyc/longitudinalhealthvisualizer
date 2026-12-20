@@ -153,6 +153,17 @@ x.groupRows=()=>[{rows:points,key:series}];
 x.table=(name,headings,entries)=>el('table',{},headings,entries);
 x.cell=text=>el('td',{},text);
 x.pager=()=>null;
+// The measurement menu distinguishes sites regardless of import order.
+for (const sides of [['Left','Right'],['Right','Left']]) {
+  const rows=sides.map(bodySite=>({...cr,_meta:{bodySite}}));
+  const page=Estimates.view({...x,data:{...record,rows},groupRows:()=>rows.map(r=>({rows:[r]}))});
+  const calculation=page.nodes.find(n=>n.attrs.label==='Calculation');
+  calculation.value='target';
+  calculation.attrs.onchange();
+  const menu=page.nodes.find(n=>n.attrs.label==='Measurement');
+  assert.equal(menu.attrs.options.length,3);
+  sides.forEach((side,i)=>assert.ok(menu.attrs.options[i+1][1].includes(side)));
+}
 // The gallery and editable fictional practice records must never ask for a birth date.
 for (const context of [{...x,demo:true},{...x,data:{...record,ledger:{practice:true}}}]) {
   const page=Estimates.view(context);

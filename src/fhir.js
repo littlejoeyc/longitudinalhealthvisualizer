@@ -415,7 +415,11 @@ const Fhir = (() => {
     if (performers.length && ('reference' in performers[0] || 'display' in performers[0]))
       origin = text(organization(index, performers[0]));
     if (origin === 'FHIR import') warn('A performer was not identified. Confirm the originating source before comparing.');
-    const bodySite = own(src, 'bodySite') ? dimension(src.bodySite, 512) : '';
+    let bodySite = own(src, 'bodySite') ? dimension(src.bodySite, 512) : '';
+    // Preserve the field of origin in the site already carried by the ledger, series keys and exports.
+    const fromSpecimen = 'Specimen collection · ', fromBoth = 'Observation and specimen collection · ';
+    check(!bodySite.startsWith(fromSpecimen) && !bodySite.startsWith(fromBoth),
+      'Review an observation site that overlaps a reserved collection label.');
     let specimen = '', accession = '', collected = '';
     if (own(src, 'specimen')) {
       const ref = src.specimen;
@@ -431,6 +435,12 @@ const Fhir = (() => {
         if (own(item, 'collection')) {
           const c = item.collection;
           check(object(c));
+          if (own(c, 'bodySite')) {
+            const site = dimension(c.bodySite, 512);
+            check(!bodySite || bodySite === site,
+              'Observation and specimen collection sites differ. Review the source before converting this file.');
+            bodySite = text((bodySite ? fromBoth : fromSpecimen) + site, 512);
+          }
           if (own(c, 'collectedPeriod')) {
             check(!own(c, 'collectedDateTime'), 'Review competing specimen collection times.');
             warn('Check the specimen collection period in the source. Only observation time was plotted.');

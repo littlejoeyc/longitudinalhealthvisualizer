@@ -7,16 +7,16 @@ const PackageReview = (() => {
   // Compare only timestamps from the same source field. Whole dates can
   // establish distinct publication days. Times need a known offset. Preserve
   // sub-millisecond precision and never order version tokens or filenames.
+  const instant = value => {
+    const parts = /^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(?:\.(\d{1,9}))?(Z|[+-]\d\d:\d\d)$/.exec(value);
+    if (!parts || parts[3] === '-00:00' || !Intake.calendar(value.slice(0,10))) return;
+    const time = Date.parse(parts[1]+parts[3]);
+    if (Number.isFinite(time)) return [time,(parts[2] || '').padEnd(9,'0')];
+  };
   function order(a,b) {
     if (!a || !b) return 0;
     if (a.length === 10 && b.length === 10 && Intake.calendar(a) && Intake.calendar(b))
       return a === b ? 0 : a > b ? 1 : -1;
-    const instant = value => {
-      const parts = /^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(?:\.(\d{1,9}))?(Z|[+-]\d\d:\d\d)$/.exec(value);
-      if (!parts || parts[3] === '-00:00' || !Intake.calendar(value.slice(0,10))) return;
-      const time = Date.parse(parts[1]+parts[3]);
-      if (Number.isFinite(time)) return [time,(parts[2] || '').padEnd(9,'0')];
-    };
     const left = instant(a), right = instant(b);
     if (!left || !right) return 0;
     for (const i of [0,1]) if (left[i] !== right[i]) return left[i] > right[i] ? 1 : -1;
@@ -24,21 +24,50 @@ const PackageReview = (() => {
   }
 
   const correction = (row,meta)=>row.status==='corrected' || ['amended','corrected'].includes(meta.sourceStatus);
-  function resolves(row,meta,versions) {
-    if (!correction(row,meta) || !versions?.length || row.panel) return false;
+  const evidence = ({document,locator,revision,updated,issued,sourceStatus,...fields}) => fields;
+  const matches = (row,meta,other,source) =>
+    same(row,other) && same(evidence(meta),evidence(source)) &&
+    (!meta.sourceStatus || !source.sourceStatus || meta.sourceStatus===source.sourceStatus);
+
+  // One correction must supersede *every* competing version, whichever
+  // file arrived first. In particular an issue-only repeat cannot lend a
+  // date to an update-only result or inherit that result's ordering.
+  function dominates(row,meta,versions) {
+    if (!correction(row,meta) || !versions?.length) return false;
     return versions.every(({row:old,meta:prior})=>{
+      if (prior.visitId!==meta.visitId || prior.lab!==meta.lab || prior.bodySite!==meta.bodySite ||
+          old.panel!==row.panel || old.test!==row.test || old.specimen!==row.specimen ||
+          old.code!==row.code || old.source!==row.source) return false;
+      if (meta.revision && meta.revision===prior.revision) {
+        // An older viewer may omit new fields from the very same version.
+        // Accept enrichment only when all supplied evidence agrees.
+        return matches(row,meta,old,prior) &&
+          (!prior.updated || meta.updated===prior.updated) && (!prior.issued || meta.issued===prior.issued);
+      }
       const revised=order(meta.updated,prior.updated), published=order(meta.issued,prior.issued);
-      return (meta.updated && prior.updated ? revised : published)>0 && published>=0 &&
-        (!meta.revision || meta.revision!==prior.revision) && prior.visitId===meta.visitId &&
-        prior.lab===meta.lab && prior.bodySite===meta.bodySite && !old.panel && old.test===row.test && old.specimen===row.specimen &&
-        old.code===row.code && old.source===row.source;
+      return (meta.updated && prior.updated ? revised : published)>0 && published>=0;
     });
+  }
+  // Opposite update and issue orders are contradictory even when the
+  // repeated readings agree. Check the complete group, including evidence
+  // that arrived while the saved result had only one of the two clocks.
+  function crossed(versions) {
+    for (const dayOnly of [true,false]) {
+      const dated=versions.filter(m=>m.updated && m.issued &&
+        (dayOnly ? m.issued.length===10 : m.issued.length>10 && instant(m.issued)));
+      dated.sort((a,b)=>order(a.updated,b.updated) || order(a.issued,b.issued));
+      if (dated.some((m,i)=>i && order(m.issued,dated[i-1].issued)<0)) return true;
+    }
+    return false;
+  }
+  function resolves(row,meta,versions) {
+    return dominates(row,meta,versions);
   }
   const medication = n=>/^Medication(Request|Statement|Administration)\//.test(n?.source||'');
   function classify(e,history) {
     const {kind,type,row,prior,meta,priorMeta} = e;
     if (e.panelHold) return 'held';
-    if (e.disputed && !e.panelBlocked && !e.blockedBy && resolves(row,meta,e.disputed)) return 'updated';
+    if (e.disputed && kind==='conflict' && !e.panelBlocked && !e.blockedBy && resolves(row,meta,e.disputed)) return 'updated';
     if (e.disputed && !e.blockedBy) return 'held';
     if (type === 'note' && kind === 'stale' && prior?.status === 'unresolved' && medication(prior)) return 'held';
     if (kind === 'duplicate') return 'unchanged';
@@ -79,53 +108,30 @@ const PackageReview = (() => {
     const revised = order(meta.updated, priorMeta.updated);
     const published = order(meta.issued, priorMeta.issued);
     const direction = meta.updated && priorMeta.updated ? revised : published;
-    // A second export may relabel the file or add version metadata without
-    // changing the observation. Do not remove an identical reading.
-    const evidence = ({document,locator,revision,updated,issued,sourceStatus,...fields}) => fields;
-    const matches = (other,source) => same(row,other) && same(evidence(meta),evidence(source)) &&
-      (!meta.sourceStatus || !source.sourceStatus || meta.sourceStatus===source.sourceStatus);
-    const unchanged = matches(prior,priorMeta);
-    // An undated, distinct revision is still evidence. A repeated value
-    // cannot borrow a different revision's timestamp, whether the repeat
-    // arrived before or after the differing value. A legacy copy of the
-    // very same dated revision is already covered by that revision.
-    const undated = m => !m.updated && !m.issued;
-    const different = (a,b) => !a.revision || a.revision!==b.revision;
-    if (unchanged && history?.some(({row:old,meta:source})=>!matches(old,source)) &&
-        ((undated(meta) && different(meta,priorMeta)) ||
-         (undated(priorMeta) && different(priorMeta,meta)))) return 'held';
-    // A partially dated re-export must not conceal an earlier conflict.
-    // Compare incoming corrections against the archived source versions,
-    // including an update that repeats the current value.
-    const contradicted = () => history?.some(({row:old,meta:source})=>{
-      if (unchanged && matches(old,source)) return false;
-      if (meta.revision && meta.revision===source.revision) return true;
-      const issued = order(meta.issued,source.issued);
-      if (meta.updated && source.updated) return order(meta.updated,source.updated)<=0 || issued<0;
-      if (undated(source) && !different(source,priorMeta) &&
-          same(old,prior) && same(evidence(source),evidence(priorMeta))) return false;
-      return issued<=0;
-    });
-    if (unchanged) {
-      // A newer identical reading is still a new ordering boundary. Losing
-      // that evidence could let an intervening value displace it on replay.
-      if (revised && published && revised !== published) return 'held';
-      if (direction < 0) return 'older';
-      if (direction > 0 || (!direction && ((meta.updated && !priorMeta.updated) || (meta.sourceStatus && !priorMeta.sourceStatus))))
-        return contradicted() ? 'held' : 'updated';
-      return 'unchanged';
-    }
-    if ((revised && published && revised !== published) ||
-        (meta.revision && meta.revision === priorMeta.revision) ||
-        e.localLink || e.changedLink || meta.visitId !== priorMeta.visitId || meta.lab !== priorMeta.lab ||
-        meta.bodySite !== priorMeta.bodySite)
+    const unchanged = matches(row,meta,prior,priorMeta);
+    const archived = history || [];
+    if (!unchanged || archived.some(old=>!matches(row,meta,old.row,old.meta)) ||
+        crossed([meta,priorMeta,...archived.map(item=>item.meta)])) {
+      if (!unchanged && (e.localLink || e.changedLink)) return 'held';
+      // Apply the same proof to the saved and incoming candidates. A
+      // previously held item is handled above, with the same proof over
+      // its archived versions. Never break ties by arrival order.
+      const incoming=dominates(row,meta,[...archived,{row:prior,meta:priorMeta}]);
+      const saved=dominates(prior,priorMeta,[...archived,{row,meta}]);
+      if (incoming !== saved) return incoming ? 'updated' : 'older';
+      if (incoming && unchanged) return 'unchanged';
       return 'held';
-    if (direction < 0 && correction(prior,priorMeta)) {
-      if (history?.some(({meta:source})=>undated(source) && different(source,priorMeta))) return 'held';
-      return 'older';
     }
-    if (direction > 0 && correction(row,meta)) return contradicted() ? 'held' : 'updated';
-    return 'held';
+    // Only a single clinical reading is present. Keep additional ordering
+    // evidence for a future change, even for identical measurements.
+    if (direction < 0) return 'older';
+    // Retain the more complete copy of the same revision. An issue time
+    // cannot establish recency across revisions with different update clocks.
+    const addsIssue = meta.issued && !priorMeta.issued && meta.revision &&
+      meta.revision===priorMeta.revision && meta.updated===priorMeta.updated;
+    if (direction > 0 || addsIssue || (meta.updated && !priorMeta.updated) ||
+        (meta.sourceStatus && !priorMeta.sourceStatus)) return 'updated';
+    return 'unchanged';
   }
 
   function decision(e,outcome) {
@@ -140,8 +146,9 @@ const PackageReview = (() => {
     if (e.type === 'result') {
       // Preserve distinct versions even when the measurement matches
       // and the source dates do not establish which export came first.
-      if (outcome === 'older' || (e.meta.revision && e.meta.revision !== e.priorMeta.revision) ||
-          (e.meta.issued && e.meta.issued !== e.priorMeta.issued)) return 'archive';
+      if (outcome === 'older' || e.meta.updated !== e.priorMeta.updated ||
+          e.meta.revision !== e.priorMeta.revision ||
+          e.meta.issued !== e.priorMeta.issued) return 'archive';
     } else if (outcome === 'older' && medication(e.prior) && e.prior.source === e.row.source &&
         e.prior.status !== 'entered-in-error' && !e.prior.review && !e.row.review) return 'archive-medication';
     return 'keep';
@@ -176,6 +183,11 @@ const PackageReview = (() => {
       const choices = [];
       for (const message of pkg.warnings) warnings.add(message);
       for (const e of plan.entries) {
+        if (e.type==='result' && typeof Dimensions!=='undefined' && Dimensions.coding(e.row,e.meta).conflict)
+          warnings.add('Check conflicting test labels, codes or interpretation flags against the original report. Affected readings are excluded from calculations.');
+        if (e.type==='note' && e.row.kind==='Withdrawal' && e.row.source?.startsWith('ORU/') &&
+            !e.withdrawn?.length && !e.retireIds?.length && !e.prior)
+          warnings.add('An ORU withdrawal had no exact prior match. Check for changed identifiers or earlier copies with the issuer before relying on this chart.');
         const outcome = classify(e,plan.history(e));
         stats[outcome]++;
         audit.push({entry:e,outcome});
@@ -293,8 +305,8 @@ const PackageReview = (() => {
     const status = el('p',{class:'muted',role:'status',hidden:true});
     const selectionInfo = el('p',{class:'muted',hidden:true});
     const picker = div('intake-picker stack',
-      field(practice ? 'Matching fictional package (.json)' : 'EHR files',file),selectionInfo,
-      el('p',{id:'intake-help',class:'muted'},practice ? 'Choose a package for this practice case only.'
+      field(x.guide ? 'Choose your files' : practice ? 'Matching fictional package (.json)' : 'EHR files',file),selectionInfo,
+      el('p',{id:'intake-help',class:'muted'},x.guide ? 'Drop your files here or use the button above. You can replace your selection before import.' : practice ? 'Choose a package for this practice case only.'
         : 'Choose or drop one or more FHIR JSON files or prepared packages here. You can also choose one results CSV.'));
     let dropped = null;
     const fileName = f=>(f.name || '').replace(/[\x00-\x1f\x7f-\x9f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,'');
@@ -320,6 +332,36 @@ const PackageReview = (() => {
       }
       if (/\.lhv$/i.test(name)) throw Error('Choose Open encrypted file to reopen a saved .lhv.');
       throw Error('Choose a FHIR R4 JSON export, prepared JSON package or results CSV. Keep the original file private.');
+    }
+    // Inspect only short prefixes before invoking the existing full readers.
+    // Never silently discard an unsupported file or send data to a converter.
+    const guide = x.guide;
+    const findings = div('guide-files');
+    findings.hidden = true;
+    async function checkSelection(selected,current) {
+      if (selected.length > 100) throw Error('Check up to 100 files at once. Keep additional files for a separate update.');
+      const rows = [];
+      let blocked = false;
+      for (const [i,f] of selected.entries()) {
+        if (!current()) return;
+        let advice;
+        try {
+          const type = await fileType(f);
+          if (type === 'csv' && (selected.length !== 1 || f.size > 4*1024*1024)) {
+            blocked = true;
+            advice = 'Choose this results table separately, up to 4 MiB.';
+          } else advice = type === 'csv' ? 'Results table · needs a full check.' : 'Possible record file · needs a full check.';
+        } catch (err) {
+          blocked = true;
+          advice = err.message || 'Cannot read this file. Try a fresh local download.';
+        }
+        rows.push(el('li',{},el('bdi',{},fileName(f)||'File '+(i+1)),line(advice)));
+      }
+      if (!current()) return;
+      findings.replaceChildren(el('strong',{},blocked ? 'Choose a new selection' : 'File check'),
+        el('ol',{},rows),line('Use the picker again to replace the entire selection. Nothing has been imported.'));
+      findings.hidden = false;
+      if (blocked) throw Error('Some files need a different step. See the list above. No files were imported.');
     }
     const automatic = typeof HTMLFormElement.prototype.requestSubmit === 'function';
     // Pause only for an issuer-less FHIR export. Hold the checked prefix
@@ -351,6 +393,14 @@ const PackageReview = (() => {
         throw Error('Choose up to 48 MiB at a time. Add the remaining files in another batch.');
       if (resume && (resume.selected.length !== selected.length || selected.some((f,i)=>resume.selected[i] !== f)))
         throw Error('The selection changed. Choose the files again to check their sources.');
+      if (guide && !resume) {
+        status.hidden = false;
+        status.textContent = 'Checking file types on this device…';
+        try { await checkSelection(selected,current); }
+        finally { status.hidden = true; }
+        if (!current()) return;
+        findings.hidden = true;
+      }
       const docs = resume?.docs || [];
       const verified = resume?.verified || new Map();
       try {
@@ -412,6 +462,7 @@ const PackageReview = (() => {
       } catch (err) {
         if (!current()) return;
         let message = err.message;
+        if (guide && !pending && findings.childElementCount) findings.hidden = false;
         if (resume && !pending) {
           submit.hidden = false;
           message += ' Source entries were cleared. Choose Check files to restart this selection.';
@@ -423,14 +474,27 @@ const PackageReview = (() => {
         }
         throw Error(which+message+' No changes were made.');
       } finally { status.hidden = true; }
-    },line(practice ? 'Keep personal records separate.' : automatic
+    },line(guide ? 'Choose or drop the downloads for one person. I’ll check what can be read and show you the results before anything is added.' : practice ? 'Keep personal records separate.' : automatic
       ? 'Choose records for one person. The viewer checks for repeats and corrections on this device, then asks you to confirm the person.'
       : 'Select records for one person and choose Check files. You’ll confirm the person before importing.'),
-    picker,status,!practice && options,
+    picker,status,guide && findings,
+    guide && div('stack',
+      line('No automatic uploads. Keep your originals. Unsaved changes are lost when the viewer closes. Never paste portal passwords or sign-in links here.'),
+      el('details',{},el('summary',{},'My file won’t open'),
+        line('For a saved dashboard, open the latest verified file separately instead of importing it. For a report you can read, enter a result by hand only if the date, value and units are clear.'),
+        div('row', !guide.updating && x.button('Open encrypted file',guide.reopen,'small'),
+          x.button('Enter a result by hand',()=>x.addData('manual'),'small'),
+          x.button('Add a note instead',()=>x.addData('note'),'small'))),
+      guide.request(),
+      line('Going back clears this file selection. Your original files stay on your device.'),
+      x.button('Back to portal instructions',guide.portal,'quiet small')),
+    !practice && options,
     line('After import, save an encrypted dashboard to keep your changes. There is no autosave.'));
     const submit = review.querySelector('button[type=submit]');
     submit.hidden = automatic;
     function chosen() {
+      findings.hidden = true;
+      findings.replaceChildren();
       clearSource();
       if (automatic && (dropped || file.files.length)) review.requestSubmit();
     }
@@ -498,14 +562,15 @@ const PackageReview = (() => {
     const charts = ledger.origins?.sources || [{issuer:ledger.issuer,patient}];
     const practice = Ledger.labeled(next);
     const heldResults = s.held-s.heldNotes;
+    const clinicalCount = next.notes.filter(n=>n.kind!=='Withdrawal').length;
     const results = audit.filter(a=>a.entry.type==='result');
-    const notes = audit.filter(a=>a.entry.type==='note');
+    const notes = audit.filter(a=>a.entry.type==='note' && a.entry.row.kind!=='Withdrawal');
     const episodes = notes.filter(a=>a.entry.row.source?.startsWith('EpisodeOfCare/')).length;
     const visits = notes.filter(a=>a.entry.meta.id).length;
     const links = results.filter(a=>a.entry.meta.visitId).length;
     const totals = (n,label) => div('intake-total',el('strong',{},String(n)),' '+label);
     const dates = audit.map(item=>item.entry.row.date).filter(Intake.calendar).sort();
-    const period = dates[0] === dates.at(-1) ? dates[0] : dates[0]+' to '+dates.at(-1);
+    const period = !dates.length ? '' : dates[0] === dates.at(-1) ? dates[0] : dates[0]+' to '+dates.at(-1);
     function chartSource(chart,i) {
       const files = fileMap.get(chart.issuer);
       const label = files ? 'File '+files.join(', ') : 'Saved chart';
@@ -515,6 +580,15 @@ const PackageReview = (() => {
         (charts.length > 1 || s.files > 1) && line(label));
     }
     const summary = div('stack intake-summary',
+      x.guide && x.guide.header(4),
+      x.guide && div('guide-directions stack',
+        el('h3',{},'What I found'),
+        line(join([count(results.length,'result'),clinical(notes.length),s.withdrawn && count(s.withdrawn,'withdrawal'),period && 'Dated entries · '+period])),
+        line('After import · '+count(next.rows.length,'current result')+' and '+clinical(clinicalCount)+'.'),
+        line(s.withdrawn ? 'Check which results are being withdrawn. Verify the updated record against the source before relying on it.' : !results.length ? 'No measurements found in this selection. Check whether you need a separate test results download.'
+          : !notes.length ? 'No clinical entries found in this selection. Visits and notes may need another download.'
+          : 'Check dates and a familiar result against the original. Counts alone cannot establish that your record is complete.'),
+        line(next===x.data ? 'No changes to save. Choose Done to return to your record.' : 'After you confirm, choose a password and download the dashboard. Cancel to leave the record unchanged.')),
       practice && line('Fictional practice · Keep personal information out of this record.','notice'),
       !practice && next !== x.data && line('Check each chart against its original. If you’re unsure who it belongs to, cancel and keep the records separate.'),
       div('intake-charts',line(join([count(s.files,'file'),count(charts.length,'source chart')]),'eyebrow'),
@@ -529,7 +603,7 @@ const PackageReview = (() => {
       heldResults > 0 && line('Conflicting values for '+count(heldResults,'result')+' will stay out of trends and summaries. Source versions go to History. Ask the source for clarification.','notice'),
       s.heldNotes > 0 && line(clinical(s.heldNotes,'changed ')+
         ' set aside. Conflicting medication versions go to History. Other saved entries may be outdated. See source notices.','notice'),
-      warnings.length > 0 && el('details',{class:'intake-warnings'},
+      warnings.length > 0 && el('details',{class:'intake-warnings',open:!!x.guide},
         el('summary',{},'Source notices and possible omissions · '+warnings.length),
         el('ul',{},warnings.map(w=>el('li',{},w)))),
       el('details',{},el('summary',{},'What is in these files?'),

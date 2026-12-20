@@ -123,11 +123,12 @@ footer { padding-top:7px; border-top:1px solid #90aaa7 }
     const qual = Ledger.qualitative(r);
     const reading = qual || r.value || 'Missing';
     const status = qual ? 'Qualitative' : r.status;
+    const issue = Dimensions.coding(r,meta).issue;
     const detail = join([r.specimen,r.code,r.panel,meta.method,meta.bodySite,meta.collected && meta.collected!==meta.effective && ("Specimen collected "+meta.collected)]);
     const ref = r.low && r.high ? r.low+' – '+r.high : r.low ? 'Low '+r.low : r.high ? 'High '+r.high : '—';
     return `<tr><th scope="row">${i+1}</th><td>${esc(r.date)}${small(r.time)}</td>
 <td><b>${esc(r.test)}</b>${small(detail)}</td>
-<td><b>${esc(reading)} ${esc(r.unit)}</b>${small(r.flag && 'Flag '+r.flag)}</td>
+<td><b>${esc(reading)} ${esc(r.unit)}</b>${small(r.flag && 'Flag '+r.flag)}${small(issue)}${small(issue && meta.interpretation && 'Source interpretation: '+meta.interpretation)}</td>
 <td>${esc(ref)}</td><td>${esc(Ledger.displaySource(r))}${small(status)}${revised ? '<strong>Revised entry</strong>' : ''}</td></tr>`;
   }
 

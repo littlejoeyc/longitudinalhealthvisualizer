@@ -260,8 +260,8 @@ const Journey = (() => {
         }
         pager.replaceChildren(step(page-1,'Previous'),step(page+1,'Next'));
         list.replaceChildren(...batch.map(r => div('jy-result', control('jy-open-row', {onclick:() => x.detail(r)},
-          el('span', {class:'jy-result-name'}, el('strong',{},r.test), small(join([x.when(r), r.specimen, r.source, r.panel, r._meta?.issuer]))),
-          reading(r)), control('btn small quiet', {'aria-label':'Compare ' + join([r.test,x.when(r),r.unit,r.source,r.specimen,r.code,r._meta?.method,r._meta?.issuer]),
+          el('span', {class:'jy-result-name'}, el('strong',{},r.test), small(join([x.when(r), r.specimen, r._meta?.bodySite, r.source, r.panel, r._meta?.issuer]))),
+          reading(r)), control('btn small quiet', {'aria-label':'Compare ' + join([r.test,x.when(r),r.unit,r.source,r.specimen,r._meta?.bodySite,r.code,r._meta?.method,r._meta?.issuer]),
             onclick:() => onCompare(series(r))}, 'Compare'))));
       }
       draw(s.resultPage);
@@ -284,7 +284,7 @@ const Journey = (() => {
       const linked = new Set(v.rows.map(series));
       const options = [...grouped].map(([key,rows]) => {
         const r = rows.find(row => row.unit) || rows[0];
-        return [key,join([r.test,r.unit,r.source,r.specimen,r.code,r._meta?.method,r._meta?.issuer,r._meta?.system])];
+        return [key,join([r.test,r.unit,r.source,r.specimen,r._meta?.bodySite,r.code,r._meta?.method,r._meta?.issuer,r._meta?.system])];
       })
         .sort(([a,aa],[b,bb]) => Number(linked.has(b)) - Number(linked.has(a)) || aa.localeCompare(bb));
       // Prefer an explicitly linked series. Without a link, pick a nearby
@@ -336,7 +336,7 @@ const Journey = (() => {
         const first = grouped.get(s.test).find(row => row.unit) || grouped.get(s.test)[0];
         const before = rows.filter(r => r.date < v.date).reverse();
         periods.replaceChildren(
-          line(join([first.test,first.unit,first.source,first.specimen,first.code,first._meta?.method,first._meta?.issuer]), 'muted jy-series'),
+          line(join([first.test,first.unit,first.source,first.specimen,first._meta?.bodySite,first.code,first._meta?.method,first._meta?.issuer]), 'muted jy-series'),
           div('row between',line(date(from) + ' – ' + date(to)), div('row',
             button('Add to Compare visits',includeVisit,'small'),button('Open in Trends',plot,'small','chart'))),
           div('jy-phases',phase(before.length > 1 ? 'Before · latest first' : 'Before',before),

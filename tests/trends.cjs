@@ -303,3 +303,17 @@ if (fs.existsSync('gallery')) {
   }
   console.log('Fictional starting comparisons, assisted walking, recency and manual controls passed.');
 }
+
+{
+  const system = 'http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation';
+  const flagged = (code,flag) => Trends.flag({flag,_meta:{interpretation:system+'|'+code}});
+  for (const [code,flag] of [['H','Normal'],['L','High'],['N','Critical high'],['N','A'],['HH','Low']])
+    check.equal(flagged(code,flag),'unclassified');
+  for (const label of ['Critically high','High (H)','abnormal high','critical  high','Unknown wording'])
+    check.equal(flagged('N',label),'unclassified');
+  check.equal(flagged('H','Élevé'),'flagged');
+  check.equal(flagged('A','High'),'flagged');
+  check.equal(flagged('N','Normal'),'normal');
+  check.equal(flagged('X','High'),'unclassified');
+  check.equal(Trends.flag({test:'Sodium',code:'LN|2823-3',flag:'N'}),'unclassified');
+}

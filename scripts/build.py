@@ -7,12 +7,12 @@ import sys
 import guide
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = '0.2.0-preview.9'
+VERSION = '0.2.0-preview.11'
 ARTIFACT = f'LongitudinalHealthVisualizer-v{VERSION}.html'
 MODULES = ('import.js', 'fhir.js', 'vault.js', 'chart.js', 'catalog.js', 'agent.js',
            'plot.js', 'analysis.js', 'trends.js', 'notebook.js', 'care.js', 'journey.js',
            'dimensions.js', 'ledger.js', 'withdraw.js', 'combine.js', 'package.js', 'metrics.js', 'episodes.js',
-           'estimates.js', 'treatments.js', 'localmap.js', 'insights.js', 'mobile.js', 'brief.js', 'protect.js', 'portable.js', 'app.js')
+           'estimates.js', 'treatments.js', 'localmap.js', 'insights.js', 'mobile.js', 'brief.js', 'protect.js', 'portable.js', 'onboarding.js', 'app.js')
 STYLES = ('style.css', 'plot.css', 'analysis.css', 'trends.css', 'notebook.css', 'care.css', 'journey.css',
           'episodes.css', 'insights.css', 'intake.css', 'mobile.css')
 
@@ -28,6 +28,14 @@ def render(gallery=False):
     html = text('index.html')
     script = "\n(function () {\n'use strict';\n" + '\n;\n'.join(
         text(f) for f in MODULES) + "\n})();\n"
+    # Only editorial portal instructions are bundled. No patient or account inputs.
+    import portals
+    routes = [{k:r[k] for k in ('name','formats','prerequisite','browser','app','next','expected','pending','stop','fallback')}
+              for r in portals.load()['routes']]
+    token = '/*@@LOCAL_ROUTES@@*/ []'
+    if script.count(token) != 1:
+        raise ValueError('Expected exactly one route directory')
+    script = script.replace(token,json.dumps(routes,ensure_ascii=False).replace('<',r'\u003c'))
     style = chr(10).join(text(f) for f in STYLES)
     # A saved dashboard needs neither the sample histories nor a second
     # viewer. Keep the program and stylesheet fixed independently of the UI.

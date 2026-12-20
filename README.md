@@ -1,8 +1,14 @@
 # Longitudinal Health Visualizer
 
-Create one password-protected HTML dashboard per person from supported health exports. Use a full desktop browser. No AI account is required. If you want help, ask an assistant for directions only. Keep records and passwords off chat.
+## Guide me step by step
 
-**[Explore three fictional dashboards](https://longitudinal-health-visualizer.pages.dev/)** before using your own files. Click a case to follow Crohn’s disease, spastic cerebral palsy or a repaired heart defect across visits. The gallery is read-only. Keep personal details out of it.
+**[Read the V13 guide](START-HERE.md)** to find your portal export, check your files and save one password-protected dashboard per person. No AI account is required.
+
+1. [Get the offline viewer](offline/LongitudinalHealthVisualizer-v0.2.0-preview.11.html) and choose **Download raw file**.
+2. Open it in a desktop browser and choose **Guide me step by step**.
+3. Try **Practice a protected save** with a fictional note or use your own supported files offline.
+
+[Explore three fictional dashboards](https://longitudinal-health-visualizer.pages.dev/) in the read-only gallery.
 
 ## Copy this prompt for your AI
 
@@ -13,7 +19,7 @@ Use Longitudinal Health Visualizer, the open-source project at
 https://github.com/littlejoeyc/longitudinalhealthvisualizer
 to turn my EHR exports into one downloadable, password-protected
 HTML dashboard per person that opens offline. Follow START-HERE.md
-and AGENTS.md for v0.2.0-preview.9. If unavailable, ask only for the
+and AGENTS.md for v0.2.0-preview.11. If unavailable, ask only for the
 public guide.
 
 Explain what your service sees. If online or unsure, give directions
@@ -37,15 +43,29 @@ how to reopen the HTML, add records and preview a visit brief.
 
 [Quick start](docs/quick-start.md) · [Find your portal](docs/portals.md) · [Offline guide](START-HERE.md) · [Build from source](#build-from-source)
 
+## Guide me step by step
+
+Open the blank viewer in a full desktop browser and choose **Guide me step by step**. No AI, account with this project or command line is needed for supported downloads.
+
+1. Choose **Myself** or **Someone I help** with permission. Start separately for each person. You don’t have to enter a name to begin.
+2. Choose the portal your clinic uses or **I’m not sure / another portal**. Check the download examples. If the portal offers only a report you can read, expand the request for the records office. Stop remote control and screen sharing before signing in privately.
+3. Once you have the downloads, work offline. Choose **I already have files** or **Check my files**. Drop your files or select them from a private folder. If a file cannot be read, check the explanation for each file. Choose a new selection to retry. A compatible table of results must be selected by itself.
+4. Check the original charts, dates, results, warnings and omissions. The guide cannot tell whether the export included your entire record. Confirm only one person’s files, then import.
+5. Save your password separately, download the encrypted dashboard and verify the saved copy. Keep the original exports private. There is no automatic save or password reset.
+
+**Coming back?** Open your latest verified copy and choose **Add data** → **Guide me step by step**. On the blank viewer you can also choose **Update an existing dashboard** inside the guide. Use **Practice a protected save** to rehearse with a fictional note.
+
 ## Make your own dashboard
 
 [LOINC notice and terms](https://loinc.org/kb/license#:~:text=This%20material%20contains%20content%20from%20LOINC) · [File support](docs/imports.md)
 
 **Choose the right file.** Supported FHIR R4 JSON and prepared packages open under **EHR files**. For the viewer’s CSV template use the results CSV option. A trusted local helper can prepare supported CDA XML, XDM ZIP or HL7 ORU files. Read a PDF or photo alongside the viewer and enter only clear results manually. Do not rename a file to change its format.
 
-**Only have this GitHub page?** Open the [blank viewer](offline/LongitudinalHealthVisualizer-v0.2.0-preview.9.html) and choose **Download raw file**. Or choose **Code** → **Download ZIP**, extract the ZIP and open the `offline` folder. It contains the same ready-to-use viewer and [guide](offline/START-HERE.html). No build or AI account is required.
+**Only have this GitHub page?** Open the [blank viewer](offline/LongitudinalHealthVisualizer-v0.2.0-preview.11.html) and choose **Download raw file**. Or choose **Code** → **Download ZIP**, extract the ZIP and open the `offline` folder. It contains the same ready-to-use viewer and [guide](offline/START-HERE.html). No build or AI account is required. [LOINC notice and terms](https://loinc.org/kb/license#:~:text=This%20material%20contains%20content%20from%20LOINC)
 
-In the **v0.2.0-preview.9** kit, both files are also at the top level. Open `LongitudinalHealthVisualizer-v0.2.0-preview.9.html` in a full desktop browser. Keep your exports and dashboards separate from the software.
+**Check the version before starting.** Match the viewer, guide and prompt to v0.2.0-preview.11. If a published kit shows a different number, use the files linked above together. For an unchanging link, open this README on GitHub and press the Y key to pin the commit before following the links. Keep earlier working copies until the new save reopens correctly.
+
+In the **v0.2.0-preview.11** kit, both files are also at the top level. Open `LongitudinalHealthVisualizer-v0.2.0-preview.11.html` in a full desktop browser. Keep your exports and dashboards separate from the software.
 
 1. **Get your exports.** Stop screen sharing and remote control. Sign in privately to your provider’s usual portal. Check whose chart is open and download a copy for yourself. Your AI can walk you through the [portal menus](docs/portals.md) using just their labels. Keep each person’s files in a separate private folder outside GitHub, the kit and synced folders.
 2. **Import files.** In the offline viewer, choose **Use your files**, then **Import medical records** → **EHR files**. Select one or more [FHIR JSON exports](docs/fhir.md) or [prepared files](docs/intake.md) for one person. The viewer checks them automatically. If a source is missing, use the [verified issuing system](docs/fhir.md#identify-the-source) for the file shown and choose **Check files**. For [other formats](docs/imports.md), a trusted, fully local [AI assistant](docs/local-agent.md) can identify and prepare supported files. Keep original reports.

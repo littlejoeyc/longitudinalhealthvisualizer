@@ -121,11 +121,11 @@ const Notebook = (() => {
     function labLink(r) {
       return el('button', { type: 'button', class: 'nb-link', onclick: () => x.detail(r) },
         el('strong', {}, join([r.test, x.valueOf(r), r.flag])),
-        el('small', { class: 'muted' }, join([x.when(r), r.source, r.specimen, r.panel, r.code, r.status])));
+        el('small', { class: 'muted' }, join([x.when(r), r.source, r.specimen, r._meta?.bodySite, r.panel, r.code, r.status])));
     }
     function seriesLink(s) {
       const r = s.rows[0];
-      const info = join([r.unit, r.source, r.specimen, r.code, count(s.rows.length, 'result')]);
+      const info = join([r.unit, r.source, r.specimen, r._meta?.bodySite, r.code, count(s.rows.length, 'result')]);
       return el('button', { type: 'button', class: 'nb-link', onclick: () => x.modal(s.test,
         div('stack', line(info), x.chart(s.rows), x.resultsTable([...s.rows].reverse())), true) },
       el('strong', {}, s.test), el('small', { class: 'muted' }, info));

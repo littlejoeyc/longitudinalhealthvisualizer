@@ -348,6 +348,7 @@ const Episodes = (() => {
       (linked ? 'Inside the visit and for uncertain times, only linked readings are included.' :
         'Includes unlinked readings and uncertain times.')),
     x.line('Leaves out family pair choices, notes, treatment entries, alias, original record IDs, older versions and readings outside the selected windows.'),
+    x.destinationWarning(),
     x.check('I want an unencrypted copy of this comparison.',box)));
   }
 
@@ -380,7 +381,7 @@ const Episodes = (() => {
     const options = groups.map(g => {
       const r = g.rows.find(t => t.unit) || g.rows[0], m = r._meta || {};
       const hits = new Set(g.rows.filter(t => s.ids.has(t._visit)).map(t => t._visit)).size;
-      return {key:g.key, hits, label:join([r.test,r.unit,r.source,r.specimen,r.code,m.method,m.issuer,
+      return {key:g.key, hits, label:join([r.test,r.unit,r.source,r.specimen,m.bodySite,r.code,m.method,m.issuer,
         m.system && !r.code.startsWith(m.system + '|') && m.system,m.unitCode && m.unitCode !== r.unit && 'Check unit ' + m.unitCode])};
     });
     if (!groups.some(g => g.key === s.test)) s.test = x.state.episodesStale ? '' :

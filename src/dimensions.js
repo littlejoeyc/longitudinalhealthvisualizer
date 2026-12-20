@@ -52,20 +52,65 @@ const Dimensions = (() => {
   topic('Breathing and oxygen', 'pO2|pCO2|Respiratory rate|Oxygen saturation|Pulse oximetry');
 
   const vocabularies = new Map([
-    ['http://loinc.org', 'LOINC'], ['urn:oid:2.16.840.1.113883.6.1', 'LOINC'],
+    ['http://loinc.org', 'LOINC'], ['https://loinc.org', 'LOINC'], ['urn:oid:2.16.840.1.113883.6.1', 'LOINC'],
     ['2.16.840.1.113883.6.1', 'LOINC'], ['LN', 'LOINC'], ['LOINC', 'LOINC'],
     ['http://snomed.info/sct', 'SNOMED CT'],
     ['http://www.nlm.nih.gov/research/umls/rxnorm', 'RxNorm'],
     ['http://hl7.org/fhir/sid/icd-10-cm', 'ICD-10-CM']
   ]);
+  // Check only the six identifiers inventoried in THIRD_PARTY_NOTICES.
+  // Never assign a code or guess its system from the digits.
+  const known = new Map([['2951-2','Sodium'], ['2823-3','Potassium'], ['2345-7','Glucose'],
+    ['1988-5','C-reactive protein'], ['718-7','Hemoglobin'], ['777-3','Platelet count']]);
+  // Exact long names only. This check cannot supply an alias to an estimate.
+  const longNames = new Map([
+    ['2951-2','Sodium [Moles/volume] in Serum or Plasma'],
+    ['2823-3','Potassium [Moles/volume] in Serum or Plasma'],
+    ['2345-7','Glucose [Mass/volume] in Serum or Plasma'],
+    ['1988-5','C reactive protein [Mass/volume] in Serum or Plasma'],
+    ['718-7','Hemoglobin [Mass/volume] in Blood'],
+    ['777-3','Platelets [#/volume] in Blood by Automated count']
+  ]);
+  const interpretations = new Map([
+    ['N','normal'], ['NORMAL','normal'], ['H','high'], ['HH','high'], ['HIGH','high'],
+    ['CRITICAL HIGH','high'], ['L','low'], ['LL','low'], ['LOW','low'], ['CRITICAL LOW','low'],
+    ['A','abnormal'], ['AA','abnormal'], ['ABNORMAL','abnormal'], ['CRITICAL','abnormal']
+  ]);
+  function interpretation(row, m = metadata(row)) {
+    const words = (row.flag || '').trim().replace(/\s+/g,' ').toUpperCase();
+    const label = interpretations.get(words);
+    if (!m.interpretation) return {meaning:label, conflict:false};
+    const [system, code, ...extra] = m.interpretation.split('|');
+    if (system !== 'http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation' ||
+        extra.length || !['H','L','HH','LL','A','AA','N'].includes(code)) return {};
+    const meaning = interpretations.get(code);
+    // A general abnormal marker is compatible with a more specific high or low.
+    // Do not reassure on an unfamiliar label alongside a normal code.
+    // An explicit abnormal code still counts when its wording is unfamiliar.
+    if (meaning === 'normal' && words && !label) return {conflict:true, unresolved:true};
+    const conflict = !!label && label !== meaning &&
+      (label === 'normal' || meaning === 'normal' || (label !== 'abnormal' && meaning !== 'abnormal'));
+    return {meaning:conflict ? undefined : meaning, conflict};
+  }
+  function knownLabel(row, m = metadata(row)) {
+    return coding(row,m).expected;
+  }
   function coding(row, m = metadata(row)) {
     const code = row.code || '', parts = code.split('|');
     const codingSystem = parts.length === 2 ? parts[0] : m.system || '';
     const identifier = parts.at(-1);
-    const conflict = parts.length > 2 || parts.length === 2 && (!codingSystem || !identifier ||
+    const malformed = parts.length > 2 || parts.length === 2 && (!codingSystem || !identifier ||
       m.system && m.system !== codingSystem) || !!code && parts.some(s => s.trim() !== s);
-    return {code, codingSystem, identifier, conflict: !!conflict,
-      vocabulary: !conflict && identifier && vocabularies.get(codingSystem) || ''};
+    const vocabulary = !malformed && identifier && vocabularies.get(codingSystem) || '';
+    const expected = vocabulary === 'LOINC' ? known.get(identifier) : undefined;
+    const canonical = expected && (row.test || '').trim().toLowerCase() === longNames.get(identifier).toLowerCase();
+    const label = expected && Catalog.lookup(canonical ? {...row,test:expected} : row)?.aliases[0];
+    const flag = interpretation(row,m);
+    const issue = malformed ? 'Check the supplied code and system.'
+      : expected && label !== expected ? 'Check the test label against the supplied code.'
+      : flag.unresolved ? 'Check the unfamiliar flag against the normal interpretation code.'
+      : flag.conflict ? 'The interpretation code and reported flag disagree.' : '';
+    return {code, codingSystem, identifier, conflict:!!issue, issue, expected, vocabulary};
   }
 
   // Keep legacy focus keys byte-for-byte when there is no extra context.
@@ -170,7 +215,7 @@ const Dimensions = (() => {
     const topics = [...new Set([subgroup, ...(entry?.terms || [])].filter(Boolean))];
     const basis = rule ? 'Local review · ' + rule.version : hint && entry ? 'Agent suggestion · ' + hint.engine : entry ? 'Catalog label and specimen' : 'Original report';
     const review = [
-      supplied.conflict && 'Check the supplied code and system.',
+      supplied.issue,
       mismatch && 'Unit and unit code differ.',
       !entry && 'No matching group. Check the original label and sample.',
       supplied.code && !rule && 'Code retained without local verification.'
@@ -208,5 +253,5 @@ const Dimensions = (() => {
       originalUnit:row.unit, power, version:rule.version, evidence:rule.evidence};
   }
 
-  return Object.freeze({describe, key, gaps, reviewed, rescale, coding, conflict, compatible, overlay});
+  return Object.freeze({describe, key, gaps, reviewed, rescale, coding, knownLabel, interpretation, conflict, compatible, overlay});
 })();

@@ -1,10 +1,10 @@
 # How to keep your record private
 
-Use the trusted offline viewer from the **v0.2.0-preview.9** kit or the repository’s `offline` folder on a private device. Keep each person’s original exports, saved dashboards and backups in a separate private folder outside GitHub, the kit and synced folders. Check where downloads and backups go before you begin.
+Use the trusted offline viewer from the **v0.2.0-preview.11** kit or the repository’s `offline` folder on a private device. Keep each person’s original exports, saved dashboards and backups in a separate private folder outside GitHub, the kit and synced folders. Check where downloads and backups go before you begin.
 
 The online gallery has fictional cases only. A private viewer or dashboard served from a remote website disables private file and password controls. Open your trusted local download instead.
 
-**A saved dashboard is one HTML file with a viewer and an encrypted record.** Only open the HTML directly if you made it yourself and trust the copy. HTML can run code. If you are unsure, open your trusted copy of `LongitudinalHealthVisualizer-v0.2.0-preview.9.html` instead. Choose **Open encrypted file** and select the saved `.html` or `.lhv`. The viewer reads the encrypted record as data without running code from the selected file.
+**A saved dashboard is one HTML file with a viewer and an encrypted record.** Only open the HTML directly if you made it yourself and trust the copy. HTML can run code. If you are unsure, open your trusted copy of `LongitudinalHealthVisualizer-v0.2.0-preview.11.html` instead. Choose **Open encrypted file** and select the saved `.html` or `.lhv`. The viewer reads the encrypted record as data without running code from the selected file.
 
 **If you use a hosted assistant, ask for directions only.** Keep records, identifying details, screenshots and sign-in information out of chat. An assistant that can use files on your computer may still send data to an online service. When unsure, use only the [public guide](../START-HERE.md) and invented examples.
 
@@ -67,7 +67,7 @@ At **Confirm source charts**, confirm only after checking that all originals and
 
 ## Export only what you mean to share
 
-Before downloading either HTML summary, confirm you reviewed its contents and your browser’s download destination. A synced folder or automatic backup can copy the readable file elsewhere. Change the destination first if needed.
+Before downloading a CSV or either HTML summary, confirm you reviewed its contents and your browser’s download destination. A synced folder or automatic backup can copy the readable file elsewhere. Change the destination first if needed.
 
 For a visit, choose **Prepare for Visit** → **Review one-page brief**. Check every entry before **Download one-page brief**. With no selections, a suggestion may include your saved focus question and up to six recent results from one series. Suggestions leave your saved selections unchanged. Check the actual download, print preview, page count, headers, paths and PDF metadata. For longer lists use **Print brief** → **Download summary**.
 
@@ -96,7 +96,7 @@ Lock clears the open page. It cannot securely erase process memory or remove dow
 - [Local mappings](localmap.md) apply only during the current session. Lock clears the active rules. The mapping file and any CSV already downloaded remain on the device.
 - A **Saved question** copied to **My focus** becomes a separate copy. Editing the original note leaves the focus wording unchanged. **Summary** selects an item for a brief. A documented visit link stays in the encrypted record independently of that selection.
 - The encrypted file keeps the results and notes you select for the brief. It also keeps your visit comparison settings and confirmed visit pairs. Review them after reopening. Search filters, unconfirmed suggestions and source confirmations for treatment comparisons stay out of the file.
-- Questions entered with **Add a visit question** appear only in the brief. The wording you pick for the brief from a medication review is also temporary. Both versions stay in the saved review. Editing the record or locking the viewer clears these drafts. Save questions you want to keep in **Clinical Notes**.
+- Questions entered with **Add a visit question** appear only in the brief. The wording you pick for the brief from a medication review is also temporary. Both versions stay in the saved review. Editing the record sets these drafts aside in **Prepare for Visit**. Check each question before including it again or discarding it. Locking or closing the viewer clears both selected and pending drafts. Save questions you want to keep in **Clinical Notes**.
 - The viewer keeps no revision history for notes you write yourself. Use separate dated entries when earlier wording matters. For entries from **EHR files**, use a corrected file or a separate note. The encrypted record keeps replaced imported entries and their source details.
 - **Print brief** → **Download summary** writes the chosen result details, selected note text and chosen questions to a new readable file with a random filename suffix. Check that exact download. Source text can contain identifiers even though the alias field, private result comments, focus, unselected questions and revision history are omitted.
 - An agent or hosting service has its own access and retention policies. For private data use approved local processing or directions only. Keep families’ records out of GitHub, public demos and hosted agents. Opening online resources can disclose ordinary connection details to those sites.

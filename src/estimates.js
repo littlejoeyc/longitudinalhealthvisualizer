@@ -18,14 +18,6 @@ const Estimates = (() => {
     if (!ok) throw Error(message);
   }
   const metadata = row => row._meta || {};
-  // Only the six LOINC identifiers already listed in THIRD_PARTY_NOTICES.md.
-  // Never infer a code from a label or a coding system from a bare identifier.
-  const known = new Map([['2951-2','Sodium'], ['2823-3','Potassium'], ['2345-7','Glucose'],
-    ['1988-5','C-reactive protein'], ['718-7','Hemoglobin'], ['777-3','Platelet count']]);
-  function knownLabel(row, m) {
-    const coding = Dimensions.coding(row,m);
-    return coding.vocabulary === 'LOINC' ? known.get(coding.identifier) : undefined;
-  }
   function eligible(key, row, m) {
     const [label, unit] = inputs[key];
     return !!row && !!row.patient && !!row.source && !/^FHIR import$/i.test(row.source)
@@ -35,7 +27,6 @@ const Estimates = (() => {
       && (!m.unitCode || m.unitCode === unit) && row.unit === unit
       && /^\+?(?:\d+(?:\.\d+)?|\.\d+)$/.test(row.value) && +row.value > 0
       && Catalog.lookup(row)?.aliases[0] === label
-      && (knownLabel(row,m) ?? label) === label
       && (key === 'height' || (/^serum$/i.test(row.specimen) && !!row.time));
   }
 
@@ -176,8 +167,10 @@ const Estimates = (() => {
       reset();
       low.value=high.value=unit.value=start.value=end.value='';
     }
-    const series = blank('Measurement',groups.map(r=>[Dimensions.key(r),
-      join([r.test,r.unit,r.source,r.specimen,r.code,r._meta?.method,r._meta?.issuer,r._meta?.system])]),clearPlan);
+    const measurements = new Map(groups.map(r=>[Dimensions.key(r),
+      join([r.test,r.unit,r.source,r.specimen,r._meta?.bodySite || 'Site unspecified',r.code,
+        r._meta?.method,r._meta?.issuer,r._meta?.system])]));
+    const series = blank('Measurement',Array.from(measurements),clearPlan);
     const note = blank('Source note',notes.map((n,i)=>[String(i),join([n.date,n.kind,n.source||n.author,n.text.slice(0,90)])]),()=>{
       clearPlan();
       const n=notes[note.value];
@@ -207,7 +200,7 @@ const Estimates = (() => {
       const {entries,excluded,days} = result;
       const label = kind.value==='range' ? low.value+' to '+high.value : kind.value==='point' ? low.value :
         targetKinds.get(kind.value)+' '+(kind.value==='min' ? low.value : high.value);
-      output.replaceChildren(title('Documented target · '+label+' '+result.unit,'h3'),
+      output.replaceChildren(title('Documented target · '+measurements.get(series.value)+' · '+label+' '+result.unit,'h3'),
         line(join([n.date,n.source||n.author,start.value+' through '+end.value])),
         line(entries.length+' eligible readings across '+days+' collection days · '+excluded+' unavailable in this period.'),
         line('Distance is the amount beyond the nearest applicable limit, or zero at the target or inside the range. '+
@@ -231,7 +224,7 @@ const Estimates = (() => {
       ...(x.demo || x.data.ledger?.practice ? [] : [el('details',{},el('summary',{},'Optional age at each collection'),
         line('If helpful, enter the documented birth date to see completed years during this comparison only. It stays out of the saved record.'),
         field('Birth date (optional)',birth))]),
-      check('I verified this target, unit, measurement method and full calendar days against the original care plan. The plan applies throughout the chosen period.',confirm),
+      check('I verified this target, unit, site, measurement method and full calendar days against the original care plan. The plan applies throughout the chosen period.',confirm),
       div('actions',button('Compare with documented target',compare,'primary')),output);
     return box;
   }
@@ -263,7 +256,7 @@ const Estimates = (() => {
         const options = rows.map((r,i)=>({r,i,m:source(r)})).filter(o=>eligible(k,o.r,o.m))
           .sort((a,b)=>when(b.r).localeCompare(when(a.r))).map(({r,i,m})=>[String(i),join([
             when(r), r.test, r.value+' '+r.unit, r.source, r.panel, r.code, m.method, m.accession, m.collected && 'Collected '+m.collected, m.effective && 'Observed '+m.effective, m.bodySite, m.id,
-            !knownLabel(r,m) && 'Test identity unverified'
+            !Dimensions.knownLabel(r,m) && 'Test identity unverified'
           ])]);
         if (!options.length) absent.push(label+' ('+unit+')');
         picks[k] = select(label,[['','Choose a reported value'],...options],'',reset);

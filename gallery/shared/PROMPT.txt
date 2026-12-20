@@ -2,7 +2,7 @@ Use Longitudinal Health Visualizer, the open-source project at
 https://github.com/littlejoeyc/longitudinalhealthvisualizer
 to turn my EHR exports into one downloadable, password-protected
 HTML dashboard per person that opens offline. Follow START-HERE.md
-and AGENTS.md for v0.2.0-preview.9. If unavailable, ask only for the
+and AGENTS.md for v0.2.0-preview.11. If unavailable, ask only for the
 public guide.
 
 Explain what your service sees. If online or unsure, give directions

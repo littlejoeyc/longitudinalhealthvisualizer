@@ -1,12 +1,16 @@
 # Prepare a clinical document on your device
 
-For **v0.2.0-preview.9**, a fully local helper can prepare supported structured documents. A text-only summary or scan may need a new structured export. The reader can miss results found only in narrative text.
+For **v0.2.0-preview.11**, a fully local helper can prepare supported structured documents. A text-only summary or scan may need a new structured export. The reader can miss results found only in narrative text.
 
 ## Stop on an ORU deletion or wrong-result notice
 
 If the converter reports **ORU deletion or wrong-result notice** or the batch status `review-withdrawal`, set aside the affected earlier results and summaries. If you cannot identify them confidently, set aside the affected chart. Consult the issuer privately for a definitive export and reconcile the affected records before using them again. The helper should verify a fresh record against that export. Keep previous files separate for history.
 
-The reader stops the entire message for OBX-11 D (delete) or W (previously reported as wrong), even if other results are final. A failed batch writes no handoffs. It cannot change a previous dashboard or automatically withdraw prior ORU readings. Do not strip the notice, import just the other rows or assume that a missing entry will remove the earlier result. The [FHIR withdrawal rules](fhir.md#corrections-and-withdrawals) apply separately.
+For a supported message, OBX-11 D (delete) or W (previously reported as wrong) produces a withdrawal notice. Import the whole prepared package into the latest verified record. The viewer removes an exact match from the current list, calculations and brief selections. Earlier readings stay in **History**. If the matching ORU notice arrived first, an older reading imported later goes straight to **History**. The viewer blocks replay of the same source identity, including a later correction. Other supported results in the message are checked independently. Verify the withdrawal, the number removed and the other results before saving and verifying a new protected copy. Previously downloaded summaries and records never change in place.
+
+Matching requires the same chart, issuer and stable result identity described below. A change between order-based identity and OBX-21 can prevent matching. If a result you expected to disappear remains visible, stop using the affected chart. Have the issuer reconcile identifiers and provide a definitive export. Rebuild separately from that export if a replacement is necessary. A notice received before the original blocks a later import of that identity. It cannot identify manual copies or a result filed under another patient.
+
+A message with both a withdrawal and a reading for the same identity, repeated notices for one identity, or an unsupported assignment stops conversion. Do not strip the notice or import just the other rows. The [FHIR withdrawal rules](fhir.md#corrections-and-withdrawals) apply separately.
 
 ## Try the local converter
 
@@ -26,7 +30,7 @@ Choose **Import medical records** → **EHR files** or open the latest verified 
 | --- | --- | --- |
 | [CDA and US C-CDA](https://hl7.org/cda/us/ccda/) | UTF-8 HL7 v3 ClinicalDocument with one chart owner, document identifier and structured results, vital signs or encounters. Sections use LOINC 30954-2, 8716-3 or 46240-8 respectively. | Narrative tables, other sections, attachments, unrecognized relationships and incomplete or planned activities. |
 | XDM ZIP | XML members containing supported CDA documents. Matching source identifiers and equivalent content count once. Mixed identities or conflicting copies stop conversion. | Check the archive inventory privately. This reader skips other formats and does not interpret the metadata index or validate the XDM profile. |
-| [HL7 v2 ORU](https://www.hl7.eu/HL7v2x/v251/std251/ch07.html) | One UTF-8 ORU R01 message with conventional delimiters, one PID, optional PV1, OBR orders and final or corrected OBX results. | Other segments, repetitions, escaped fields, alternate delimiters and unsupported value types require review. Read NTE comments in the original. |
+| [HL7 v2 ORU](https://www.hl7.eu/HL7v2x/v251/std251/ch07.html) | One UTF-8 ORU R01 message with conventional delimiters, one PID, optional PV1, OBR orders and final or corrected OBX results or scoped D/W withdrawals. | Other segments, repetitions, escaped fields, alternate delimiters and unsupported value types require review. Read NTE comments in the original. |
 
 CDA observations must be completed events, directly in a supported results or vital signs entry or in one organizer. An explicit encounter component can also contain them. Planned observations and undocumented associations stay out. The converter marks a result as a laboratory measurement only in the results section with an explicit specimen label. Review that classification against the source. Other measurements remain available. Encounter dates alone create no result links. For ORU, one PV1 before the orders supplies visit context. The reader uses OBX-14 for observation time, falling back to OBR-7. If both differ it retains OBR-7 in the result comment and flags the discrepancy. Verify any collection time in the original. Only an explicit LAB service marks an ORU result as a laboratory measurement. Check the sender’s conventions.
 

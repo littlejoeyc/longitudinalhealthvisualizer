@@ -4,6 +4,18 @@ Create one password-protected HTML dashboard per person from supported health ex
 
 [Explore three fictional dashboards](https://longitudinal-health-visualizer.pages.dev/) first. Click a case, choose a visit and see how a result changes over time. Keep personal information out of the gallery.
 
+## Guide me step by step
+
+Open the blank viewer in a full desktop browser and choose **Guide me step by step**. No AI, account with this project or command line is needed for supported downloads.
+
+1. Choose **Myself** or **Someone I help** with permission. Start separately for each person. You don’t have to enter a name to begin.
+2. Choose the portal your clinic uses or **I’m not sure / another portal**. Check the download examples. If the portal offers only a report you can read, expand the request for the records office. Stop remote control and screen sharing before signing in privately.
+3. Once you have the downloads, work offline. Choose **I already have files** or **Check my files**. Drop your files or select them from a private folder. If a file cannot be read, check the explanation for each file. Choose a new selection to retry. A compatible table of results must be selected by itself.
+4. Check the original charts, dates, results, warnings and omissions. The guide cannot tell whether the export included your entire record. Confirm only one person’s files, then import.
+5. Save your password separately, download the encrypted dashboard and verify the saved copy. Keep the original exports private. There is no automatic save or password reset.
+
+**Coming back?** Open your latest verified copy and choose **Add data** → **Guide me step by step**. On the blank viewer you can also choose **Update an existing dashboard** inside the guide. Use **Practice a protected save** to rehearse with a fictional note.
+
 ## Copy the AI prompt
 
 Use the code block’s copy button or open [PROMPT.txt](../PROMPT.txt). Paste just the message into your AI chat. A hosted assistant can guide you with public information only. Even when it can use your computer, it may process information online.
@@ -13,7 +25,7 @@ Use Longitudinal Health Visualizer, the open-source project at
 https://github.com/littlejoeyc/longitudinalhealthvisualizer
 to turn my EHR exports into one downloadable, password-protected
 HTML dashboard per person that opens offline. Follow START-HERE.md
-and AGENTS.md for v0.2.0-preview.9. If unavailable, ask only for the
+and AGENTS.md for v0.2.0-preview.11. If unavailable, ask only for the
 public guide.
 
 Explain what your service sees. If online or unsure, give directions
@@ -37,7 +49,7 @@ how to reopen the HTML, add records and preview a visit brief.
 
 ## Get ready
 
-From GitHub choose **Code** → **Download ZIP**, extract it and open the **offline** folder. For the **v0.2.0-preview.9** kit, use the top folder. Open `LongitudinalHealthVisualizer-v0.2.0-preview.9.html` in a full browser. You can explore all three cases offline. Choose **Back to gallery** to leave a case. To test the download, choose **Practice a protected save** and use a disposable password. Resolve any warning about encrypted saving before opening personal files.
+From GitHub choose **Code** → **Download ZIP**, extract it and open the **offline** folder. For the **v0.2.0-preview.11** kit, use the top folder. Open `LongitudinalHealthVisualizer-v0.2.0-preview.11.html` in a full browser. You can explore all three cases offline. Choose **Back to gallery** to leave a case. To test the download, choose **Practice a protected save** and use a disposable password. Resolve any warning about encrypted saving before opening personal files.
 
 **No files yet?** [Find your portal](portals.md). Your AI can guide you one screen at a time using menu labels alone. Stop screen sharing and remote control. Sign in privately, check whose chart is open and download a copy for yourself. If asked for a recipient or payment, stop and check with the practice. Keep each person’s records in a separate private folder outside the kit and synced folders.
 

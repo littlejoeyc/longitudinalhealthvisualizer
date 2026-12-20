@@ -188,7 +188,7 @@ def render():
     if len(links) != len(parts):
         raise ValueError('Duplicate heading')
     nav = ''.join(f'<a href="#{anchor}">{escape(name)}</a>' for name, anchor in links.items())
-    shortcuts = [('Explore three fictional dashboards', 'Try a dashboard'), ('Copy the AI prompt', 'AI prompt'),
+    shortcuts = [('Guide me step by step', 'Start with the guide'), ('Copy the AI prompt', 'AI prompt'),
                  ('Find your portal', 'Portal guide'), ('Save, reopen and update', 'Protect your record')]
     jump = ''.join(f'<a href="#{links[key]}">{label}</a>' for key, label in shortcuts)
     digest = base64.b64encode(hashlib.sha256(STYLE.encode('utf-8')).digest()).decode('ascii')

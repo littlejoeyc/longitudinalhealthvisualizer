@@ -211,11 +211,29 @@ const {Vault, Ledger} = vm.runInNewContext(source + '\n;({Vault, Ledger});',
         sibling = b'OBX|' + final.replace(b'A^Index A', b'B^Index B')
         for code in (b'D', b'W'):
             notice = b'OBX|' + final.replace(b'|F\r', b'|' + code + b'\r').replace(b'<^7', b'')
-            for body in (notice, sibling + notice, notice + sibling, notice + notice,
-                         notice + sibling.replace(b'|F\r', b'|C\r')):
+            uid = read(first)['results'][0]['meta']['id']
+            for body in (notice, sibling + notice, notice + sibling, notice + sibling.replace(b'|F\r', b'|C\r')):
+                self.assertTrue(documents.probe(header + body))
+                package = read(header + body)
+                self.assertEqual(len(package['notes']), 1)
+                self.assertEqual(package['notes'][0]['source'], 'ORU/' + uid)
+                self.assertEqual(package['notes'][0]['kind'], 'Withdrawal')
+                self.assertIn('OBX-11 ' + code.decode(), package['notes'][0]['text'])
+                self.assertEqual([r['row']['test'] for r in package['results']],
+                                 [] if body == notice else ['Index B'])
+            for body in (notice + notice, notice + b'OBX|' + final,
+                         b'OBX|' + final + notice, notice.replace(b'A^Index A', b'^Index A')):
                 for action in (read, documents.probe):
                     with self.assertRaisesRegex(documents.ORUWithdrawal, 'Earlier saved results'):
                         action(header + body)
+            key = b'|'.join([b''] * 10) + b'|persistent^issuer'
+            def versioned(body):
+                return read(header.replace(b'2.5.1', b'2.6') + body.rstrip(b'\r') + key)
+            target = versioned(b'OBX|' + final)['results'][0]['meta']['id']
+            self.assertNotEqual(uid, target)
+            self.assertEqual(versioned(notice)['notes'][0]['source'], 'ORU/' + target)
+            different = read(header + notice.replace(b'local||', b'local|other|'))
+            self.assertNotEqual(different['notes'][0]['source'], 'ORU/' + uid)
         prelim = b'OBX|' + final.replace(b'|F\r', b'|P\r')
         self.assertEqual(len(read(header + prelim + sibling)['results']), 1)
 
@@ -224,7 +242,7 @@ const {Vault, Ledger} = vm.runInNewContext(source + '\n;({Vault, Ledger});',
         with tempfile.TemporaryDirectory() as directory:
             first, update, output = [Path(directory) / n for n in ('first', 'update', 'out')]
             first.write_bytes(message())
-            update.write_bytes(message().replace(b'|F\r', b'|W\r'))
+            update.write_bytes(message().replace(b'|F\r', b'|W\r').replace(b'A^Index A', b'^Index A'))
             def invoke(script, *args):
                 run = subprocess.run([sys.executable, '-B', 'scripts/' + script, *args, '--out', output],
                                      cwd=root, capture_output=True, text=True)

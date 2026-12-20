@@ -73,7 +73,7 @@ async function portable(){
    for(const hosted of [text,html]) for(const location of ['https://hosted.example.invalid/preview','blob:https://hosted.example.invalid/preview','about:srcdoc']){
      const remote=screen(hosted,location,375);
      assert(remote.d.body.textContent.includes('unavailable on this web page'));
-     assert(!remote.d.querySelector('[data-action=new],[data-action=unlock],[data-action=open],input[type=password],input[type=file]'));
+     assert(!remote.d.querySelector('[data-action=guide],[data-action=new],[data-action=unlock],[data-action=open],input[type=password],input[type=file]'));
      assert(!remote.dialog.open && !remote.requests.length && !remote.errors.length);
      remote.dom.window.close();
    }
@@ -224,13 +224,33 @@ const qa=async(width)=>{
    assert.equal(one('th',dash).textContent,'Summary');
    assert.equal(buttons('Link to a visit').length,0);
    assert.match(dash.textContent,/Visit or Episode note with an exact date/);
+   tab('Changes');
+   click('Export for re-import',dash);
+   assert.match(dialog.textContent,/automatically.*synced folders and backups/);
+   click('Cancel',dialog);
+   one('#visit-count',dash).parentElement.click();
+   click('Add a visit question',dash);
+   question().value='Temporary wording before an edit';
+   await save('Include question');
+   assert.equal(count(),'1');
+   tab('Results');
    click('Add note',dash);
    await note('Visit','Documented fiction','2025-01-10');
+   assert.equal(count(),'0');
+   assert.match(one('#temporary-questions').textContent,/set aside/);
+   one('#visit-count',dash).parentElement.click();
+   assert.match(dash.textContent,/Temporary wording before an edit/);
+   click('Include question 1',dash);
+   assert.equal(count(),'1');
+   click('Print brief',dash);
+   const temporary=one('[aria-label="Visit summary print preview"]',dialog).shadowRoot;
+   assert.match(temporary.textContent,/Temporary wording before an edit/);
+   click('Back',dialog);
    tab('Results');
    const row=()=>one('tbody tr',dash);
-   assert.equal(count(),'0');
-   one('.visit-check',row()).click();
    assert.equal(count(),'1');
+   one('.visit-check',row()).click();
+   assert.equal(count(),'2');
    click('Link to a visit',row());
    const menu=()=>one('select[aria-label="Confirmed visit"]',dialog);
    assert.equal(menu().value,'');assert.equal(menu().options.length,2);
@@ -254,6 +274,9 @@ const qa=async(width)=>{
    one('.approve-readable',dialog).click(); assert(briefSave.disabled);
    click('Back',dialog);
    click('Print brief',dash);
+   assert.match(dialog.textContent,/automatically.*synced folders and backups/);
+   const reviewed=one('[aria-label="Visit summary print preview"]',dialog).shadowRoot;
+   assert(!reviewed.textContent.includes('Temporary wording before an edit'));
    const approval=one('.approve-readable',dialog);
    const saveSummary=[...dialog.querySelectorAll('button')].find(b=>b.textContent==='Download summary');
    assert(saveSummary.disabled && !approval.checked);
@@ -262,12 +285,16 @@ const qa=async(width)=>{
    assert.equal(downloads.length,1);
    const brief=await downloads[0].blob.text();
    assert(brief.includes('Count A'));
+   const exported=new dom.window.DOMParser().parseFromString(brief,'text/html');
+   assert(reviewed.querySelector('body').isEqualNode(exported.body));
+   assert(reviewed.querySelector('style').isEqualNode(exported.querySelector('style')));
    for(const s of ['Which results arrived',short,long,'Documented fiction','Family-test'])assert(!brief.includes(s),s);
    const disposable=web.randomUUID();
    const file=await downloadRecord(disposable);
    await verifyAndLock(file,disposable);
    click('Open encrypted file');setFile(file.blob);one('input[type=password]',dialog).value=disposable;
    await save('Unlock');
+   assert(!one('#temporary-questions').textContent);
    assert.equal(count(),'1');
    assert.equal(one('.focus-bar strong',dash).textContent,short);
    tab('Results');assert.equal(one('.visit-check',row()).checked,true);
@@ -626,4 +653,69 @@ async function combined(){
  } catch(e) {console.error(dialog.querySelector('[role=alert]:not([hidden])')?.textContent);throw e;}
  finally{dom.window.close();}
 }
-(async()=>{await portable();await rehearsal();await qa(1366);await qa(375);await fromPackage();await combined()})().catch(e=>{console.error(e);process.exitCode=1});
+async function guided(width) {
+ const v=screen(html,pathToFileURL('starter.html').href,width);
+ const {dom,d,errors,requests,downloads,dialog,dash,one,click,event,setFile,wait,checkFiles,importRecords,downloadRecord,verifyAndLock}=v;
+ const guide='Guide me step by step';
+ const selectPerson=()=>one('.guide-choice',dialog).click();
+ const entered='Patient/Invented-Guide';
+ const data=JSON.stringify({format:'lhv-intake-1',issuer:'Example clinic',patient:entered,
+   notes:[],encounters:[],warnings:['Invented omission'],results:[{
+     row:{patient:entered,date:'2025-03-12',test:'Sample',unit:'u',value:'8',source:'Sample clinic'},meta:{id:'sample',lab:true}
+   }]});
+ const file=new File([data],'fictional-source.json');
+ try {
+   click(guide);
+   assert(!dialog.querySelector('input'));
+   assert.equal(d.activeElement,one('h2',dialog));
+   assert.match(dialog.textContent,/permission/);
+   one('.guide-choice:nth-of-type(2)',dialog).click();
+   const portal=one('select',dialog);
+   assert.equal(portal.options.length,11);
+   for(let i=1;i<=10;i++){
+     portal.value=String(i);portal.dispatchEvent(event('change'));
+     assert(portal.options[i].textContent.endsWith(one('.guide-directions h3',dialog).textContent));
+     assert.match(dialog.textContent,/Example downloads/);
+   }
+   portal.value='1';portal.dispatchEvent(event('change'));
+   assert.match(dialog.textContent,/Document Center/);
+   one('.guide-request summary',dialog).click();
+   click('Select request text',dialog);
+   const request=one('textarea',dialog);
+   assert(request.readOnly && request.value.includes('FHIR R4 JSON'));
+   assert.equal(request.selectionEnd,request.value.length);
+   assert.equal(request.selectionStart,0);
+   click('Check my files',dialog);
+   setFile(file,new File(['%PDF-1.4'],'<invented-file>.pdf'),new File(['PK\u0003\u0004'],'download.zip'));
+   await wait(()=>dialog.querySelector('[role=alert]:not([hidden])'));
+   assert.equal(dialog.querySelectorAll('.guide-files li').length,3);
+   assert(!dialog.querySelector('invented-file'));
+   assert(one('.guide-files',dialog).textContent.includes('<invented-file>.pdf'));
+   assert(dash.hidden && !downloads.length);
+   click('Back to portal instructions',dialog);
+   assert.equal(one('select',dialog).value,'1');
+   click('I already have files',dialog);
+   assert.equal(one('input[type=file]',dialog).files.length,0);
+   await checkFiles(file);
+   assert(one('.intake-warnings',dialog).open);
+   assert.match(dialog.textContent,/What I found/);
+   assert.match(dialog.textContent,/No clinical entries/);
+   await importRecords({keepPrompt:true});
+   assert.match(dialog.textContent,/Step 5 of 5/);
+   const key=web.randomUUID(),copy=await downloadRecord(key),text=await copy.blob.text();
+   for (const value of [entered,file.name,'<invented-file>',key])assert(!text.includes(value));
+   await verifyAndLock(copy,key);
+   click(guide);click('Update an existing dashboard',dialog);setFile(text);
+   one('input[type=password]',dialog).value=key;
+   await v.submit('Unlock',()=>!dialog.open);
+   click('Add data');click(guide,dialog);selectPerson();click('I already have files',dialog);
+   await checkFiles(file);
+   assert.match(dialog.textContent,/No changes to save/);
+   assert(!dialog.textContent.includes('After you confirm'));
+   click('Done',dialog);
+   assert.equal(downloads.length,1);assert.deepEqual(errors,[]);assert.deepEqual(requests,[]);
+   console.log('PASS guided setup',width,'ten portal routes, mixed rejection, review, save, verify, reopen and unchanged update');
+ } finally {dom.window.close()}
+}
+
+(async()=>{await guided(375);await guided(1366);await portable();await rehearsal();await qa(1366);await qa(375);await fromPackage();await combined()})().catch(e=>{console.error(e);process.exitCode=1});

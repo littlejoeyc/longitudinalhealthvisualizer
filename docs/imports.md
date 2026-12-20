@@ -1,6 +1,8 @@
 # Getting records into the dashboard
 
-**v0.2.0-preview.9** checks original FHIR R4 JSON exports, prepared JSON packages or one compatible results CSV in **EHR files**. It works offline with one or several files for the same person. Open your latest verified encrypted record before adding more files. Keep each person’s original documents in a separate private location.
+**v0.2.0-preview.11** checks original FHIR R4 JSON exports, prepared JSON packages or one compatible results CSV in **EHR files**. It works offline with one or several files for the same person. Open your latest verified encrypted record before adding more files. Keep each person’s original documents in a separate private location.
+
+The **Guide me step by step** route checks up to 100 files per selection, 48 MiB together. A file type check is preliminary. The full reader checks supported content and requires chart confirmation before importing. Choose a fresh selection after a failed batch. PDFs, images, spreadsheets, XML and ZIP files are not converted by the viewer.
 
 ## Choose the safest available route
 

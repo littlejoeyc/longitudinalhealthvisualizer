@@ -203,7 +203,7 @@ const Analysis = (() => {
   function reading(x, row, cls = '', repeat = false) {
     const qualitative = row._meta?.qualitative;
     const value = qualitative || x.valueOf(row);
-    const text = x.join([row.test, value, x.when(row), row.source, row.specimen, row.panel, row.code, row._meta?.method, row._meta?.issuer,
+    const text = x.join([row.test, value, x.when(row), row.source, row.specimen, row._meta?.bodySite, row.panel, row.code, row._meta?.method, row._meta?.issuer,
       qualitative ? 'Text result' : row.status]);
     return x.el('button', {class:'an-cell ' + cls, type:'button', title:text,
       'aria-label':text + ' · Open result', onclick:() => x.detail(row)},

@@ -78,6 +78,18 @@ assert.match(html,/Fictional practice/);
 assert.match(html,/Detected &lt;trace&gt;/);
 assert.match(html,/Table rows 1, 3 ·/);
 assert.doesNotMatch(html,/DoNotPrint|Patient\/Fiction/);
+const conflicted = Ledger.apply({rows:[],notes:[],history:[]},{...pkg,results:[{
+  row:{...pkg.results[0].row,flag:'Normal'},meta:{...pkg.results[0].meta,
+    interpretation:'http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation|H'}}]});
+const item = conflicted.rows[0];
+const original = JSON.stringify(item);
+Object.defineProperty(item,'_meta',{value:Ledger.meta(conflicted,item),configurable:true});
+for (const output of [Brief.report(conflicted,[item],[],false), Vault.report([item],[],false)]) {
+  assert.match(output,/Flag Normal/);
+  assert.match(output,/interpretation code and reported flag disagree/);
+  assert.match(output,/ObservationInterpretation\|H/);
+}
+assert.equal(JSON.stringify(item),original);
 const repaired = Vault.repair(data,rows[0],{...rows[0],date:'2022-12-31'});
 const corrected = Brief.report(repaired,[repaired.rows[0]],[],false);
 assert.match(corrected,/Revised entry/);

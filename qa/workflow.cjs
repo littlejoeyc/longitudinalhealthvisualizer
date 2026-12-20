@@ -306,10 +306,23 @@ async function practice(html,url,offline=false) {
  const {dom,d,event,errors,requests,downloads,dialog,dash,one,click,tab,wait,brief,medication,compare,scatter,history}=screen(html,url,1366);
  try {
    const home=one('#welcome');
+   if(!offline){
+     const guideLink=one('a[href$="/blob/main/START-HERE.md"]',home);
+     assert.equal(guideLink.rel,'noreferrer');
+     assert.match(guideLink.textContent,/Read the V13 guide/);
+     assert(home.textContent.includes('Guide me step by step'));
+   }
    const cases=[...home.querySelectorAll('button[data-case]')];
    const counts={gut:2652,move:2360,heart:2346};
    assert.deepEqual(cases.map(b=>b.dataset.case).sort(),Object.keys(counts).sort());
    const cards=cases.map(b=>b.closest('article').textContent);
+   // The public page and empty starter both expose the publisher notice.
+   one('[data-action=about]').click();
+   assert.match(dialog.textContent,/Regenstrief Institute/);
+   const terms=one('a[href^="https://loinc.org/kb/license"]',dialog);
+   assert.equal(terms.rel,'noreferrer');
+   assert.match(terms.textContent,/section 10[.]1/);
+   click('Done',dialog);
 
    // Both pages must expose the same public prompt even without clipboard
    // permission. Simulate copying only in memory, without reading a clipboard.
@@ -332,9 +345,9 @@ async function practice(html,url,offline=false) {
 
    const isolated=()=>{
      assert(!d.querySelector('input[type=file],input[type=password]'));
-     const actions=[...d.querySelectorAll('[data-action=new],[data-action=open],[data-action=rehearsal]')];
+     const actions=[...d.querySelectorAll('[data-action=guide],[data-action=new],[data-action=open],[data-action=rehearsal]')];
      if(offline) {
-       assert.deepEqual(actions.map(b=>b.dataset.action).sort(),['new','open','rehearsal']);
+       assert.deepEqual(actions.map(b=>b.dataset.action).sort(),['guide','new','open','rehearsal']);
        for(const b of actions) assert(home.contains(b) && !!b.closest('[hidden]')===home.hidden);
      } else {
        assert(!actions.length);
@@ -344,7 +357,7 @@ async function practice(html,url,offline=false) {
        assert(!notice.closest('[hidden]'));
      }
      assert(![...d.querySelectorAll('button')].some(b=>!actions.includes(b) &&
-       ['My focus','Import medical records','Open encrypted file','Practice a protected save','Save encrypted file','Add data','Export all results',
+       ['My focus','Guide me step by step','Import medical records','Open encrypted file','Practice a protected save','Save encrypted file','Add data','Export all results',
          'Export for re-import','Export comparison','Correct result','Add note','Edit note','Add a visit question',
          'Link to a visit','Change visit link','Choose mapping file'].includes(b.textContent.trim())));
    };
@@ -487,6 +500,12 @@ async function simulate(html,url,id,width) {
    one('input[type=password]',dialog).value=passwd;
    await submit('Unlock',()=>!dialog.open);
    assert(dash.textContent.includes(question));assert(dash.textContent.includes(count+' results'));
+   // A record in use keeps attribution available without a live external link.
+   one('[data-action=about]').click();
+   assert.match(dialog.textContent,/Regenstrief Institute/);
+   assert.match(dialog.textContent,/loinc[.]org[/]kb[/]license/);
+   assert(!dialog.querySelector('a[href]'));
+   click('Done',dialog);
    assert(one('#record-actions').textContent.includes('Fictional practice'));
  };
  try{
@@ -497,6 +516,7 @@ async function simulate(html,url,id,width) {
    const exportRows=async corrected=>{
      const initial=downloads.length;
      click('Export all results',dash);
+     assert.match(dialog.textContent,/automatically.*synced folders and backups/);
      one('input[type=checkbox]',dialog).click();
      await submit('Download private CSV',()=>downloads.length>initial);
      assert(downloads.at(-1).name.startsWith('fictional-practice-measurements-'));
@@ -551,6 +571,7 @@ print(len(rows),len(reader.fieldnames),sum(bool(r['linked_visit']) for r in rows
    click('Add all matches',dash);
    const n=downloads.length;
    click('Export comparison',dash);
+     assert.match(dialog.textContent,/automatically.*synced folders and backups/);
    one('input[type=checkbox]',dialog).click();
    await submit('Download comparison CSV',()=>downloads.length>n);
    assert(downloads.at(-1).name.startsWith('fictional-practice-comparison-'));

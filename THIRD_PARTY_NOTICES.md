@@ -1,4 +1,4 @@
-# Origins and distribution · v0.2.0-preview.9
+# Origins and distribution · v0.2.0-preview.11
 
 No external JavaScript, font, image pack, framework, terminology database, analytics script or portal interface ships in the offline HTML. Source code and SVG artwork are original. Scope is documented in [LICENSE](LICENSE).
 
@@ -30,7 +30,16 @@ User imports may include identifiers and terminology supplied by other systems. 
 
 This material contains content from [LOINC](https://loinc.org/). Copyright © Regenstrief Institute, Inc. and the Logical Observation Identifiers Names and Codes (LOINC) Committee. Regenstrief Institute, Inc. owns the U.S. registered trademark LOINC®. The [LOINC license](https://loinc.org/license) makes this material available free of charge.
 
-[Read the official copyright and trademark notice in section 10.1](https://loinc.org/kb/license#:~:text=This%20material%20contains%20content%20from%20LOINC). The gallery and offline viewer link to the official notice through About. The repository and guide link to it directly. Visit summaries are private, readable extracts of selected record material. Review redistribution rights before posting reports or exports. Keep that notice accessible from each download page and in the terms for online use. Section 8 addresses codes accompanying results in electronic records and messages. Sections 10 and 11 cover use in products and other distribution. The project’s 0BSD and CC0 terms apply only to original contributions.
+[Read the official copyright and trademark notice in section 10.1](https://loinc.org/kb/license#:~:text=This%20material%20contains%20content%20from%20LOINC). The gallery and starter viewer show the attribution under Terms and attribution and in About. Private copies retain the attribution and show the notice address as text. The offline guide prints addresses for use when connected. The repository and guide link to it directly. Visit summaries are private, readable extracts of selected record material. Review redistribution rights before posting reports or exports. Keep that notice accessible from each download page and in the terms for online use. Section 8 addresses codes accompanying results in electronic records and messages. Sections 10 and 11 cover use in products and other distribution. The project’s 0BSD and CC0 terms apply only to original contributions.
+
+### Distribution checklist
+
+- On a release or download page, put the [official notice](https://loinc.org/kb/license#:~:text=This%20material%20contains%20content%20from%20LOINC) beside the download and check it while signed out. A repository link alone does not verify a separate asset page. Check the page for each distribution channel before offering a download there.
+- For the hosted gallery, open Terms and attribution and About these examples. For an offline copy, open About this tool. Verify the attribution and license address survive a protected save and reopen with invented data.
+- Distinguish electronic records and results messages under section 8 from software and documentation under section 10. A report that republishes terminology beyond individual results needs its own review. For redistribution of terminology files or fixed media, review the separate requirements in sections 9 and 10. No terminology table is supplied.
+- Keep the original test labels alongside codes. A conflict check is not a terminology mapping service.
+
+### Identifiers in this kit
 
 The [practice generator](scripts/enrich_demo.py) pairs the six test identifiers below with fictional results. The [document reader](scripts/documents.py) recognizes the three CDA sections. Neither assigns codes to personal records. Each link opens the corresponding public term. The names identify the codes and do not replace the issuing lab’s wording, method or reference interval.
 

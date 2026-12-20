@@ -21,7 +21,7 @@ NS = {'c': 'urn:hl7-org:v3'}
 
 
 class ORUWithdrawal(ValueError):
-    """A previous result might be invalid. This adapter cannot retire it."""
+    """The message contains a withdrawal that cannot be staged safely."""
     guidance = ('ORU deletion or wrong-result notice (OBX-11 D/W). No output written. '
                 'Earlier saved results are unchanged. Set aside affected results and summaries. '
                 'Ask the issuer for a definitive export and reconcile before reuse.')
@@ -429,19 +429,24 @@ def _oru_lines(data):
     require(_field(header, 8).split('^')[:2] == ['ORU', 'R01'] and
             re.fullmatch(r'2\.[0-9]{1,2}(?:\.[0-9]{1,2})?', _field(header, 11).split('^')[0]),
             'Only a single ORU R01 version 2 message is supported.')
-    # Preflight even before requesting an issuer. Do not let an unsupported
-    # segment or a neighboring final result conceal an explicit invalidation.
-    # The existing withdrawal ledger is specific to FHIR Observation paths.
-    for line in lines[1:]:
-        if line.startswith('OBX|') and _field(line.split('|', 12), 11) in ('D', 'W'):
-            raise ORUWithdrawal()
-    require(_field(header, 9), 'Check message control identifier.')
     return lines
 
 
 def _oru(out, data, identifier_types):
     lines = _oru_lines(data)
+    # Keep the explicit warning if any part of a withdrawal batch is ambiguous.
+    try:
+        _oru_entries(out, lines, identifier_types)
+    except ValueError:
+        if any(line.startswith('OBX|') and _field(line.split('|', 12), 11) in ('D', 'W')
+               for line in lines[1:]):
+            raise ORUWithdrawal() from None
+        raise
+
+
+def _oru_entries(out, lines, identifier_types):
     header = lines[0].split('|')
+    require(_field(header, 9), 'Check message control identifier.')
     minor = int(_field(header, 11).split('^')[0].split('.')[1])
     doc = digest('oru-message', out.issuer, header[9])
     order = []
@@ -478,17 +483,42 @@ def _oru(out, data, identifier_types):
         elif tag == 'OBX':
             require(order, 'A result is missing its order context.')
             status = _field(parts, 11)
-            if status not in ('F', 'C'):
+            if status not in ('F', 'C', 'D', 'W'):
                 out.warn('Review results that were not marked final or corrected.')
                 continue
             typ = _field(parts, 2)
             test, units, panel = (_field(parts, 3).split('^'), _field(parts, 6).split('^'),
                                   _field(order, 4).split('^'))
-            require(test[0].strip() not in ('', '""') and _field(parts, 5), 'Review incomplete ORU results.')
+            require(test[0].strip() not in ('', '""'), 'Review incomplete ORU results.')
             value = _field(parts, 5)
             system = _field(test, 2)
             if system == 'LN':
                 system = 'http://loinc.org'
+            body_site, discriminator = _field(parts, 20), _field(parts, 21)
+            require(minor >= 6 or not (body_site or discriminator),
+                    'Review OBX-20 and OBX-21 with the sender for versions before 2.6.')
+            if discriminator:
+                require(_field(discriminator.split('^'), 0) not in ('', '""'),
+                        'Review the ORU observation instance identifier.')
+                out.warn('Verify the sender uses OBX-21 as a persistent observation identifier.')
+                uid = digest(out.issuer, 'oru-result', discriminator)
+            else:
+                uid = digest(out.issuer, 'oru-order-result', order[3], test[0], system, _field(parts, 4))
+                require(uid not in out.results, 'Check separate draws with the same order and code.')
+            marker = 'oru-' + uid
+            require(marker not in out.notes, 'Review repeated withdrawal identifiers.')
+            if status in ('D', 'W'):
+                require(uid not in out.results, 'A result and its withdrawal share one identifier.')
+                # Use the identical result ID and locator namespace as older ORU imports.
+                # Neither message control IDs nor display text identify the target.
+                disposition = 'cancelled' if status == 'D' else 'entered-in-error'
+                out.notes[marker] = dict(id=marker, revision=digest(doc, uid, status),
+                    kind='Withdrawal', date='', source='ORU/' + uid, status=disposition,
+                    text='ORU · OBX-11 ' + status + '. Do not use this result.')
+                out.warn('ORU withdrawal. Check matching results in History. If an expected result was not '
+                         'retired, stop and reconcile source identifiers with the issuer. Earlier files are unchanged.')
+                continue
+            require(value, 'Review incomplete ORU results.')
             low = high = comment = qualitative = ''
             if typ in ('ST', 'CE', 'CWE', 'CNE'):
                 qualitative, value = value, ''
@@ -505,17 +535,6 @@ def _oru(out, data, identifier_types):
                     low, high = match.groups()
                 else:
                     comment = 'Reported interval · ' + interval
-            body_site, discriminator = _field(parts, 20), _field(parts, 21)
-            require(minor >= 6 or not (body_site or discriminator),
-                    'Review OBX-20 and OBX-21 with the sender for versions before 2.6.')
-            if discriminator:
-                require(_field(discriminator.split('^'), 0) not in ('', '""'),
-                        'Review the ORU observation instance identifier.')
-                out.warn('Verify the sender uses OBX-21 as a persistent observation identifier.')
-                uid = digest(out.issuer, 'oru-result', discriminator)
-            else:
-                uid = digest(out.issuer, 'oru-order-result', order[3], test[0], system, _field(parts, 4))
-                require(uid not in out.results, 'Check separate draws with the same order and code.')
             observed, ordered_time = _field(parts, 14), _field(order, 7)
             if observed and ordered_time and observed != ordered_time:
                 out.warn('OBX and OBR observation times differ. Verify the original observation and collection times.')
@@ -539,7 +558,7 @@ def probe(raw):
     if raw.startswith(b'PK'):
         return any(_xml(member).tag == CDA + 'ClinicalDocument' for member in _archive(raw))
     if raw.startswith((b'MSH|', b'\xef\xbb\xbfMSH|')):
-        _oru_lines(raw)
+        _oru(_Batch('Preflight', 'Preflight'), raw, None)
         return True
     return _xml(raw).tag == CDA + 'ClinicalDocument'
 

@@ -189,3 +189,21 @@ for (let i=3; i<history.length; i+=157) {
   }
 }
 console.log('Daily statistics, offsets, comparability, four prior windows and 5,000-row regression passed.');
+
+// Conflicts preserve the original rows and metadata while withholding comparisons.
+{
+  const samples = [142,144].map((value,i)=>row(i,value,
+    {test:'Sodium',code:'http://loinc.org|2823-3',unit:'mmol/L',specimen:'Serum'}));
+  const stat = calculate(samples);
+  assert.equal(stat.eligible,false);
+  assert.match(stat.reason,/test label/);
+  assert.equal(stat.previous,null);
+  assert.equal(stat.previousReading,null);
+  assert.equal(stat.daily.n,0);
+  assert.equal(stat.row.value,'144');
+  const interpretation = 'http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation|N';
+  const marked = row(1,3,{flag:'Critical high'},{interpretation});
+  assert.match(calculate([marked]).reason,/interpretation/);
+  assert.equal(marked._meta.interpretation,interpretation);
+  assert.equal(marked.flag,'Critical high');
+}

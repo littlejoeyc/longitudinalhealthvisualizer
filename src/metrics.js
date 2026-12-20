@@ -232,8 +232,7 @@ const Metrics = (() => {
         : !date ? 'Missing collection date' : !row.unit ? 'No unit'
         : x === null ? 'Qualified or nonnumeric result'
         : meta.unitCode && meta.unitCode !== row.unit ? 'Unit and unit code differ'
-        : Dimensions.coding(row,meta).conflict ? 'Code and system conflict'
-        : !row.source || /^FHIR import$/i.test(row.source) ? 'Unknown source' : '';
+        : Dimensions.coding(row,meta).issue || (!row.source || /^FHIR import$/i.test(row.source) ? 'Unknown source' : '');
       if (reason) x = null;
       const result = {version, row, eligible:x !== null, reason, calendar:date,
         reference:interval(row,x), windows:{}, previous:null, previousReading:null, daily:null};
