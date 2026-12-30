@@ -2,21 +2,21 @@
 
 > We did our best to build something useful, and we hope it helps you. We share the code as is, without guarantees. Please decide whether it meets your needs. You are responsible for protecting your data. See the licenses and third-party notices.
 
-**[Read the step-by-step guide](START-HERE.md)** · [Get the blank template (62 MB)](https://github.com/littlejoeyc/longitudinalhealthvisualizer/releases/download/v1.0.0-rc.4.1/LongitudinalHealthVisualizer-v1.0.0-rc.4.html) · [LOINC notice](THIRD_PARTY_NOTICES.md#loinc) · [Explore fictional examples](https://longitudinal-health-visualizer.pages.dev/)
+**[Read the step-by-step guide](START-HERE.md)** · [Get the blank template (62 MB)](https://github.com/littlejoeyc/longitudinalhealthvisualizer/releases/download/v1.0.0-rc.4.2/LongitudinalHealthVisualizer-v1.0.0-rc.4.html) · [LOINC notice](THIRD_PARTY_NOTICES.md#loinc) · [Explore fictional examples](https://longitudinal-health-visualizer.pages.dev/)
 
-See how lab results change over time alongside visits and treatments.
-
-The viewer works offline in a desktop browser. You can start with a MyChart download. No installation, GitHub account or AI assistant is required. The online gallery is read-only and uses fictional records. [See how to recreate the three sample histories](gallery/README.md#reproduce-the-examples).
+The offline viewer accepts MyChart downloads. No installation, GitHub account or AI required. The gallery is read-only fiction.
 
 ## Download and open the blank viewer
 
-1. [Download the blank template](https://github.com/littlejoeyc/longitudinalhealthvisualizer/releases/download/v1.0.0-rc.4.1/LongitudinalHealthVisualizer-v1.0.0-rc.4.html). Alternatively, use **Download raw file** on the [GitHub source file](offline/LongitudinalHealthVisualizer-v1.0.0-rc.4.html). Open `LongitudinalHealthVisualizer-v1.0.0-rc.4.html` from your downloads.
+1. [Download the blank template](https://github.com/littlejoeyc/longitudinalhealthvisualizer/releases/download/v1.0.0-rc.4.2/LongitudinalHealthVisualizer-v1.0.0-rc.4.html). Alternatively, use **Download raw file** on the [GitHub source file](offline/LongitudinalHealthVisualizer-v1.0.0-rc.4.html). Open `LongitudinalHealthVisualizer-v1.0.0-rc.4.html` from your downloads.
 2. Turn off screen sharing and remote control. Select **Get started**, then **Myself** or **Someone I help**. For an extracted MyChart download, select **Choose MyChart folder** and pick the whole export folder. For the original ZIP or clinical XML, select **Choose ZIP or XML files**.
 3. Check the person, hospital or clinic, dates, and any skipped or held entries against your originals. Stop if you are unsure. If everything matches, choose **Yes, add these records**. Your changes are in this tab until you save.
 4. Create a password privately and keep it separately. Choose **Save dashboard** for a manual download. The viewer encrypts the imported data with your password and saves it with the viewer in one HTML file.
 5. **Choose the file that you just downloaded.** Enter the password for that copy. Choose **Verify and view my results** to keep working or **Verify and lock** to finish. Keep the tab open if the check fails.
 
-Need records first? Select **Help me get my records**. Export your records from each provider’s patient portal. Import the supported files for one person at a time. Saving an empty dashboard is optional.
+Need records? Select **Help me get my records**. Export your records from each portal. Import the supported files for one person. Saving an empty dashboard is optional.
+
+**Optional Python/AI route:** [Reproduce the three examples](docs/rehearse.md) using the source ZIP (**Code → Download ZIP**). A fully local AI follows [AGENTS.md](AGENTS.md) and the [batch guide](docs/local-agent.md#check-mixed-exports-in-one-pass). Online AI gives directions only.
 
 ## Read your results
 
@@ -40,4 +40,4 @@ Check where your browser saves files. Synced folders and automatic backups can c
 
 [V17 enrichment · download the 30 sources and reproduce the build](docs/rebuild-enrichment.md)
 
-v1.0.0-rc.4 · [Release notes](docs/preview.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [License](LICENSE) · [Third-party notices and LOINC terms](THIRD_PARTY_NOTICES.md)
+v1.0.0-rc.4.2 (viewer filename rc.4) · [Release notes](docs/preview.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [License](LICENSE) · [Third-party notices and LOINC terms](THIRD_PARTY_NOTICES.md)

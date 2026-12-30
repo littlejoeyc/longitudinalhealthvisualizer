@@ -149,6 +149,9 @@ for (const profile of app.profiles) {
   app.start(app.Practice.open(profile),true,profile);
   const {data,groupRows} = app.context();
   const {rows} = data, before = JSON.stringify(data);
+  assert.equal(data.agentLabels.length,{gut:3080,move:1698,heart:1822}[profile.key]);
+  assert.equal(data.notes.length,{gut:234,move:145,heart:185}[profile.key]);
+  assert.equal(data.history.length,profile.key==='gut'?1:0);
   const groups = groupRows(), example = Analysis.example(data,groups);
   const coded = rows.filter(r=>r.code);
   assert.deepEqual([rows.length,coded.length,rows.filter(r=>r._lab && r.low && r.high).length,

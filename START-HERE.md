@@ -8,7 +8,7 @@ See how your lab results changed over time and when visits and treatments happen
 
 ### Step 1 — Download the viewer
 
-On a laptop or desktop, [get the blank template](offline/LongitudinalHealthVisualizer-v1.0.0-rc.4.html). Choose **Download raw file**, the down arrow near the upper right of the GitHub file panel. Look for `LongitudinalHealthVisualizer-v1.0.0-rc.4.html` in your downloads.
+On a laptop or desktop, [download the blank template](https://github.com/littlejoeyc/longitudinalhealthvisualizer/releases/download/v1.0.0-rc.4.2/LongitudinalHealthVisualizer-v1.0.0-rc.4.html). Alternatively, choose **Download raw file** on the [GitHub source file](offline/LongitudinalHealthVisualizer-v1.0.0-rc.4.html). Look for `LongitudinalHealthVisualizer-v1.0.0-rc.4.html` in your downloads.
 
 ### Step 2 — Open the viewer
 

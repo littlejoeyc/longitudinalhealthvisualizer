@@ -1,14 +1,18 @@
 # Prepare medical records on this device
 
+**New to the kit?** Follow [the three sequential public practice examples](rehearse.md). They exercise the real batch reader, classifier, source-aware denormalization and the viewer’s encrypted save. No external model or Python package installation is necessary for the default workflow. Personal EHR exports need the actual supported readers below; the fictional adapter is not a universal converter.
+
 For [FHIR R4 JSON](fhir.md) or [prepared JSON packages](intake.md), a family can choose **Import medical records** → **EHR files** in the offline viewer. To update a dashboard, open the latest verified HTML copy, unlock it privately and choose **Add data** → **EHR files**. The viewer checks selected files automatically and labels supported tests. At **Confirm source charts**, the person checks the original charts and open record before choosing **Import records**. No one has to pick a clinical code or decide between conflicting results.
 
 For example, a result named `K, serum` can appear under **Potassium** in **Electrolytes**. The evidence is the catalog alias `Serum potassium`. The result still says `K, serum`. The label cannot assign a lab flag, diagnosis, code, specimen, treatment, reference interval or visit. It cannot make two measurements comparable. Unknown words, incompatible samples and unsupported qualifiers leave the source intact without an agent label.
 
 An abbreviation may have more than one meaning. For example, the viewer and the Python helper expand `PT` to **Prothrombin time** only with an explicit plasma specimen and a unit of `s`, `sec`, `secs`, `second` or `seconds`. This is a conservative search rule. Check the original report. A therapy-duration entry labeled `PT` in minutes stays searchable under its original wording. An old automatic PT hint can remain inside an earlier saved record for compatibility. The viewer hides that hint when supporting details are missing. The unit check runs locally before any optional model call.
 
-The catalog withholds groups for mixed specimen descriptions such as **serum and plasma**. Browsing can still use explicit context such as **random urine**. The automatic classifier accepts a narrower list of specimen names. A missing agent suggestion does not remove the original reading or prevent catalog search.
+The catalog withholds groups for mixed specimen descriptions such as **serum and plasma**. Browsing can still use explicit context such as **random urine**. The automatic classifier accepts a narrower list of specimen names. A missing agent suggestion does not remove the original reading or prevent catalog search. The fictional cerebral-palsy rehearsal also retains arterial and capillary whole-blood gas series without guessing broader specimen names. Ask the local assistant for counts and a neutral explanation of unlabeled readings, not a forced mapping.
 
 ## Try the optional Python route with fiction
+
+Start with the [sequential mock-portal walkthrough](rehearse.md) to rehearse a raw FHIR export, batch preparation, a denormalized table and a verified saved example. The public example adapter retains independently authored context; it must never be used to reconcile real records.
 
 From the extracted source directory containing the gallery tables, use Python 3.9 or newer and a fresh destination outside the kit.
 

@@ -22,7 +22,7 @@ For a new dashboard, choose **Get started** → **Myself** or **Someone I help**
 
 If files are unavailable, choose **Help me get my records**. The viewer cannot sign in or retrieve records. **Import medical records** also works directly. For updates, unlock the latest verified file, choose **Create Backup** and check the backup before **Add data**. Stop if source ownership is unclear.
 
-If the person has only the repository link, help them get the matching empty HTML viewer from `offline/`. The GitHub file page has a **Download raw file** control. Alternatively use **Code** → **Download ZIP**, extract the public source and locate `offline/`. These starter files require no developer tools. Keep all private exports and saved dashboards outside the repository. Never offer the read-only gallery or `src/index.html` as the import tool.
+If the person has only the repository link, help them get the [matching empty HTML viewer](https://github.com/littlejoeyc/longitudinalhealthvisualizer/releases/download/v1.0.0-rc.4.2/LongitudinalHealthVisualizer-v1.0.0-rc.4.html) (release tag v1.0.0-rc.4.2, viewer filename rc.4). The file in `offline/` has a **Download raw file** control. Alternatively use **Code** → **Download ZIP**, extract the public source and locate `offline/`. These starter files require no developer tools. Keep all private exports and saved dashboards outside the repository. Never offer the read-only gallery or `src/index.html` as the import tool.
 
 
 Ask one question at a time. Follow their stated goal. If they want to import files, proceed directly to the import. A health question, lab comparison, coding decision or visit review is never a prerequisite.
@@ -30,6 +30,12 @@ Ask one question at a time. Follow their stated goal. If they want to import fil
 - Offer a quick look at the [three fictional dashboards](https://longitudinal-health-visualizer.pages.dev/) or the same case cards in the offline viewer. Choose **Open example** and **Back to gallery** to switch cases. For a practice download, choose **Practice a protected save** or use the [fictional packages](docs/intake.md#try-the-whole-update-with-fiction-first). Use a disposable password. Never mix practice and personal data.
 - To get files, use the [portal guide](docs/portals.md). Give one action and the expected screen. Ask only for nonidentifying menu labels. Guide a local download for the person’s own use. After two unsuccessful attempts, use the provider’s official help or request template. Only undertake an explicitly authorized read-only portal task in a permitted local setting. Stop at a profile change, renewed sign-in, new permission, payment, request or recipient.
 - Open `LongitudinalHealthVisualizer-v1.0.0-rc.4.html` in a full browser. Resolve any encrypted saving warning before entering personal details. To start with a question only, choose **Import medical records** → **Advanced options** → **Note** → **Question**.
+
+## Optional Python kit: a complete example before personal data
+
+Use the [three sequential public rehearsals](docs/rehearse.md) to understand the workflow, test the same kit locally and see the source exports, denormalized tables, clinical entries, encounters and protected HTML. They are fictional and must remain separate. The rehearsal-only adapter reconciles independently authored source details that the mock FHIR reader cannot represent; never use that adapter to guess missing details in real records.
+
+For an actual approved local export, start with the standard viewer or [Python batch check](docs/local-agent.md#check-mixed-exports-in-one-pass). Run the batch without writing handoffs first. Explain coverage and warnings, then use `--out` with a new approved private directory only when ready. The handoffs are plaintext, so import them once rather than selecting the equivalent originals too. The family owns chart confirmation and password entry. Never reuse the public rehearsal password.
 
 ## Handle all record preparation
 

@@ -1614,8 +1614,22 @@ const Client = (() => {
     const issue = Dimensions.coding(row).issue;
     return issue && line(issue,'notice');
   }
+  const displaySources = new WeakMap();
+  function friendlySource(row) {
+    let label=displaySources.get(data.rows);
+    if(!label){label=Dimensions.sourceLabels(data.rows);displaySources.set(data.rows,label);}
+    const reported=Ledger.displaySource(row), friendly=label(row.source);
+    return friendly!==row.source && reported.startsWith(row.source) ? friendly+reported.slice(row.source.length) : reported;
+  }
+  function friendlyIssuer(row) {
+    const issuer=row._meta?.issuer;
+    if(!issuer || issuer===row.source)return '';
+    return displaySources.get(data.rows)?.(issuer) || Dimensions.sourceLabels([row])(issuer);
+  }
   function summaryOf(row) {
-    return div('stack', title(row.test, 'h3'), line(join([when(row), row.source, row.specimen, row.panel, row.code])),
+    return div('stack', title(row.test, 'h3'), line(join([when(row), friendlySource(row), Dimensions.specimenLabel(row.specimen), row.panel, row.code])),
+      el('details',{},el('summary',{},'Original source and specimen'),line(join([row.source,row._meta?.issuer!==row.source&&row._meta?.issuer])),line('Reported specimen · '+(row.specimen||'Not reported'))),
+      Dimensions.unitlessQuantity(row)&&line('Numeric source value retained without a reported unit. Not plotted or calculated.','notice'),
       div('row', el('strong', {}, valueOf(row)), tag(row._meta?.qualitative?'Qualitative':row.status), row.flag && tag(row.flag, true)),
       reviewIssue(row),
       line('Reference interval · ' + interval(row) + (row.unit ? ' ' + row.unit : '')),
@@ -1857,7 +1871,7 @@ const Client = (() => {
     selections.set(checkbox, item);
     return checkbox;
   }
-  const pickRow = row => include(row, join([row.test, when(row), valueOf(row), row.panel, Ledger.displaySource(row)]));
+  const pickRow = row => include(row, join([row.test, when(row), valueOf(row), row.panel, friendlySource(row)]));
   function visitLinkButton(row, hasVisits) {
     return !demo && !row._meta?.visitId && hasVisits &&
       button(row._visit ? 'Change visit link' : 'Link to a visit', () => visitLink(row), 'small');
@@ -1965,7 +1979,7 @@ const Client = (() => {
             cell(button(row.date, () => detail(row), 'quiet small'), row.time && div('muted', row.time), link(row)),
             cell(button(join([row.test,row._meta?.bodySite]), () => { dismiss(); focusTest({key:seriesKey(row)}); }, 'quiet small'), div('muted', row.specimen)),
             cell(el('strong', {}, valueOf(row)), row.flag && div('row', tag(row.flag, Trends.flag(row) === 'flagged')), reviewIssue(row)),
-            cell(interval(row)), cell(Ledger.displaySource(row), div('muted', join([row.panel,row._meta?.qualitative?'Qualitative':row.status])))))),
+            cell(interval(row)), cell(friendlySource(row), div('muted', join([row.panel,row._meta?.qualitative?'Qualitative':row.status])))))),
         line('Select a date for details or a test to see the trend. Flags and reference limits come from the report.'));
       if (nav) box.append(nav);
     }
@@ -2067,7 +2081,7 @@ const Client = (() => {
     function draw(page) {
       const cards = rows.slice(page * 20, (page + 1) * 20).map(row =>
         div('list-item row between', div('', title(join([row.test, valueOf(row)]), 'h3'),
-          line(join([when(row), row.source, row.specimen, row._meta?.bodySite, row._meta?.issuer])),
+          line(join([when(row), friendlySource(row), Dimensions.specimenLabel(row.specimen), row._meta?.bodySite, friendlyIssuer(row)])),
           row._meta?.locator?.startsWith('CDA/') && line('CDA source · '+row._meta.document,'muted'),
           row._meta?.id && !live.has(row._meta.id) && tag(held.has(row._meta.id) ? 'Conflicting versions' : 'Withdrawn', true),
           repairs.has(row) && button('View corrected collection · ' + when(repairs.get(row)), () => detail(repairs.get(row)), 'small')),
@@ -2176,8 +2190,8 @@ const Client = (() => {
             div('muted','Specimen collected '+row._meta.collected)),
           cell(row.test, div('muted', join([row.code, row.specimen, row.panel, row._meta?.bodySite]))),
           cell(valueOf(row), row.status === 'missing' && !row._meta?.qualitative && row.unit && ' ' + row.unit, row.flag && div('muted', row.flag), reviewIssue(row)),
-          cell(interval(row)), cell(Ledger.displaySource(row), div('muted', row._meta?.qualitative?'Qualitative':row.status)),
-          cell(removal(row, join(['Remove result '+(i+1)+' from summary',row.test,when(row),Ledger.displaySource(row)])))))),
+          cell(interval(row)), cell(friendlySource(row), div('muted', row._meta?.qualitative?'Qualitative':row.status)),
+          cell(removal(row, join(['Remove result '+(i+1)+' from summary',row.test,when(row),friendlySource(row)])))))),
       !!selectedNotes.length && title(count(selectedNotes.length, 'note'), 'h3'),
       !!selectedNotes.length && div('compact-list', selectedNotes.map((n,i) => div('list-item stack',
         div('row between', title(join([n.kind, n.date || 'Undated']), 'h3'),
@@ -2303,7 +2317,7 @@ const Client = (() => {
     check('Open with the tests currently selected in Trends', pin),
     keys.length ? el('ul', {}, keys.map(key => {
       const row = groups.find(g => g.key === key).rows[0];
-      return el('li',{},join([row.test,row.unit,row.source,row.specimen,row._meta?.bodySite,row.code]));
+      return el('li',{},join([row.test,row.unit,friendlySource(row),Dimensions.specimenLabel(row.specimen),row._meta?.bodySite,row.code]));
     })) : line('Select up to eight tests in Trends to keep them here.'),
     check(dayRange ? 'Keep the dates ' + dayRange.join(' – ') : 'All dates are visible', window),
     line('Leave dates unchecked to include new results. Clear the question and both boxes to remove your saved view.'),
@@ -2344,7 +2358,7 @@ const Client = (() => {
         'Historical result · '+row.date+' · '+count(age,'day')+' before the last date on file ('+anchor+').',
         age>90?'notice':'muted'),
       later && div('stack',line('Another series has a later report with this test name. It stays separate. Check the source, sample and method before comparing.'),
-        button(join(['See later report',later.date,later.source,later.specimen,later._meta?.bodySite,later._meta?.issuer]),()=>detail(later),'small')),
+        button(join(['See later report',later.date,friendlySource(later),Dimensions.specimenLabel(later.specimen),later._meta?.bodySite,friendlyIssuer(later)]),()=>detail(later),'small')),
       g.day.length > 1 && line(count(g.day.length, 'result') + ' on this date. Check each draw in Results.'),
       summaryOf(row), check('Include in visit summary', pickRow(row)),
       linked && button('Open linked encounter · '+linked.date,()=>noteDetail(linked),'small'),

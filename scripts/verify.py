@@ -38,6 +38,7 @@ src/estimates.js src/insights.js src/insights.css
 tests/ledger.cjs tests/dimensions.cjs tests/metrics.cjs tests/episodes.cjs tests/estimates.cjs
 tests/handoff.cjs tests/roundtrip.cjs tests/insights.cjs
 docs/documents.md docs/fhir.md docs/metrics.md docs/episodes.md docs/dimensions.md docs/intake.md docs/estimates.md docs/enrichment.md
+scripts/rehearse.py scripts/save-rehearsal.cjs docs/rehearse.md docs/rehearsal-01-gut.md docs/rehearsal-02-move.md docs/rehearsal-03-heart.md tests/test_rehearsal.py scripts/hosted-intake.js
 scripts/build.py scripts/kit.py docs/preview.md docs/pilot.md examples/two-providers/1-North.json examples/two-providers/1-South.json examples/two-providers/2-North-update.json scripts/verify.py scripts/portals.py scripts/guide.py
 src/index.html src/style.css src/import.js src/fhir.js tests/fhir.cjs src/catalog.js
 src/onboarding.js src/app.js src/protect.js src/portable.js src/saving.js tests/saving.cjs tests/protect.cjs tests/portable.cjs src/chart.js src/vault.js

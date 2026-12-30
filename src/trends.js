@@ -77,7 +77,7 @@ const Trends = (() => {
     const unique = rows.at(-2)?.date !== latest.date;
     const position = span && unique && latest === exact.at(-1)
       ? 100 * (latest.value - lo.value) / span : null;
-    return { text: lo.value + (span ? ' to ' + hi.value : ''), position };
+    return { text: lo.value + (span ? ' to ' + hi.value : ''), position, dates:[exact[0].date,exact.at(-1).date] };
   }
   function rail(position) {
     const node = (name, attributes) => {
@@ -95,6 +95,8 @@ const Trends = (() => {
   function view(x) {
     const { el, div, line, title, button, input, field, select, join, count, tag } = x;
     const all = x.groupRows();
+    const sourceLabel = Dimensions.sourceLabels(x.data.rows);
+    const unitlessCount=x.data.rows.filter(r=>Dimensions.unitlessQuantity(r)).length;
     if (!all.length) return div('panel empty', title('No results yet'),
       line('Add a reported result to start a trend. Notes and orders stay separate.'),
       !x.demo && button('Add result', () => x.addData('manual'), 'primary'));
@@ -115,8 +117,9 @@ const Trends = (() => {
         if(g.referenceLab.method)include('LOINC method · '+g.referenceLab.method,g);
       }
       for (const name of new Set(g.specialties || [])) include('Specialty · '+name,g);
-      for (const source of new Set(g.rows.map(r=>r.source).filter(Boolean))) include('Source · '+source,g);
-      for (const issuer of new Set(g.rows.map(r=>r._meta?.issuer).filter(Boolean))) include('Issuer · '+issuer,g);
+      for (const source of new Set(g.rows.map(r=>r.source).filter(Boolean))) include('Source · '+sourceLabel(source),g);
+      for (const issuer of new Set(g.rows.map(r=>r._meta?.issuer).filter(Boolean)))
+        if(!g.rows.every(r=>r.source===issuer)) include('Issuer · '+sourceLabel(issuer),g);
       for (const panel of new Set(g.rows.map(r => r.panel).filter(Boolean))) {
         if (!panels.has(panel)) panels.set(panel, []);
         panels.get(panel).push(g);
@@ -173,7 +176,15 @@ const Trends = (() => {
     }
     const domain = [dates[0], dates.at(-1)];
     const years = [...new Set(dates.map(d => d.slice(0, 4)))].reverse();
-    const windowDates = () => valid(x.dayRange) ? x.dayRange : domain;
+    const selectedDates = items => {
+      const dates=items.flatMap(g=>[g.rows[0].date,g.rows.at(-1).date]).sort();
+      return dates.length?[dates[0],dates.at(-1)]:domain;
+    };
+    // A private record can contain birth/history notes many years before the
+    // selected assay. Fit the initial trend to actual series dates; All still
+    // explicitly means every dated entry, and a chosen date range wins.
+    const windowDates = () => valid(x.dayRange) ? x.dayRange :
+      x.demo||s.period==='all' ? domain : selectedDates(selected());
     // A link from another view can contain a wider window than the record.
     const bounds = range => [range[0] < domain[0] ? range[0] : domain[0],
       range[1] > domain[1] ? range[1] : domain[1]];
@@ -193,7 +204,7 @@ const Trends = (() => {
       s.group = e.target.value; limit = 50; list();
     });
     const filter = select('Test filter across all dates', [['', 'All tests'], ['flagged', 'Has flagged results'],
-      ['missing', 'Has missing results'], ['text', 'Has text results'], ['corrected', 'Has corrections'], ['selected', 'Selected tests']],
+      ['missing', 'Has missing results'], ['text', 'Has text results'], ['unitless', 'Numeric result without unit'], ['corrected', 'Has corrections'], ['selected', 'Selected tests']],
     s.filter, e => { s.filter = e.target.value; limit = 50; list(); });
     const choicesStatus = el('small', { class: 'muted', role: 'status' });
     const quick = div('tr-groups');
@@ -251,7 +262,7 @@ const Trends = (() => {
     }
     const description = g => {
       const r = g.rows.find(row=>row.unit) || g.rows[0];
-      return join([r.unit || 'No unit', r.source, r.specimen, r._meta?.bodySite, r.code, r._meta?.method, r._meta?.issuer,
+      return join([r.unit || (Dimensions.unitlessQuantity(r)?'Unit not reported':r._meta?.qualitative?'Text result':'No unit reported'), ...Dimensions.sourceContext(r,sourceLabel), Dimensions.specimenLabel(r.specimen), r._meta?.bodySite, r.code, r._meta?.method,
         r._meta?.unitCode && r._meta.unitCode !== r.unit && 'Check unit code ' + r._meta.unitCode]);
     };
     function clear() {
@@ -268,13 +279,14 @@ const Trends = (() => {
         : s.group.startsWith('facet:') ? facets.get(s.group.slice(6))
         : s.group.startsWith('panel:') ? panels.get(s.group.slice(6)) : all;
       const matches = base.filter(g => (!s.filter || (s.filter === 'selected' ? chosen.has(g.key)
-        : g.rows.some(r => s.filter === 'text' ? !!r._meta?.qualitative : s.filter === 'corrected' ? r.status === 'corrected' : flag(r) === s.filter)))
-        && (!terms.length || g.keywords.some(text => terms.every(t => text.includes(t)||g.labTerms?.includes(t)))));
+        : g.rows.some(r => s.filter === 'text' ? !!r._meta?.qualitative : s.filter === 'unitless' ? Dimensions.unitlessQuantity(r) : s.filter === 'corrected' ? r.status === 'corrected' : flag(r) === s.filter)))
+        && (!terms.length || g.keywords.some(text => terms.every(t => text.includes(t)||g.labTerms?.includes(t)||description(g).toLowerCase().includes(t)))));
       const before = tests.scrollTop;
-      choicesStatus.textContent = matches.length + ' of ' + all.length + ' · ' + chosen.size + ' selected';
+      choicesStatus.textContent = matches.length + ' of ' + all.length + ' series · ' + chosen.size + ' selected';
       const items = matches.slice(0, limit).map((g, i) => {
         const on = chosen.has(g.key), id = 'check-' + i;
         const desc = description(g), n = flags(g.rows).flagged;
+        const unitless=g.rows.filter(r=>Dimensions.unitlessQuantity(r)).length;
         const box = input('checkbox', { 'aria-label': 'Compare ' + join([g.test, desc]), checked: on,
           'data-tr': id, onchange: e => {
             const next = on ? selected().filter(item => item !== g) : [...selected(), g];
@@ -283,7 +295,7 @@ const Trends = (() => {
         const name = el('button', { type: 'button', 'data-tr': 'only-' + i,
           'aria-label': 'View alone · ' + join([g.test, desc]), onclick: () => choose([g], 'only-' + i, true) },
           el('strong', {}, g.test), el('small', { class: 'muted' }, desc),
-          el('small', { class: 'muted' }, 'All dates · ', count(g.rows.length, 'result'), n ? ' · ' + n + ' flagged' : ''));
+          el('small', { class: 'muted' }, 'All dates · ', count(g.rows.length, 'result'), n ? ' · ' + n + ' flagged' : '', unitless ? ' · '+unitless+' without units' : ''));
         return div('tr-choice' + (on ? ' tr-on' : ''), box, name);
       });
       if (!items.length) items.push(line('No matching tests.'), button('Clear filters', clear, 'small'));
@@ -314,7 +326,7 @@ const Trends = (() => {
       action('done', 'Done', () => showTests(false), 'small tr-phone')),
       search, groupPick, line('Find tests by specialty, source or issuing system. These filters change the test list. Selected charts stay visible.','muted'), filter, div('row between', choicesStatus, button('Clear filters', clear, 'small quiet')),
       tests, el('small', { class: 'muted' },
-        'Check up to 8 tests to compare. Select a name to view it alone. Test counts cover all dates.'),
+        'Check up to 8 series to compare. Select a name to view it alone. A test can have multiple series when report context differs.'),
       title('Clinical groups', 'h3'),
       line('90 days ending '+latestResult,'eyebrow'),
       el('small', { class: 'muted' }, 'Series cover all dates. Flags count recognized source flags in the 90 days ending on the latest result across all groups (',
@@ -380,18 +392,17 @@ const Trends = (() => {
           button('Apply dates', () => apply([from.value, to.value]), 'primary'))));
     }
     function datesBar(range, items) {
-      const dates = items.flatMap(g => [g.rows[0].date, g.rows.at(-1).date]).sort();
-      const fit = [dates[0], dates.at(-1)];
+      const fit = selectedDates(items);
       const actions = periods.map(p => action(p, p, () => setRange(preset(domain, p), p, p),
         'small quiet', { 'aria-pressed': String(s.period === p && same(range, preset(domain, p))),
           title: label(preset(domain, p)) }));
-      actions.push(action('all', 'All', () => setRange(null, 'all'), 'small quiet',
-        { 'aria-pressed': String(!x.dayRange), title: label(domain) }));
+      actions.push(action('all', 'All', () => setRange(null, 'all','all'), 'small quiet',
+        { 'aria-pressed': String(!x.dayRange&&(x.demo||s.period==='all')), title: 'All recorded dates including clinical notes · '+label(domain) }));
       return div('tr-dates row between',
         el('div', { class: 'tr-seg', role: 'group', 'aria-label': 'Time window' }, actions),
         div('row tr-date-actions', action('dates', 'Year / custom', dateDialog, 'small'),
-          action('fit', 'Fit to data', () => setRange(fit, 'fit'), 'small quiet',
-            { title: 'All dates for the selected tests · ' + label(fit) }),
+          action('fit', 'Fit selected tests', () => setRange(fit, 'fit','fit'), 'small quiet',
+            { title: 'All dates for the selected series · ' + label(fit), 'aria-pressed':String(same(range,fit)) }),
           !!s.history.length && action('back', 'Back', () => {
             const prev = s.history.pop();
             setRange(prev.range, 'back', prev.period, false);
@@ -446,7 +457,7 @@ const Trends = (() => {
           x.check('Include note in visit summary',x.include(n,heading)));
       }
       x.modal('Visits and events',div('stack',
-        line(join([row.test,x.when(row),x.valueOf(row),row.source,row._meta?.issuer])),
+        line(join([row.test,x.when(row),x.valueOf(row),...Dimensions.sourceContext(row,sourceLabel)])),
         line('An order or request alone cannot show that care was given. Timing cannot show cause or establish whether follow-up happened.'),
         title('Linked visit or episode','h3'), visit ? event(visit) : line('No confirmed link shown for this draw.'),
         !!linked.length && div('stack',line('Other records linked to that visit or episode, across all dates.'),pages(linked,event)),
@@ -465,7 +476,7 @@ const Trends = (() => {
           row._meta?.interpretation && 'Source interpretation · ' + row._meta.interpretation])));
     }
     function drawEntry(row) {
-      const context = join([row.test,row.source,row.specimen,row.panel,row._meta?.bodySite,row._meta?.method,row._meta?.issuer]);
+      const context = join([row.test,...Dimensions.sourceContext(row,sourceLabel),Dimensions.specimenLabel(row.specimen),row.panel,row._meta?.bodySite,row._meta?.method]);
       return div('tr-record',line(context),rangeReading(row),
         div('row',button('Test details',() => x.detail(row),'small'),
           button('Visits and events',() => drawEvents(row),'small'),
@@ -527,7 +538,7 @@ const Trends = (() => {
           : latest._meta?.qualitative || x.valueOf(latest),
           matches.length === 1 && latest.flag,
           matches.length === 1 && latest.status === 'corrected' && 'Corrected',
-          matches.length === 1 && latest._meta?.qualitative && 'Text result', description(g), 'Open source']) },
+          matches.length === 1 && latest._meta?.qualitative && (Dimensions.unitlessQuantity(latest)?'Numeric source result · unit not reported':'Text result'), description(g), 'Open source']) },
         matches.length > 1 ? el('strong', {}, count(matches.length, 'result') + ' on this date')
           : el('span', { class: 'value' },
             el('strong', {}, latest._meta?.qualitative || (latest.status === 'missing' ? 'Missing' : latest.value)),
@@ -535,7 +546,7 @@ const Trends = (() => {
             latest.flag && tag(latest.flag, flag(latest) === 'flagged')),
         el('small', { class: 'muted' }, join(['Latest', latest.date,
           matches.length === 1 && latest.status === 'corrected' && 'Corrected',
-          matches.length === 1 && latest._meta?.qualitative && 'Text result',
+          matches.length === 1 && latest._meta?.qualitative && (Dimensions.unitlessQuantity(latest)?'Numeric source result · unit not reported':'Text result'),
           latest._meta?.bodySite, latest._meta?.method])));
       return el('section', { class: 'panel tr-card plot-color-' + i },
         div('row between tr-card-head', title([el('span', { class: 'tr-dot', 'aria-hidden': 'true' },
@@ -545,11 +556,14 @@ const Trends = (() => {
           { 'aria-label': 'Remove ' + join([g.test, description(g)]) })),
         reading || line('No results in view.'),
         span?.position != null && rail(span.position),
-        div('row between tr-caption', el('small', { class: 'muted' }, span ? 'Observed min–max · ' + span.text + ' · ' + label(windowDates()) : ''),
+        div('row between tr-caption', el('small', { class: 'muted' }, span ? 'Observed min–max · ' + span.text + ' · ' + label(span.dates) : ''),
           rows.length > 0 && action('results-' + i, count(rows.length, 'result'), () => details(g, rows), 'small quiet',
             {'aria-label':join([count(rows.length, 'result'), g.test, description(g)])})),
         el('details', {}, el('summary', {}, description(g)),
           el('small', { class: 'muted' }, g.group),
+          line('Reported specimen labels · '+[...new Set(g.rows.map(r=>r.specimen||'Not reported'))].join(' · ')),
+          line('Original source identifiers · '+[...new Set(g.rows.flatMap(r=>[r.source,r._meta?.issuer]).filter(Boolean))].join(' · ')),
+          rows.some(r=>Dimensions.unitlessQuantity(r)) && line('The original numeric value is retained. An unreported unit is never inferred; these results are not plotted or calculated.','notice'),
           latest && matches.length === 1 && (latest.low || latest.high) &&
             line('Reported limits · ' + x.interval(latest) + ' ' + latest.unit),
           items.length > 1 && action('solo-' + i, 'View alone', () => choose([g], 'compare', true), 'small quiet',
@@ -674,9 +688,9 @@ const Trends = (() => {
         domain: bounds(range), onRange: next => setRange(next), overlay: s.layout === 'overlay'
       };
       const charts = s.chart==='position' ?
-        [Plot.view(x,items,range,{...options,positions:Metrics.references})] : !timeline ? [Analysis.view(x, items, range, s.chart)]
-        : s.layout === 'individual' ? items.map((g, i) => Plot.view(x, [g], range, { ...options, colors: [i] }))
-          : [Plot.view(x, items, range, { ...options, colors: items.map((_, i) => i) })];
+        [Plot.view({...x,sourceLabel},items,range,{...options,positions:Metrics.references})] : !timeline ? [Analysis.view({...x,sourceLabel}, items, range, s.chart)]
+        : s.layout === 'individual' ? items.map((g, i) => Plot.view({...x,sourceLabel}, [g], range, { ...options, colors: [i] }))
+          : [Plot.view({...x,sourceLabel}, items, range, { ...options, colors: items.map((_, i) => i) })];
       const total = rows.flat(), group = new Set(items.map(g => g.group));
       const heading = group.size === 1 ? items[0].group : 'Selected tests';
       root.className = 'results-layout tr-root' + (expanded ? ' tr-expanded' : '') + (browsing ? ' tr-browse' : '');
@@ -687,6 +701,7 @@ const Trends = (() => {
             el('span', {}, join([items.length + ' selected', count(total.length, 'result'),
               count(notes.length, 'dated note')])), el('span', {}, label(range)))),
         datesBar(range, items),
+        unitlessCount>0 && div('notice stack',line(count(unitlessCount,'numeric result')+' in this record lack a reported unit. The values are retained but excluded from plots and calculations.'),button('Find results without units',()=>{clear();s.filter=filter.value='unitless';list();},'small quiet')),
         discussion(range),
         div('tr-cards', items.map((g, i) => card(g, i, rows[i], items))),
         div('panel stack tr-stage', tools,

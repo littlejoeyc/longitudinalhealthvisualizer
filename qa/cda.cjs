@@ -158,6 +158,12 @@ async function review(selector,file){
   await importRecords({keepPrompt:true,cda:true});
   assert.equal(one('h1',dash).textContent,'Example alias');
   assert.equal(one('nav [aria-current=page]',dash).textContent,'Trends');
+  // A verified custodian receives a compact display alias, not a long hash.
+  const captions=[...dash.querySelectorAll('.tr-choice small,.tr-card summary,.plot-name small')];
+  assert(captions.length&&captions.some(n=>/Clinical document source 1/.test(n.textContent)));
+  assert(captions.every(n=>!n.textContent.includes('cda-org-')));
+  assert([...dash.querySelectorAll('.tr-card details:not([open])')].some(n=>/Original source identifiers · cda-org-[a-f0-9]{64}/.test(n.textContent)));
+
   const pass=randomUUID(),file=await downloadRecord(pass);
   const text=await file.blob.text();
   for(const value of [issuer,'Fictional Example','Example alias','1992-01-01','fiction-draw','fiction-person',pass])assert(!text.includes(value));

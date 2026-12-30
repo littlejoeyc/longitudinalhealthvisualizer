@@ -181,6 +181,7 @@ const textGroup = {...groups[0],rows:[qualitative]};
 root = Trends.view({...x,state:{},dayRange:null,groupRows:()=>[textGroup]});
 check.match(root.text,/Trace/);
 check.match(root.text,/Text result/);
+
 check.match(root.text,/Screening/);
 check.doesNotMatch(byClass('tr-read')[0].text,/Missing/);
 check.match(byClass('tr-read')[0].attrs['aria-label'], /Trace · A · Text result/);
@@ -327,3 +328,35 @@ if (fs.existsSync('gallery')) {
   check.equal(flagged('X','High'),'unclassified');
   check.equal(Trends.flag({test:'Sodium',code:'LN|2823-3',flag:'N'}),'unclassified');
 }
+
+// Readable labels are scoped to the local record; the full provenance is
+// disclosed only on demand. Series dates describe actual exact readings.
+const opaque='cda-org-'+'a'.repeat(64), another='cda-org-'+'b'.repeat(64);
+const measured={...groups[0].rows[0],source:opaque,specimen:'Blood specimen (specimen)',date:'2024-02-03',
+  code:'2160-0',_meta:{issuer:opaque,system:'2.16.840.1.113883.6.1'}};
+const second={...measured,source:another,date:'2024-02-04',_meta:{...measured._meta,issuer:another}};
+const missingUnit={...measured,date:'2024-02-05',unit:'',value:'',low:'',high:'',status:'missing',note:'Reported quantity · 0.71 (unit not reported)',
+  _meta:{...measured._meta,representation:'String',qualitative:'0.71 (unit not reported)'}};
+const localGroups=[measured,second,missingUnit].map((r,i)=>({key:'example-'+i,test:r.test,group:groups[0].group,rows:[r],keywords:['creatinine']}));
+root=Trends.view({...x,data:{...demo,rows:[measured,second,missingUnit]},state:{},dayRange:null,groupRows:()=>localGroups});
+const visibleText=n=>typeof n==='object' ? (n.name==='details'&&!n.attrs.open ? visibleText(n.children[0]) : n.children.map(visibleText).join(' ')) : String(n);
+check.match(visibleText(root),/Clinical document source 1/);
+check.match(visibleText(root),/Clinical document source 2/);
+check.ok(!visibleText(root).includes(opaque));
+check.ok(root.text.includes(opaque)); // still inspectable
+check.match(visibleText(root),/1 without units/);
+check.match(root.text,/Numeric source result · unit not reported/);
+check.match(root.text,/Observed min–max · .*2024-02-03/);
+check.ok(walk(root).some(n=>/3 of 3 series/.test(n.textContent||''))); 
+
+
+// Private records fit the actual selected series by default. The All control
+// restores the entire record timeline, including historical notes.
+const privateUI={...x,demo:false,data:{rows:[measured,second],notes:[{date:'2010-01-01',kind:'Visit'}]},state:{},dayRange:null,
+  groupRows:()=>localGroups.slice(0,2),setDayRange: d=>{privateUI.dayRange=d;}};
+root=Trends.view(privateUI);
+same(plots()[0].range,['2024-02-03','2024-02-04']);
+click('all');
+same(plots()[0].range,['2010-01-01','2024-02-04']);
+click('fit');
+same(plots()[0].range,['2024-02-03','2024-02-04']);

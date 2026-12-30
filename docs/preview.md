@@ -8,6 +8,8 @@ This edition includes three new practice histories. The gallery README explains 
 
 ## What changed
 
+The rc.4.2 maintenance release improves MyChart trend display without changing original records: compact clinical-document source aliases, explicit provenance disclosure, strictly bounded LOINC-backed specimen label normalization, numeric-without-unit review, and fit-to-selected-series timelines. The Python rehearsal histories use the same corrected public viewer and guide.
+
 In the blank viewer, choose **Get started** → **Myself** or **Someone I help**. Select a MyChart download, check the person and source, then choose **Yes, add these records**. You can save after importing. An empty save is optional. For updates, unlock the latest verified file and choose **Add data**.
 
 For a manual save choose **Save dashboard**. Select the file you just downloaded and enter the saved password. Choose **Verify and view my results** to keep working in the tab or **Verify and lock** to finish. Keep the tab open if verification fails. Safari manual saves create new copies. Protect each file and keep a verified backup.

@@ -30,7 +30,7 @@ In **Trends**, help the person find tests by **Specialty**, **Source** or **Issu
 
 ## Prepare the record
 
-Open `LongitudinalHealthVisualizer-v1.0.0-rc.4.html` in a full browser. Resolve any warning about encrypted saving before opening private data. Practice with [two fictional exports](intake.md#try-the-whole-update-with-fiction-first). The read-only `Practice-Gallery.html` is for exploration only.
+Open `LongitudinalHealthVisualizer-v1.0.0-rc.4.html` in a full browser. Resolve any warning about encrypted saving before opening private data. Practice with [three sequential Python rehearsals](rehearse.md) or [two fictional updates](intake.md#try-the-whole-update-with-fiction-first). The read-only `Practice-Gallery.html` is for exploration only.
 
 **In an authorized, fully local setup**, handle format identification, source checks, conversion, labeling, duplicate detection and review of changes for the family. Avoid technical questions when the files or documentation can answer them. Keep an account of missing pages, attachments, unsupported entries and skipped updates. Say what you could verify and what remains unknown. Never claim to have processed a private file from a hosted chat.
 

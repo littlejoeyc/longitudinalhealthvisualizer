@@ -411,12 +411,12 @@ async function practice(html,url,offline=false) {
      assert(notice.compareDocumentPosition(home) & 4);
    }
    if(!offline){
-     const guideLink=one('a[href$="/blob/main/START-HERE.md"]',home);
+     const guideLink=one('a[href$="/blob/main/docs/rehearse.md"]',home);
      assert.equal(guideLink.rel,'noreferrer');
-     const downloadLink=one('a[href$="/releases/download/v1.0.0-rc.4.1/LongitudinalHealthVisualizer-v1.0.0-rc.4.html"]',home);
+     const downloadLink=one('a[href$="/releases/download/v1.0.0-rc.4.2/LongitudinalHealthVisualizer-v1.0.0-rc.4.html"]',home);
      assert.equal(downloadLink.rel,'noreferrer');
      assert.match(downloadLink.textContent,/Download the blank viewer/);
-     assert.match(guideLink.textContent,/Read the Version 1 guide/);
+     assert.match(guideLink.textContent,/Read the guide and Python examples/);
      assert(home.textContent.includes('Get started'));
      assert(home.textContent.includes('The download is approximately 62 MB.'));
      assert(!downloadLink.hasAttribute('target'));

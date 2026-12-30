@@ -158,7 +158,7 @@ const Analysis = (() => {
   const concise = value => String(+value.toPrecision(6));
   const rLabel = r => r === null ? '—' : '≈ ' + r.toFixed(3);
   const name = (x, s) => x.join([s.first.test, s.first.unit || 'No unit']);
-  const source = (x, s) => x.join([s.first.source, s.first.specimen, s.first.code, s.first._meta?.method, s.first._meta?.bodySite, s.first._meta?.issuer,
+  const source = (x, s) => x.join([...Dimensions.sourceContext(s.first,x.sourceLabel), Dimensions.specimenLabel(s.first.specimen), s.first.code, s.first._meta?.method, s.first._meta?.bodySite,
     s.first._meta?.unitCode && s.first._meta.unitCode !== s.first.unit && 'Check unit code ' + s.first._meta.unitCode]);
   function svg(tag, attrs, ...children) {
     const n = document.createElementNS('http://www.w3.org/2000/svg', tag);
@@ -205,7 +205,7 @@ const Analysis = (() => {
   function reading(x, row, cls = '', repeat = false) {
     const qualitative = row._meta?.qualitative;
     const value = qualitative || x.valueOf(row);
-    const text = x.join([row.test, value, x.when(row), row.source, row.specimen, row._meta?.bodySite, row.panel, row.code, row._meta?.method, row._meta?.issuer,
+    const text = x.join([row.test, value, x.when(row), ...Dimensions.sourceContext(row,x.sourceLabel), Dimensions.specimenLabel(row.specimen), row._meta?.bodySite, row.panel, row.code, row._meta?.method,
       qualitative ? 'Text result' : row.status]);
     return x.el('button', {class:'an-cell ' + cls, type:'button', title:text,
       'aria-label':text + ' · Open result', onclick:() => x.detail(row)},
