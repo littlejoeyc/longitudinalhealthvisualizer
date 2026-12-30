@@ -100,6 +100,14 @@ class Combine(unittest.TestCase):
                 self.invoke()
         self.assertFalse(self.output.exists())
 
+    def test_reject_practice_issuers_even_with_ordinary_alias(self):
+        for issuer in ('fiction-gut', 'fiction-move-v2', 'FICTION-HEART-V2/'):
+            self.spec['sources'][0]['issuer'] = self.a['issuer'] = issuer
+            self.write()
+            with self.assertRaises(ValueError):
+                self.invoke()
+            self.assertFalse(self.output.exists())
+
     def test_paths_and_duplicate_keys(self):
         original = self.folder / 'Alpha.json'
         original.write_text('{"a":"1","a":"2"}',encoding='utf8')

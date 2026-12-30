@@ -1,28 +1,33 @@
 # How to keep your record private
 
-Use the trusted offline viewer from the **v0.2.0-preview.14** kit or the repository’s `offline` folder on a private device. Keep each person’s original exports, saved dashboards and backups in a separate private folder outside GitHub, the kit and synced folders. Check where downloads and backups go before you begin.
+Use the trusted offline viewer from the **v1.0.0-rc.4** kit or the repository’s `offline` folder on a private device. Keep each person’s original exports, saved dashboards and backups in a separate private folder outside GitHub, the kit and synced folders. Check where downloads and backups go before you begin.
 
 The saved file encrypts the profile and medical data. Its filename and viewer code remain readable. Use a neutral filename. A full birth date that differs from the profile stops a supported FHIR import when both dates are available. A different structured name can trigger a warning unless you chose an alias. Other files may lack these details. Always check the person yourself.
 
 The online gallery has fictional cases only. A private viewer or dashboard served from a remote website disables private file and password controls. Open your trusted local download instead.
 
-**A saved dashboard is one HTML file with a viewer and an encrypted record.** Only open the HTML directly if you made it yourself and trust the copy. HTML can run code. If you are unsure, open your trusted copy of `LongitudinalHealthVisualizer-v0.2.0-preview.14.html` instead. Choose **Open encrypted file** and select the saved `.html` or `.lhv`. The viewer reads the encrypted record as data without running code from the selected file.
+**A saved dashboard is one HTML file with a viewer and an encrypted record.** Only open the HTML directly if you made it yourself and trust the copy. HTML can run code. If you are unsure, open your trusted copy of `LongitudinalHealthVisualizer-v1.0.0-rc.4.html` instead. Choose **Open a saved dashboard** and select the saved `.html` or `.lhv`. The viewer reads the encrypted record as data without running code from the selected file.
 
 **If you use a hosted assistant, ask for directions only.** Keep records, identifying details, screenshots and sign-in information out of chat. An assistant that can use files on your computer may still send data to an online service. When unsure, use only the [public guide](../START-HERE.md) and invented examples.
 
 ## Save a copy you can reopen
 
-Use one tab on one device. In **Guide me step by step**, enter a name or alias and, if you wish, a birth date. Save the new dashboard before requesting records. You can also use **Import medical records** directly. After an import or edit, check the save status. If AutoSave is on, follow the update instructions below.
+Use one tab on one device. Choose **Get started**, then **Myself** or **Someone I help**. For a first import, choose your records, check the person and source, then add them to the tab. Save and verify the populated dashboard. **Save an empty dashboard** is optional. **Import medical records** also works directly. After each import or edit check the save status.
 
 ### Protect a new dashboard
 
-1. Stop screen sharing and remote control. In **Protect your record**, choose **Create a password for me** → **Show password**. Or choose **Use my own password** and enter a unique password of at least 15 characters twice. Never reuse a portal password.
+1. Stop screen sharing and remote control. In the password step, choose **Create a password for me** → **Show password**. Or choose **Use my own password** and enter a unique password of at least 15 characters twice. Never reuse a portal password.
 2. Store the password separately in a trusted password manager or on paper in a safe place. Include every capital letter and hyphen. Tick **I saved this password separately.** There is no password reset.
 3. Follow the option you see. Keep the actual filename with the password. Never replace the blank viewer or use the browser’s Save Page command, which can expose private information.
 
 **Save and enable AutoSave** — Choose a new, empty HTML file in a private folder. Enter the stored password and choose **Verify and enable AutoSave**. Look for **AutoSave on** and the correct filename. Keep working in this tab. When you reopen the dashboard later, unlock it, choose **Enable AutoSave**, select that same file and allow editing.
 
-**Save dashboard** — For a manual download, first tick **Use manual saving instead** if offered. Choose **Save dashboard**. At **Check your download**, select the new HTML file, enter the stored password and choose **Verify and lock**. Wait for **File verified**. Record the actual filename and **Copy ID** with your password before closing this tab. Reopen the verified file and check the ID. Keep the previous verified copy until you have checked the new one.
+**Save dashboard** starts a manual download. First select **Use manual saving instead** if offered. In Safari, look for the new HTML in the browser’s download list or the folder you chose. When the viewer asks you to select the file you just downloaded, compare the expected filename with the new download. Select the file and enter its stored password. Keep the tab open if either check fails.
+
+- **Verify and view my results** lets you work with the verified record in this tab. A manual download gives the tab no permission to overwrite that copy.
+- **Verify and lock** ends the session. Check the filename on the confirmation screen before closing the tab. Open that trusted file next time.
+
+Save the actual filename and Copy ID privately when available. Keep your previous verified copy until the new one opens. A later manual save in Safari creates another file.
 
 ### Update an existing dashboard
 
@@ -32,11 +37,11 @@ Before adding records, choose **Create Backup**. Check the dated copy and protec
 - **AutoSave off** means you must save changes yourself. Choose **Save** if needed, then save and verify a file as above.
 - **Save As** makes a separate file. You can choose a different password. **Cancel** restores the previous mode. AutoSave may resume writing to the previous file. Any new file already written stays on disk.
 
-**For a data-only copy**, open **Other file option** in **Protect your record** and tick the `.lhv` option before storing the password. Choose **Download .lhv** and verify that file in the same way. Keep the matching viewer with it.
+**For a data-only copy**, open **Other file option** in the password step and tick the `.lhv` option before storing the password. Choose **Download .lhv** and verify that file in the same way. Keep the matching viewer with it.
 
 The password protects the record in that one download. Original exports stay as they were. Prepared JSON, CSVs and HTML visit briefs remain unencrypted.
 
-**With an assistant**, keep screen access paused. The helper can ask “Do you see **File verified**?” A yes or no is enough. Never send the file, password, filename or a screenshot. To [practice the steps](intake.md#try-the-whole-update-with-fiction-first), use the editable viewer and a fictional package.
+**With an assistant**, keep screen access paused. The helper can ask “Did the file check succeed?” A yes or no is enough. Never send the file, password, filename or a screenshot. To [practice the steps](intake.md#try-the-whole-update-with-fiction-first), use the editable viewer and a fictional package.
 
 ## Reopen, change a password or fix a failed save
 
@@ -46,7 +51,7 @@ The password protects the record in that one download. Original exports stay as 
 - **Missing manual download?** Keep the tab open. Check the download folder and permissions. Choose **Retry download**. The password stays the same. Record the new filename and select that download.
 - **Manual check failed?** Keep the record open. Check the file and password. If you lost the password, choose **Start over** at the download check and save another copy.
 - **Returning later?** Open your own trusted, verified HTML dashboard in a full browser. At **Unlock dashboard**, enter the password for that copy and choose **Unlock**. AutoSave updates the selected file in place. Manual saves create a new file. Check the dates before adding data.
-- **Opening an earlier file or switching viewers?** In a trusted blank viewer, choose **Open encrypted file**. Select the saved dashboard or a data-only `.lhv`, enter its password and choose **Unlock**. If that fails, check the filename, password and viewer version, then try your protected backup.
+- **Opening an earlier file or switching viewers?** In a trusted blank viewer, choose **Open a saved dashboard**. Select the saved dashboard or a data-only `.lhv`, enter its password and choose **Unlock**. If that fails, check the filename, password and viewer version, then try your protected backup.
 - **Changing a password?** While the record is open, choose **Save As** and verify a new copy with a new password. Older copies and backups still use their original passwords, including those with 12–14 characters.
 - **Locked out?** There is no reset or recovery key. Without a working file and its password, return to an earlier verified copy you can open or rebuild from original reports. Edits made since that copy may be lost.
 
@@ -62,7 +67,7 @@ The password protects the record in that one download. Original exports stay as 
 | Local intake JSON or agent handoff | **Unencrypted** results, source details, clinical entries, links and warnings | Keep the converter’s output with the private originals. Never attach it to a chat or ticket. |
 | Optional Python manifest and combined package | **Unencrypted** list of approved files, issuing systems and patient identifiers, plus a separate package linking those identities to a local alias | Check each original separately. Keep the manifest for updates in a protected location. |
 | Local mapping JSON | **Unencrypted** source details, codes, evidence and display rules | Use only trusted, reviewed mappings. Keep them outside the project. |
-| Optional `.lhv` | The same encrypted record, without the viewer | Keep a matching viewer. Use **Open encrypted file** to unlock it. |
+| Optional `.lhv` | The same encrypted record, without the viewer | Keep a matching viewer. Use **Open a saved dashboard** to unlock it. |
 | Visit brief or summary HTML | **Unencrypted** copy of approved results, selected note text and questions | A selected source, date, code or note can identify someone. Check print headers, filenames, destination and recipients. |
 | CSV template | Header only | A filled template is an unencrypted record. |
 | Export for re-import | **Unencrypted** current manual, CSV and basic FHIR results across all dates, including alias, codes and result comments | Keep the unedited CSV private. It excludes results from **EHR files**, visit links, history, standalone notes, focus and calculations. |
@@ -103,11 +108,11 @@ The viewer can generate a password on your device with Web Crypto. It picks 20 r
 
 Both formats use the same encrypted record format (`lhv-1` or gzip compressed `lhv-2` for larger records when supported) and the browser’s Web Crypto API. PBKDF2-HMAC-SHA-256 with 600,000 iterations and a fresh random 16-byte salt derives a 256-bit key from the exact UTF-8 passphrase. AES-GCM uses a separate random 12-byte nonce, a 128-bit authentication tag and the format label as additional authenticated data. A newly encrypted record created with a password receives a new salt. While unlocked, in-place writes reuse a nonextractable session key and salt with a fresh random nonce per write. Lock releases the session key and file handle. The file reveals its format and approximate size. It does not include the passphrase.
 
-At first verification the viewer checks the saved bytes and opens the record with the password you enter again. Later automatic writes check the saved bytes without asking for your password. **File verified** cannot establish whether the reports are correct or complete, where you kept the password or whether you made a backup.
+At first verification the viewer checks the saved bytes and opens the record with the password you enter again. Later automatic writes check the saved bytes without asking for your password. Verification cannot establish whether the reports are correct or complete, where you kept the password or whether you made a backup.
 
 A backup may contain the same encrypted bytes, salt and **Copy ID**. An in-place edit can change the ID while keeping the same password. The ID labels encrypted contents. It cannot establish a file’s location, age or trustworthiness. Keep track of which copy is current. The viewer has no automatic backup or external timestamp authority.
 
-The viewer rejects a wrong password or altered encrypted record. Encryption leaves the HTML program readable. Verification cannot vouch for code in a later or unfamiliar copy. Use **Open encrypted file** in a trusted viewer when unsure.
+The viewer rejects a wrong password or altered encrypted record. Encryption leaves the HTML program readable. Verification cannot vouch for code in a later or unfamiliar copy. Use **Open a saved dashboard** in a trusted viewer when unsure.
 
 Lock clears the open page. It cannot securely erase process memory or remove downloaded files. Do not rely on a closed tab to prove that a browser retained nothing. Save before locking. Reopening requires the saved file and password. Previous results remain inside the encrypted history. The separate visit summary excludes that history, the patient alias and per-result notes. It includes selected standalone notes verbatim.
 

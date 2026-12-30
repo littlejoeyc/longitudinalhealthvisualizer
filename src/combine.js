@@ -39,7 +39,7 @@ const Combine = (() => {
       if (synthetic === undefined) synthetic = practice;
       check(synthetic===practice,'Keep fictional practice separate from ordinary source charts.');
       const key = issuer.normalize('NFKC').toUpperCase().toLowerCase().replace(/\/+$/, '');
-      check(key && !/^combined:|^fiction-(?:gut|move|heart)$/.test(key) && (!reserved(patient) || practice),
+      check(key && !/^combined:|^fiction-(?:gut|move|heart)(?:-v2)?$/.test(key) && (!reserved(patient) || practice),
         'Use ordinary source files only. Keep practice charts and prepared combinations separate.');
       const prior = charts.get(key);
       check(!prior || (prior.issuer === issuer && prior.patient === patient),

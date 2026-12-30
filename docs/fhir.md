@@ -6,7 +6,7 @@
 
 ## Review a file
 
-1. Open the matching viewer in a desktop browser with Web Crypto. For updates, unlock the latest trusted dashboard, choose **Create Backup** and then **Add data** → **EHR files**. Select UTF-8 JSON files or JSON-only ZIPs within the [file limits](imports.md#file-limits).
+1. Open the matching viewer in a desktop browser with Web Crypto. For updates, unlock the latest trusted dashboard, choose **Create Backup** and then **Add data** → **EHR files**. Select UTF-8 JSON files or ZIPs containing supported JSON within the [file limits](imports.md#file-limits).
 2. Files are checked automatically. If an issuing system is missing, keep the selection and follow the [source checks below](#identify-the-source). Prepared packages use the same tab.
 3. At **Confirm source charts**, check each original chart and the open record. Enter [requested dates](imports.md#import-all-available-history-then-update) only for a complete selection. If all charts belong to one person, tick the box and choose **Import records**. Otherwise close the window. If nothing changed, choose **Save export dates** when offered to retain the request or **Done** to leave the record unchanged.
 4. Check the [save status](privacy.md#save-a-copy-you-can-reopen) even if only dates changed. Keep the previous verified copy, viewer and original reports. See [reconciliation and limits](intake.md#reconciliation-and-limits).
@@ -37,9 +37,11 @@ Use one supported resource or a collection, document or searchset [Bundle](https
 | Qualitative and absent results | Text, Boolean and coded answers retain the supplied meaning in the qualitative field and note. The numeric slot stays empty. An explicit absence carries the reason and no qualitative value. |
 | [Encounter](https://hl7.org/fhir/R4/encounter.html) | In-progress, on-leave and finished visits with an explicit start. The source type, available end and one explicit episode reference remain separate. A standard v3 ActCode class of `AMB` maps to the broad Clinic category. A display label alone cannot establish this classification. Only a resolved encounter reference links a result or note to a visit. |
 | EpisodeOfCare | A separate **Clinical note** with topic **Episode of care**, status, supplied types, period and managing organization when available. With no start it stays undated. From a linked visit choose **Open episode of care**, then check **Visits in this episode**. A missing episode keeps only its reference on the encounter and produces a warning. A shared date creates no link. |
-| [DiagnosticReport](https://hl7.org/fhir/R4/diagnosticreport.html) and DocumentReference | Summaries, conclusions or descriptions, supplied times and supported report references. A referenced measurement is read only from its Observation. Check documents and attachments separately. |
+| [DiagnosticReport](https://hl7.org/fhir/R4/diagnosticreport.html) and DocumentReference | Summaries, conclusions or descriptions, supplied times and supported report references. A referenced measurement is read only from its Observation. The HTML viewer also reads a bounded inline plain-text attachment from supported DocumentReference entries. Check other attachments separately. |
 | MedicationRequest, MedicationAdministration and [MedicationStatement](https://hl7.org/fhir/R4/medicationstatement.html) | Separate source notes with the original status, medicine label and supported details described below. Check orders, recorded administrations and statements independently. |
 | Condition | A sourced entry with supplied labels and statuses. Verify the context in the original. No diagnosis is inferred. |
+
+The browser also keeps [selected structured fields](clinical-reference.md) from Procedure, Immunization, ImmunizationEvaluation, ImmunizationRecommendation, Device, DeviceUseStatement and QuestionnaireResponse in **Record review**. Unassigned devices require a direct link. A dimensionless integer uses unit 1 for plotting. Check partial dates, unsupported answers and missing resources against the original. The Python converter does not collect the extra event fields.
 
 Patient, Organization, Medication and Specimen can supply context without becoming separate clinical entries. Only an explicit standard laboratory category marks a confirmed lab. A referenced performer must identify an organization. Coded methods and specimen types keep their coding beside the label. A specimen reference needs a type or supplied display. Coded units require the UCUM system and code. The reader never converts units. Complex intervals stay in the source. Changed component identifiers, coding or order can require review.
 
@@ -58,6 +60,10 @@ Earlier imports may lack this context. Reopening an older file cannot recover mi
 A supported corrected result with clear source evidence can replace an earlier reading. The earlier version stays in **History**. An unresolved conflict keeps both result versions out of current views. A clear source correction with a timestamp newer than all earlier versions can restore a held single result. If the panel’s component set changes, the whole panel is held. Rebuild a fresh record from a definitive export in that case. A conflicting clinical note can be skipped with a warning while the earlier entry stays visible. Ambiguous imported medication administrations are set aside.
 
 An Observation explicitly marked `cancelled` or `entered-in-error` creates a withdrawal notice. Matching readings, including panel components, leave current views. Replaying an older copy cannot restore them. An omitted Observation alone never withdraws a reading. A DiagnosticReport marked cancelled or entered in error, or a DocumentReference entered in error, replaces the previous report with a withdrawal notice. Referenced Observations retain their own statuses. Other resource types marked in error may be skipped with a warning.
+
+## Local evidence
+
+The [record review](enrichment-review.md) uses supported Practitioner, PractitionerRole, Organization and ServiceRequest references in the same file. Check the explicit role. A medication or condition with several codes may retain the codes without receiving an automatic name. The separate Python adapter does not produce these additional review fields.
 
 ## Read a medication entry
 

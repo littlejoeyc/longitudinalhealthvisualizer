@@ -2,6 +2,7 @@
 """Prepare a local intake package. No server, network, directory crawl or in-place edits."""
 import argparse
 import csv
+import io
 from hashlib import sha256
 import json
 import os
@@ -16,7 +17,7 @@ KINDS = {'Clinic', 'Therapy', 'Urgent', 'Emergency', 'Admission', 'Surgery',
 MAX = 24 * 1024 * 1024
 
 
-def fixture(case, before=False):
+def fixture(case, before=False, *, expected=None):
     """Convert the public tables to the documented intake format, never arbitrary paths."""
     if case not in CASES or (before and case != 'gut'):
         raise ValueError('Unknown fictional case or stage.')
@@ -25,14 +26,19 @@ def fixture(case, before=False):
         path = ROOT / 'gallery' / 'data' / f'{case}-{name}.csv'
         if not path.is_file() or path.is_symlink() or path.resolve().parent != ROOT / 'gallery' / 'data':
             raise ValueError('Expected the public synthetic tables.')
-        with path.open(encoding='utf-8-sig', newline='') as source:
+        if path.stat().st_nlink != 1 or path.stat().st_size > MAX:
+            raise ValueError('Expected an ordinary fictional table.')
+        raw = path.read_bytes()
+        if expected is not None and sha256(raw).hexdigest() != expected.get(path.name):
+            raise ValueError('The practice table differs from the case generator.')
+        with io.StringIO(raw.decode('utf-8-sig'), newline='') as source:
             return list(csv.DictReader(source, strict=True))
 
     def key(row):
         parts = [row[k] for k in ('source', 'date', 'time', 'test', 'code', 'panel', 'specimen')]
         return sha256(json.dumps(parts).encode()).hexdigest()[:24]
 
-    patient = 'Patient/Fiction-' + case
+    patient = 'Patient/Fiction-' + case + '-v2'
     visits = {v['id']: v for v in table('encounters')}
     notes, results = [], []
     for n in table('notes'):
@@ -54,12 +60,12 @@ def fixture(case, before=False):
                     locator='Observation ' + str(idx), lab=r.pop('_lab') == 'True',
                     revision='2' if rid in prior and not before else '1')
         if case == 'gut' and rid in prior:
-            meta['updated'] = '2023-07-10T16:00:00Z' if before else '2023-07-11T16:00:00Z'
+            meta['updated'] = '2022-09-21T23:10:00Z' if before else '2022-09-22T17:05:00Z'
         visit = r.pop('_visit')
         if visit:
             meta['visitId'] = visit
         results.append(dict(row=r, meta=meta))
-    data = dict(format='lhv-intake-1', practice=True, patient=patient, issuer='fiction-' + case, results=results,
+    data = dict(format='lhv-intake-1', practice=True, patient=patient, issuer='fiction-' + case + '-v2', results=results,
                 notes=notes, encounters=[dict(id=v['id'], kind=v['kind'], start=v['date'], end=v['end']) for v in visits.values()],
                 warnings=['This is an invented example for practice. Keep it separate from personal records.'])
 
@@ -68,9 +74,8 @@ def fixture(case, before=False):
         import gut_case
         gut_case.transform(data, before)
         handoff(data)
-    else:
-        import review_dates
-        review_dates.transform(data)
+    import review_dates
+    review_dates.validate(data)
     import enrich_demo
     enrich_demo.transform(case, data)
     return data
@@ -78,20 +83,24 @@ def fixture(case, before=False):
 
 def handoff(data):
     """Two authored contacts in one fictional episode. Never infer links from a date."""
-    edge = '2023-05-15T12:05:00-07:00'
-    ed = 'gut-ed-20230515'
-    admission = 'gut-169'
-    episode = 'gut-dehydration-20230515'
+    edge = '2025-04-14T11:46:00-06:00'
+    ed = 'gut-ed-20250414'
+    stays = [v['id'] for v in data['encounters'] if v['kind'] == 'Admission'
+             and v['start'] == edge[:10] and v['end'] == '2025-04-16']
+    if len(stays) != 1:
+        raise ValueError('Check the fictional transfer episode.')
+    admission = stays[0]
+    episode = 'gut-dehydration-20250414'
     note = dict(id=ed, date=edge[:10], kind='Episode', encounterKind='Emergency',
-                text='Emergency evaluation for vomiting, diarrhea and dizziness. The teen could not keep fluids down. '
-                     'The emergency team handed care over to inpatient pediatrics at 12:05.',
+                text='The emergency team checked fluid losses and collected a blood sample. '
+                     'The inpatient team took over at 11:46.',
                 topic='Dehydration', status='Encounter', specialty='Pediatric emergency medicine',
                 source='Hospital', revision=ed+'-v1')
     for entries, item in [(data['notes'], note), (data['encounters'],
-            dict(id=ed, kind='Emergency', start='2023-05-15T09:20:00-07:00', end=edge, episodeId=episode))]:
+            dict(id=ed, kind='Emergency', start='2025-04-14T09:53:00-06:00', end=edge, episodeId=episode))]:
         i = next(i for i, entry in enumerate(entries) if entry['id'] == admission)
         if entries is data['encounters']:
-            entries[i].update(start=edge, end='2023-05-17T14:20:00-07:00', episodeId=episode)
+            entries[i].update(start=edge, end='2025-04-16T13:08:00-06:00', episodeId=episode)
         entries.insert(i, item)
     for result in data['results']:
         if result['meta'].get('visitId') != admission:
@@ -103,7 +112,9 @@ def handoff(data):
         elif r['time']:
             if len(r['time']) != 5:
                 raise ValueError('Check fictional collection clock.')
-            r['time'] += ':00-07:00'
+            if r['date'] == edge[:10] and r['time'] < edge[11:16]:
+                result['meta']['visitId'] = ed
+            r['time'] += ':00-06:00'
 
 
 def private_path(path):
@@ -163,8 +174,15 @@ def write_new(data, output):
         raise
 
 
+class PrivateParser(argparse.ArgumentParser):
+    """Never echo paths, private labels or unrecognized option values to stderr."""
+
+    def error(self, message):
+        self.exit(2, 'Check the options with --help.\n')
+
+
 def main():
-    p = argparse.ArgumentParser(description=__doc__)
+    p = PrivateParser(description=__doc__, allow_abbrev=False)
     arg = p.add_mutually_exclusive_group(required=True)
     arg.add_argument('--demo', choices=CASES, help='Prepare one public fictional example.')
     arg.add_argument('--fhir', type=Path, help='Approved local FHIR R4 export.')

@@ -1,20 +1,13 @@
 # SPDX-License-Identifier: 0BSD
 """Deterministic, fictional observations. Encounters are explicit edges, never inferred from a date."""
-from pathlib import Path
 from datetime import date as Date
-import csv
-from collections import Counter, defaultdict
+from collections import Counter
 
-ROOT = Path(__file__).resolve().parents[1]
 NAMES = {'gut':'Crohn’s disease', 'move':'Spastic cerebral palsy', 'heart':'Repaired tetralogy of Fallot'}
 KEYS = ('patient','date','time','test','value','unit','low','high','source','flag','status','note','code','specimen','panel')
 KINDS = {'Question','Missing report','Family observation','Medication','Clinical note','Evidence','Order','Report','Treatment','Symptom','Other'}
 def datecheck(day):
     assert Date.fromisoformat(day).isoformat() == day and day <= '2026-12-18', day
-
-def origins(key, suffix):
-    with (ROOT/'anchors'/f'{key}-{suffix}.csv').open('r', encoding='utf-8-sig', newline='') as f:
-        return list(csv.DictReader(f))
 
 def plain(value):
     if value is None:
@@ -29,8 +22,6 @@ class Course:
         self.key, self.title = key, NAMES[key]
         self.rows, self.history, self.notes, self.visits = [], [], [], {}
         self.index = {}
-        self.anchors = origins(key, 'results')
-        self.original_notes = origins(key, 'notes')
     def _note(self, date, kind, text, **meta):
         assert text.strip() and len(text) <= 4000
         ident = self.key + '-' + str(len(self.notes)+1)
@@ -58,12 +49,15 @@ class Course:
         base = self.index.get(v,{})
         return self._note(date,kind,text,visitId=v,source=source or base.get('source','Care team'),
                           specialty=specialty or base.get('specialty',''),topic=topic,status=status,author=author)
-    def review(self, note_id, name, state, decision, monitoring='', followUp='', question='', teenQuestion='', priority='later', group=''):
+    def review(self, note_id, name, state, decision, monitoring='', followUp='', question='', teenQuestion='', priority='later', group='', *, reviewed=None):
         source=self.index[note_id]
         assert 'review' not in source
         datecheck(source['date'])
         assert state in ('active','unclear','inactive','historical') and priority in ('first','next','later')
-        ident=self._note(source['date'],'Medication',name)
+        day = source['date'] if reviewed is None else reviewed
+        datecheck(day)
+        assert source['date'] <= day
+        ident=self._note(day,'Medication',name)
         n=self.index[ident]
         n['review']=dict(name=name, state=state, priority=priority, group=group, decision=decision,
             monitoring=monitoring, followUp=followUp, question=question, teenQuestion=teenQuestion,

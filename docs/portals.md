@@ -1,6 +1,6 @@
 # Download a copy of your records
 
-v0.2.0-preview.14 · Public instructions reviewed 2026-12-19 · No live accounts tested
+v1.0.0-rc.4 · Public instructions reviewed 2026-12-19 · No live accounts tested
 
 Use your provider’s usual app or website. The links below lead to public help outside the viewer. Sign in privately, check the organization and choose the correct person. If you need proxy access, ask the practice how to set it up.
 
@@ -18,7 +18,7 @@ For an assistant, this guide grants no access to a portal or file. Give one inst
 
 **Check each download** · Compare the person, source, earliest and latest dates, missing years and record types with the portal and the import review. A summary or a successful import cannot prove completeness. Keep original reports, including anything omitted from the dashboard. A date filter can miss changes to older records. Periodically check a full export again.
 
-**Choose the right file.** Under **EHR files**, select supported FHIR R4 JSON, prepared packages or one compatible results CSV. For ZIP files, check the contents. The viewer accepts only supported archives. Keep the originals. A trusted local helper can prepare supported CDA XML, XDM ZIP or HL7 ORU files. If you receive PDFs, images or HTML reports, ask for a structured copy. Renaming files will not convert them.
+**Choose the right file.** Select **Choose MyChart folder** for the entire extracted folder or **Choose ZIP or XML files** for clinical XML or its archive. Use the regular file picker for FHIR R4 JSON or prepared packages. Select a results CSV separately. Review skipped files and keep the originals. Ask for a structured export if you receive only a PDF or images. A trusted local helper can prepare supported ORU messages.
 
 ## Find the name you see
 

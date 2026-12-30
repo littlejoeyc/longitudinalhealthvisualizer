@@ -1,0 +1,1295 @@
+{
+  "schema": 1,
+  "viewer": "1.0.0-rc.4",
+  "input_count": 141,
+  "input_bytes": 2762668524,
+  "outputs": {
+    "labs.b64": {
+      "bytes": 4755772,
+      "sha256": "5562d7662c845eeb8c743b8b822e24faa28a3ca5e15c8cd47ef58c7609c0dcc3"
+    },
+    "conditions.b64": {
+      "bytes": 3407164,
+      "sha256": "5a3342e1c5028a94705726370936005a402e505b4589a6d5f7095d5d99dbd1c4"
+    },
+    "rxnames.b64": {
+      "bytes": 3076828,
+      "sha256": "cbbfe991a8ada995abb1844ed602acf560fac2f3333a463a76ccc98821f9482d"
+    },
+    "clinical.json": {
+      "bytes": 52104800,
+      "sha256": "8db02e149b551cf45ae5f3ad9d11558bc75f4fe2c785dbbf9ef9bfd99c240f68"
+    }
+  },
+  "inputs": [
+    {
+      "path": "labs/Loinc.csv",
+      "source": "LOINC · Regenstrief Institute",
+      "edition": "2.83",
+      "url": "https://raw.githubusercontent.com/luisuriarte/code-api/ccca7d34e225ce3a6b7e9d6c1eb325a3ecb3af59/tools/loinc/sources/Loinc.csv",
+      "how": "Save the full release CSV from the pinned public copy, preserving bytes. Follow the LOINC license.",
+      "sha256": "ff6748e3030710af59f5892f1e69b7ae75a35d8c573a329194bf35179dfa7118",
+      "bytes": 84093020
+    },
+    {
+      "path": "labs/LoincTableCore.csv",
+      "source": "LOINC · Regenstrief Institute",
+      "edition": "2.83",
+      "url": "https://raw.githubusercontent.com/TomoOkuyama/clinosim/f8928cb6c3f91ba9ab43b7c084e1f26e3001ee28/clinosim/codes/upstream/LoincTableCore.csv",
+      "how": "Save the Core table from the second pinned public copy, preserving bytes. Follow the LOINC license.",
+      "sha256": "7d267bad9820cf439964b1ac59ec19bb9e0e801977236d653c7799da860f5c3e",
+      "bytes": 26631514
+    },
+    {
+      "path": "labs/panels.gz",
+      "source": "LOINC · Cascade reference tables",
+      "edition": "2.83",
+      "url": "https://github.com/the-cascade-protocol/cascade-reference-tables/releases/download/regenstrief-loinc-4b470ea9ea6d/0cfbbb4e091ce24da2a4be4fe27a131522675f385acd74ac437c43b8db6b9546.nq.gz",
+      "how": "Rename this gzip-compressed N-Quads release asset to panels.gz without unpacking it.",
+      "sha256": "0cfbbb4e091ce24da2a4be4fe27a131522675f385acd74ac437c43b8db6b9546",
+      "bytes": 1897999
+    },
+    {
+      "path": "dx/icd.zip",
+      "source": "ICD-10-CM · CMS",
+      "edition": "FY 2027",
+      "url": "https://www.cms.gov/files/zip/2027-code-descriptions-tabular-order.zip",
+      "how": "Save the intact Code Descriptions in Tabular Order ZIP as icd.zip.",
+      "sha256": "91c6c9d1117764ce72375a0f3a5493b1725dafbc1ab283b55799076c9e194965",
+      "bytes": 2208022
+    },
+    {
+      "path": "dx/tab.zip",
+      "source": "ICD-10-CM · CDC/NCHS",
+      "edition": "FY 2027",
+      "url": "https://ftp.cdc.gov/pub/Health_Statistics/NCHS/Publications/ICD10CM/2027/icd10cm-table-and-index-2027.zip",
+      "how": "Save the intact Table and Index ZIP as tab.zip.",
+      "sha256": "99b5c2be16ff53eab861cc0be4b1dacba27f687b8ff4bc700679944355037ee0",
+      "bytes": 20923571
+    },
+    {
+      "path": "dx/orpha.xml",
+      "source": "Orphanet · Orphadata",
+      "edition": "2026-12-14",
+      "url": "https://www.orphadata.com/data/xml/en_product1.xml",
+      "how": "Save English product 1 as orpha.xml. The live URL rolls forward. Use a preserved matching copy for this build.",
+      "sha256": "ac15922c32b6cb61aad3a6a6e9087dcab51fbd337d41ffd4d59a914715c09174",
+      "bytes": 74265554
+    },
+    {
+      "path": "dx/hp.obo",
+      "source": "Human Phenotype Ontology · HPO Consortium",
+      "edition": "2026-12-09",
+      "url": "https://github.com/obophenotype/human-phenotype-ontology/releases/download/v2026-12-09/hp.obo",
+      "how": "Save the hp.obo release asset without modifying it.",
+      "sha256": "af1b95a96840e915d9560005d736443c106d3fc6274f1e88b4536e8089ea53b4",
+      "bytes": 10958642
+    },
+    {
+      "path": "dx/mg.gz",
+      "source": "NCBI MedGen · Mondo Disease Ontology",
+      "edition": "2026-12-19 snapshot",
+      "url": "https://ftp.ncbi.nlm.nih.gov/pub/medgen/MGCONSO.RRF.gz",
+      "how": "Save the original compressed file as mg.gz. The compiler selects Mondo preferred terms. This URL rolls forward.",
+      "sha256": "8363fe4ece03328a347c7d486421002620050f842eaebfe7bbdd8251569b2af0",
+      "bytes": 15710344
+    },
+    {
+      "path": "dx/mappings.gz",
+      "source": "NCBI MedGen",
+      "edition": "2026-12-19 snapshot",
+      "url": "https://ftp.ncbi.nlm.nih.gov/pub/medgen/MedGenIDMappings.txt.gz",
+      "how": "Save the original compressed file as mappings.gz from the same MedGen snapshot as mg.gz. This URL rolls forward.",
+      "sha256": "41f3f6cecc341b9114c0ebc2863578757b26c8c87c06756721ad07a2e4d516b3",
+      "bytes": 6097854
+    },
+    {
+      "path": "rx.zip",
+      "source": "RxNorm Current Prescribable Content · NLM",
+      "edition": "2026-12-07",
+      "url": "https://download.nlm.nih.gov/rxnorm/RxNorm_full_prescribe_12072026.zip",
+      "how": "Save this Current Prescribable Content ZIP intact as rx.zip.",
+      "sha256": "aed29ece757239fb5fab943ae4ac779576b781c13631b497ad0f370885389487",
+      "bytes": 75153777
+    },
+    {
+      "path": "01022024.rrf",
+      "source": "RxNorm Current Prescribable Content · NLM",
+      "edition": "2024-01-02",
+      "url": "https://download.nlm.nih.gov/rxnorm/RxNorm_full_prescribe_01022024.zip",
+      "how": "Extract just rrf/RXNCONSO.RRF as 01022024.rrf without text conversion. Size and hash refer to the extracted member.",
+      "sha256": "237f975b13ec04fcfb1b2e8745d4bf9c7c74683577a0bf6b59d6b19437232da1",
+      "bytes": 34945932
+    },
+    {
+      "path": "01062025.rrf",
+      "source": "RxNorm Current Prescribable Content · NLM",
+      "edition": "2025-01-06",
+      "url": "https://download.nlm.nih.gov/rxnorm/RxNorm_full_prescribe_01062025.zip",
+      "how": "Extract just rrf/RXNCONSO.RRF as 01062025.rrf without text conversion. Size and hash refer to the extracted member.",
+      "sha256": "d38d041250eb8ed7b4a478f1397d0cf6380c7e5bc858f74adbae1ee66c02cdba",
+      "bytes": 30418531
+    },
+    {
+      "path": "01052026.rrf",
+      "source": "RxNorm Current Prescribable Content · NLM",
+      "edition": "2026-01-05",
+      "url": "https://download.nlm.nih.gov/rxnorm/RxNorm_full_prescribe_01052026.zip",
+      "how": "Extract just rrf/RXNCONSO.RRF as 01052026.rrf without text conversion. Size and hash refer to the extracted member.",
+      "sha256": "eb1bd58d49b2cd36cc901a0a696ef7d15b423c7f4bbfc498e3516f7a8a1559c3",
+      "bytes": 30638547
+    },
+    {
+      "path": "10052026.rrf",
+      "source": "RxNorm Current Prescribable Content · NLM",
+      "edition": "2026-10-05",
+      "url": "https://download.nlm.nih.gov/rxnorm/RxNorm_full_prescribe_10052026.zip",
+      "how": "Extract just rrf/RXNCONSO.RRF as 10052026.rrf without text conversion. Size and hash refer to the extracted member.",
+      "sha256": "555730c3ff2a981796dc5d649acc482e4685f7a31f7b0442941393ae50dd5209",
+      "bytes": 30680217
+    },
+    {
+      "path": "11022026.rrf",
+      "source": "RxNorm Current Prescribable Content · NLM",
+      "edition": "2026-11-02",
+      "url": "https://download.nlm.nih.gov/rxnorm/RxNorm_full_prescribe_11022026.zip",
+      "how": "Extract just rrf/RXNCONSO.RRF as 11022026.rrf without text conversion. Size and hash refer to the extracted member.",
+      "sha256": "2e5913f54ee24922c023889b44e38ae0ddab67a3b991ce0fa6b4e2649be755e0",
+      "bytes": 30721386
+    },
+    {
+      "path": "Core_MEDRT_XML.zip",
+      "source": "MED-RT · NCI Enterprise Vocabulary Services",
+      "edition": "2026-11-02",
+      "url": "https://evs.nci.nih.gov/ftp1/MED-RT/",
+      "how": "Choose the November 2, 2026 Core_MEDRT_XML.zip under MED-RT or Archive. Keep the original ZIP, including Core_MEDRT_2026.11.02_XML.xml.",
+      "sha256": "b02c7f44e812e79ed1a87b3e9eb1ab14bb934d987d4fac29751bb5e542c057b6",
+      "bytes": 2578340
+    },
+    {
+      "path": "drug-ndc-0001-of-0001.json.zip",
+      "source": "FDA NDC Directory · openFDA",
+      "edition": "2026-12-18",
+      "url": "https://download.open.fda.gov/drug/ndc/drug-ndc-0001-of-0001.json.zip",
+      "how": "Save the original drug NDC ZIP. This URL rolls forward. Verify the 2026-12-18 snapshot.",
+      "sha256": "3283d43ec7f13f3a51787dd8e9ed80b1b46570a1cc104ac662026a7b4d313d29",
+      "bytes": 28293178
+    },
+    {
+      "path": "atc/ver",
+      "source": "RxClass ATCPROD · NLM",
+      "edition": "1.2026.9",
+      "url": "https://rxnav.nlm.nih.gov/REST/rxclass/version/ATCPROD.json",
+      "how": "Save the unchanged version response. Check the edition before fetching the remaining RxClass inputs.",
+      "sha256": "04be09974e4f3568357521a667adfc16abca30a67812632bcffab04323857b98",
+      "bytes": 32
+    },
+    {
+      "path": "atcall",
+      "source": "RxClass ATCPROD · NLM",
+      "edition": "1.2026.9",
+      "url": "https://rxnav.nlm.nih.gov/REST/rxclass/allClasses.json?classTypes=ATC1-4",
+      "how": "Save the unchanged ATC hierarchy response as atcall. The builder uses only level-two groups.",
+      "sha256": "d7b9af1c8d274a5b560fd5d005726d8e13228377a9bc140bbb533d2478ebf597",
+      "bytes": 113104
+    },
+    {
+      "path": "atc/A01",
+      "source": "RxClass ATCPROD · NLM",
+      "edition": "1.2026.9",
+      "url": "https://rxnav.nlm.nih.gov/REST/rxclass/classMembers.json?classId=A01&relaSource=ATCPROD",
+      "how": "Save the unchanged ATCPROD class-members JSON response for A01 without a file extension. This URL rolls forward.",
+      "sha256": "311f94eaf094753d0c1926ca3a2c9f04e7c46783e257b261ac90f05743e1dde9",
+      "bytes": 92505
+    },
+    {
+      "path": "atc/A02",
+      "source": "RxClass ATCPROD · NLM",
+      "edition": "1.2026.9",
+      "url": "https://rxnav.nlm.nih.gov/REST/rxclass/classMembers.json?classId=A02&relaSource=ATCPROD",
+      "how": "Save the unchanged ATCPROD class-members JSON response for A02 without a file extension. This URL rolls forward.",
+      "sha256": "07fc1fe55b17d970d1299506581bf780a5050641e9fddd7212030f135a414bac",
+      "bytes": 129817
+    },
+    {
+      "path": "atc/A03",
+      "source": "RxClass ATCPROD · NLM",
+      "edition": "1.2026.9",
+      "url": "https://rxnav.nlm.nih.gov/REST/rxclass/classMembers.json?classId=A03&relaSource=ATCPROD",
+      "how": "Save the unchanged ATCPROD class-members JSON response for A03 without a file extension. This URL rolls forward.",
+      "sha256": "7b1c434db62d080ca25d765a4dc1d6ba94f4f1d58f2cb05bfce1872b7ee1dcf9",
+      "bytes": 65771
+    },
+    {
+      "path": "atc/A04",
+      "source": "RxClass ATCPROD · NLM",
+      "edition": "1.2026.9",
+      "url": "https://rxnav.nlm.nih.gov/REST/rxclass/classMembers.json?classId=A04&relaSource=ATCPROD",
+      "how": "Save the unchanged ATCPROD class-members JSON response for A04 without a file extension. This URL rolls forward.",
+      "sha256": "7a37283ec1aca51515f7ae0acc56091cf339f45ca98f8168bd67304da8db2170",
+      "bytes": 31641
+    },
+    {
+      "path": "atc/A05",
+      "source": "RxClass ATCPROD · NLM",
+      "edition": "1.2026.9",
+      "url": "https://rxnav.nlm.nih.gov/REST/rxclass/classMembers.json?classId=A05&relaSource=ATCPROD",
+      "how": "Save the unchanged ATCPROD class-members JSON response for A05 without a file extension. This URL rolls forward.",
+      "sha256": "24ccd169228d7ad9e79d22157f706769767c7748bcaa08a1c916a31152eddd35",
+      "bytes": 21705
+    },
+    {
+      "path": "atc/A06",
+      "source": "RxClass ATCPROD · NLM",
+      "edition": "1.2026.9",
+      "url": "https://rxnav.nlm.nih.gov/REST/rxclass/classMembers.json?classId=A06&relaSource=ATCPROD",
+      "how": "Save the unchanged ATCPROD class-members JSON response for A06 without a file extension. This URL rolls forward.",
+      "sha256": "7f4fe3e4848aea351c5908ee44f597d21c03a71a282467d2684ba1fea7f234d2",
+      "bytes": 110695
+    },
+    {
+      "path": "atc/A07",
+      "source": "RxClass ATCPROD · NLM",
+      "edition": "1.2026.9",
+      "url": "https://rxnav.nlm.nih.gov/REST/rxclass/classMembers.json?classId=A07&relaSource=ATCPROD",
+      "how": "Save the unchanged ATCPROD class-members JSON response for A07 without a file extension. This URL rolls forward.",
+      "sha256": "77434cb285a5d1c2ecafb5adcd70bab4b5f8e49f4e2a79fc9cf0ab6803e2aea5",
+      "bytes": 97172
+    },
+    {
+      "path": "atc/A08",
+      "source": "RxClass ATCPROD · NLM",
+      "edition": "1.2026.9",
+      "url": "https://rxnav.nlm.nih.gov/REST/rxclass/classMembers.json?classId=A08&relaSource=ATCPROD",
+      "how": "Save the unchanged ATCPROD class-members JSON response for A08 without a file extension. This URL rolls forward.",
+      "sha256": "c68912dd222cbbd21c4be9d28ebdf02970296167bb03866495768ce0fa44040a",
+      "bytes": 16248
+    },
+    {
+      "path": "atc/A09",
+      "source": "RxClass ATCPROD · NLM",
+      "edition": "1.2026.9",
+      "url": "https://rxnav.nlm.nih.gov/REST/rxclass/classMembers.json?classId=A09&relaSource=ATCPROD",
+      "how": "Save the unchanged ATCPROD class-members JSON response for A09 without a file extension. This URL rolls forward.",
+      "sha256": "745586c1703744f5a4d51e5e9e30dc21892114786e3d87e983703f64b60708bb",
+      "bytes": 43264
+    },
+    {
+      "path": "atc/A10",
+      "source": "RxClass ATCPROD · NLM",
+      "edition": "1.2026.9",
+      "url": "https://rxnav.nlm.nih.gov/REST/rxclass/classMembers.json?classId=A10&relaSource=ATCPROD",
+      "how": "Save the unchanged ATCPROD class-members JSON response for A10 without a file extension. This URL rolls forward.",
+      "sha256": "189634c47900625e584cfdae27fc789c5a10294c426c05d7bdfe5996720725ac",
+      "bytes": 234397
+    },
+    {
+      "path": "atc/A11",
+      "source": "RxClass ATCPROD · NLM",
+      "edition": "1.2026.9",
+      "url": "https://rxnav.nlm.nih.gov/REST/rxclass/classMembers.json?classId=A11&relaSource=ATCPROD",
+      "how": "Save the unchanged ATCPROD class-members JSON response for A11 without a file extension. This URL rolls forward.",
+      "sha256": "062783525a3818dc800d300f8807af23b9e140a9522477352ea8f1e124e1871f",
+      "bytes": 186495
+    },
+    {
+      "path": "atc/A12",
+      "source": "RxClass ATCPROD · NLM",
+      "edition": "1.2026.9",
+      "url": "https://rxnav.nlm.nih.gov/REST/rxclass/classMembers.json?classId=A12&relaSource=ATCPROD",
+      "how": "Save the unchanged ATCPROD class-members JSON response for A12 without a file extension. This URL rolls forward.",
+      "sha256": "6ea8c8a36fd8a1cb9cc301a47cc4b7967cc9f6a56f22af349700c42c5dff6e76",
+      "bytes": 103322
+    },
+    {
+      "path": "atc/A13",
+      "source": "RxClass ATCPROD · NLM",
+      "edition": "1.2026.9",
+      "url": "https://rxnav.nlm.nih.gov/REST/rxclass/classMembers.json?classId=A13&relaSource=ATCPROD",
+      "how": "Save the unchanged ATCPROD class-members JSON response for A13 without a file extension. This URL rolls forward.",
+      "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "bytes": 2
+    },
+    {
+      "path": "atc/A14",
+      "source": "RxClass ATCPROD · NLM",
+      "edition": "1.2026.9",
+      "url": "https://rxnav.nlm.nih.gov/REST/rxclass/classMembers.json?classId=A14&relaSource=ATCPROD",
+      "how": "Save the unchanged ATCPROD class-members JSON response for A14 without a file extension. This URL rolls forward.",
+      "sha256": "eeb1adb708d208febccd793d15a4d40b9a1379f5fe1ed920a5ee060088c7a281",
+      "bytes": 5631
+    },
+    {
+      "path": "atc/A15",
+      "source": "RxClass ATCPROD · NLM",
+      "edition": "1.2026.9",
+      "url": "https://rxnav.nlm.nih.gov/REST/rxclass/classMembers.json?classId=A15&relaSource=ATCPROD",
+      "how": "Save the unchanged ATCPROD class-members JSON response for A15 without a file extension. This URL rolls forward.",
+      "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "bytes": 2
+    },
+    {
+      "path": "atc/A16",
+      "source": "RxClass ATCPROD · NLM",
+      "edition": "1.2026.9",
+      "url": "https://rxnav.nlm.nih.gov/REST/rxclass/classMembers.json?classId=A16&relaSource=ATCPROD",
+      "how": "Save the unchanged ATCPROD class-members JSON response for A16 without a file extension. This URL rolls forward.",
+      "sha256": "00669f8bfd18ab995ea54cf37b74d2fb73bf087f3c6a701b37fbc9767fb1e7d4",
+      "bytes": 124164
+    },
+    {
+      "path": "atc/B01",
+      "source": "RxClass ATCPROD · NLM",
+      "edition": "1.2026.9",
+      "url": "https://rxnav.nlm.nih.gov/REST/rxclass/classMembers.json?classId=B01&relaSource=ATCPROD",
+      "how": "Save the unchanged ATCPROD class-members JSON response for B01 without a file extension. This URL rolls forward.",
+      "sha256": "cd0101be88fc02a1ff1a1c58448c06cd6cc4821b3814071c4a79ca1858e23571",
+      "bytes": 136204
+    },
+    {
+      "path": "atc/B02",
+      "source": "RxClass ATCPROD · NLM",
+      "edition": "1.2026.9",
+      "url": "https://rxnav.nlm.nih.gov/REST/rxclass/classMembers.json?classId=B02&relaSource=ATCPROD",
+      "how": "Save the unchanged ATCPROD class-members JSON response for B02 without a file extension. This URL rolls forward.",
+      "sha256": "9ebfabe62e655500ac2feb507d0533236ec1ebf561cf8bcb330d6399967575f9",
+      "bytes": 138170
+    },
+    {
+      "path": "atc/B03",
+      "source": "RxClass ATCPROD · NLM",
+      "edition": "1.2026.9",
+      "url": "https://rxnav.nlm.nih.gov/REST/rxclass/classMembers.json?classId=B03&relaSource=ATCPROD",
+      "how": "Save the unchanged ATCPROD class-members JSON response for B03 without a file extension. This URL rolls forward.",
+      "sha256": "af3566b33f0c12ddf585c4fcbd72446e41f78ca563ce6c9cdbd2cb20581d564f",
+      "bytes": 159135
+    },
+    {
+      "path": "atc/B05",
+      "source": "RxClass ATCPROD · NLM",
+      "edition": "1.2026.9",
+      "url": "https://rxnav.nlm.nih.gov/REST/rxclass/classMembers.json?classId=B05&relaSource=ATCPROD",
+      "how": "Save the unchanged ATCPROD class-members JSON response for B05 without a file extension. This URL rolls forward.",
+      "sha256": "1b2c7cb08373a768ca8a4eb6502dd8d0d2101d11b8f4f11315e7b694281838c1",
+      "bytes": 230421
+    },
+    {
+      "path": "atc/B06",
+      "source": "RxClass ATCPROD · NLM",
+      "edition": "1.2026.9",
+      "url": "https://rxnav.nlm.nih.gov/REST/rxclass/classMembers.json?classId=B06&relaSource=ATCPROD",
+      "how": "Save the unchanged ATCPROD class-members JSON response for B06 without a file extension. This URL rolls forward.",
+      "sha256": "3056847ae15489009835da900b19c9bb11f5157e542aa21c6f0b429eddcc281d",
+      "bytes": 34663
+    },
+    {
+      "path": "atc/C01",
+      "source": "RxClass ATCPROD · NLM",
+      "edition": "1.2026.9",
+      "url": "https://rxnav.nlm.nih.gov/REST/rxclass/classMembers.json?classId=C01&relaSource=ATCPROD",
+      "how": "Save the unchanged ATCPROD class-members JSON response for C01 without a file extension. This URL rolls forward.",
+      "sha256": "783d33fd35e4b519f070226c108efc67acc0cca858ecd5c41c83036f783c103a",
+      "bytes": 149256
+    },
+    {
+      "path": "atc/C02",
+      "source": "RxClass ATCPROD · NLM",
+      "edition": "1.2026.9",
+      "url": "https://rxnav.nlm.nih.gov/REST/rxclass/classMembers.json?classId=C02&relaSource=ATCPROD",
+      "how": "Save the unchanged ATCPROD class-members JSON response for C02 without a file extension. This URL rolls forward.",
+      "sha256": "4c3f65970589b6e706f1acf253278cd338eff824ac7bf725aa68816e91dde994",
+      "bytes": 54988
+    },
+    {
+      "path": "atc/C03",
+      "source": "RxClass ATCPROD · NLM",
+      "edition": "1.2026.9",
+      "url": "https://rxnav.nlm.nih.gov/REST/rxclass/classMembers.json?classId=C03&relaSource=ATCPROD",
+      "how": "Save the unchanged ATCPROD class-members JSON response for C03 without a file extension. This URL rolls forward.",
+      "sha256": "b953249fbf29bee30db31ceeb7004233c9debbbe6311e76390e9ff9b875f95a9",
+      "bytes": 64222
+    },
+    {
+      "path": "atc/C04",
+      "source": "RxClass ATCPROD · NLM",
+      "edition": "1.2026.9",
+      "url": "https://rxnav.nlm.nih.gov/REST/rxclass/classMembers.json?classId=C04&relaSource=ATCPROD",
+      "how": "Save the unchanged ATCPROD class-members JSON response for C04 without a file extension. This URL rolls forward.",
+      "sha256": "0ff0638a5fcf151b9df148fb45974c43aa68082e01608e59914f2ae60ef6929d",
+      "bytes": 6721
+    },
+    {
+      "path": "atc/C05",
+      "source": "RxClass ATCPROD · NLM",
+      "edition": "1.2026.9",
+      "url": "https://rxnav.nlm.nih.gov/REST/rxclass/classMembers.json?classId=C05&relaSource=ATCPROD",
+      "how": "Save the unchanged ATCPROD class-members JSON response for C05 without a file extension. This URL rolls forward.",
+      "sha256": "b3af535b8cd0454a413282d5ab62fa297e5481c85c3c445a40b51577f12c8e68",
+      "bytes": 46510
+    },
+    {
+      "path": "atc/C07",
+      "source": "RxClass ATCPROD · NLM",
+      "edition": "1.2026.9",
+      "url": "https://rxnav.nlm.nih.gov/REST/rxclass/classMembers.json?classId=C07&relaSource=ATCPROD",
+      "how": "Save the unchanged ATCPROD class-members JSON response for C07 without a file extension. This URL rolls forward.",
+      "sha256": "ff56d5c777e185029fbe7a46979bb1de453bb6db2d1d6a77a2fda094026c9822",
+      "bytes": 75540
+    },
+    {
+      "path": "atc/C08",
+      "source": "RxClass ATCPROD · NLM",
+      "edition": "1.2026.9",
+      "url": "https://rxnav.nlm.nih.gov/REST/rxclass/classMembers.json?classId=C08&relaSource=ATCPROD",
+      "how": "Save the unchanged ATCPROD class-members JSON response for C08 without a file extension. This URL rolls forward.",
+      "sha256": "7761f56982e81325488c77457fe6c4369c3edb9e542140e39563dd59965bce92",
+      "bytes": 83558
+    },
+    {
+      "path": "atc/C09",
+      "source": "RxClass ATCPROD · NLM",
+      "edition": "1.2026.9",
+      "url": "https://rxnav.nlm.nih.gov/REST/rxclass/classMembers.json?classId=C09&relaSource=ATCPROD",
+      "how": "Save the unchanged ATCPROD class-members JSON response for C09 without a file extension. This URL rolls forward.",
+      "sha256": "42d39238703a92e7724910d09ffd808328db3d2074cb23526c94c8bf36517798",
+      "bytes": 125336
+    },
+    {
+      "path": "atc/C10",
+      "source": "RxClass ATCPROD · NLM",
+      "edition": "1.2026.9",
+      "url": "https://rxnav.nlm.nih.gov/REST/rxclass/classMembers.json?classId=C10&relaSource=ATCPROD",
+      "how": "Save the unchanged ATCPROD class-members JSON response for C10 without a file extension. This URL rolls forward.",
+      "sha256": "0521853b6088e434a6e97c1e0876ecdba1bb5eeea4281c46d85872b9ac5e5cc9",
+      "bytes": 109201
+    },
+    {
+      "path": "atc/D01",
+      "source": "RxClass ATCPROD · NLM",
+      "edition": "1.2026.9",
+      "url": "https://rxnav.nlm.nih.gov/REST/rxclass/classMembers.json?classId=D01&relaSource=ATCPROD",
+      "how": "Save the unchanged ATCPROD class-members JSON response for D01 without a file extension. This URL rolls forward.",
+      "sha256": "767c1c19755dd14116431d80e42bba97c8aa94d60e96ae5f3dbf60982caae864",
+      "bytes": 96060
+    },
+    {
+      "path": "atc/D02",
+      "source": "RxClass ATCPROD · NLM",
+      "edition": "1.2026.9",
+      "url": "https://rxnav.nlm.nih.gov/REST/rxclass/classMembers.json?classId=D02&relaSource=ATCPROD",
+      "how": "Save the unchanged ATCPROD class-members JSON response for D02 without a file extension. This URL rolls forward.",
+      "sha256": "c73e8e0904a95b8877dbf433f79ada72afb235b99afdc9da6075b005b5122243",
+      "bytes": 236765
+    },
+    {
+      "path": "atc/D03",
+      "source": "RxClass ATCPROD · NLM",
+      "edition": "1.2026.9",
+      "url": "https://rxnav.nlm.nih.gov/REST/rxclass/classMembers.json?classId=D03&relaSource=ATCPROD",
+      "how": "Save the unchanged ATCPROD class-members JSON response for D03 without a file extension. This URL rolls forward.",
+      "sha256": "e25dbffd29d6ae0426b6a1af11fda617d5020c1d041f814c0daa18e74d01ff57",
+      "bytes": 8398
+    },
+    {
+      "path": "atc/D04",
+      "source": "RxClass ATCPROD · NLM",
+      "edition": "1.2026.9",
+      "url": "https://rxnav.nlm.nih.gov/REST/rxclass/classMembers.json?classId=D04&relaSource=ATCPROD",
+      "how": "Save the unchanged ATCPROD class-members JSON response for D04 without a file extension. This URL rolls forward.",
+      "sha256": "de7cc7c3d7693e68398df0638b30ec58a4dd24d6f5a93f064e5e43338654d0f5",
+      "bytes": 258848
+    },
+    {
+      "path": "atc/D05",
+      "source": "RxClass ATCPROD · NLM",
+      "edition": "1.2026.9",
+      "url": "https://rxnav.nlm.nih.gov/REST/rxclass/classMembers.json?classId=D05&relaSource=ATCPROD",
+      "how": "Save the unchanged ATCPROD class-members JSON response for D05 without a file extension. This URL rolls forward.",
+      "sha256": "00538b8bcca14bbf839f7b1c5db15d1e740eb3cf97d4a80293efea1513d846de",
+      "bytes": 47686
+    },
+    {
+      "path": "atc/D06",
+      "source": "RxClass ATCPROD · NLM",
+      "edition": "1.2026.9",
+      "url": "https://rxnav.nlm.nih.gov/REST/rxclass/classMembers.json?classId=D06&relaSource=ATCPROD",
+      "how": "Save the unchanged ATCPROD class-members JSON response for D06 without a file extension. This URL rolls forward.",
+      "sha256": "ab870441fead6334967a017b2e99d786eb8717f4423a7971d25eb52281a6f271",
+      "bytes": 38275
+    },
+    {
+      "path": "atc/D07",
+      "source": "RxClass ATCPROD · NLM",
+      "edition": "1.2026.9",
+      "url": "https://rxnav.nlm.nih.gov/REST/rxclass/classMembers.json?classId=D07&relaSource=ATCPROD",
+      "how": "Save the unchanged ATCPROD class-members JSON response for D07 without a file extension. This URL rolls forward.",
+      "sha256": "b7df52d1522d3f2a9d9173de01494276e3d45a74e91ee9d1b146b65765415d23",
+      "bytes": 110211
+    },
+    {
+      "path": "atc/D08",
+      "source": "RxClass ATCPROD · NLM",
+      "edition": "1.2026.9",
+      "url": "https://rxnav.nlm.nih.gov/REST/rxclass/classMembers.json?classId=D08&relaSource=ATCPROD",
+      "how": "Save the unchanged ATCPROD class-members JSON response for D08 without a file extension. This URL rolls forward.",
+      "sha256": "3aedd09ea3904e7ea6014cf0e0e60c002189671e88ca6c1ea858d672b729fc66",
+      "bytes": 163240
+    },
+    {
+      "path": "atc/D09",
+      "source": "RxClass ATCPROD · NLM",
+      "edition": "1.2026.9",
+      "url": "https://rxnav.nlm.nih.gov/REST/rxclass/classMembers.json?classId=D09&relaSource=ATCPROD",
+      "how": "Save the unchanged ATCPROD class-members JSON response for D09 without a file extension. This URL rolls forward.",
+      "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "bytes": 2
+    },
+    {
+      "path": "atc/D10",
+      "source": "RxClass ATCPROD · NLM",
+      "edition": "1.2026.9",
+      "url": "https://rxnav.nlm.nih.gov/REST/rxclass/classMembers.json?classId=D10&relaSource=ATCPROD",
+      "how": "Save the unchanged ATCPROD class-members JSON response for D10 without a file extension. This URL rolls forward.",
+      "sha256": "cbec7f191afca47a48f33e18c420c1e5f90d2541bf3534cc37feaa17cbfe24b1",
+      "bytes": 154071
+    },
+    {
+      "path": "atc/D11",
+      "source": "RxClass ATCPROD · NLM",
+      "edition": "1.2026.9",
+      "url": "https://rxnav.nlm.nih.gov/REST/rxclass/classMembers.json?classId=D11&relaSource=ATCPROD",
+      "how": "Save the unchanged ATCPROD class-members JSON response for D11 without a file extension. This URL rolls forward.",
+      "sha256": "45aa519717278ea0db94a0a3cfc913eea4f438a46a6c5c1bf76464f0f8ffe16c",
+      "bytes": 105145
+    },
+    {
+      "path": "atc/G01",
+      "source": "RxClass ATCPROD · NLM",
+      "edition": "1.2026.9",
+      "url": "https://rxnav.nlm.nih.gov/REST/rxclass/classMembers.json?classId=G01&relaSource=ATCPROD",
+      "how": "Save the unchanged ATCPROD class-members JSON response for G01 without a file extension. This URL rolls forward.",
+      "sha256": "8ec7713854d5e618d74210a051f24494410ac2e12879e02da5d7106622cc4077",
+      "bytes": 28637
+    },
+    {
+      "path": "atc/G02",
+      "source": "RxClass ATCPROD · NLM",
+      "edition": "1.2026.9",
+      "url": "https://rxnav.nlm.nih.gov/REST/rxclass/classMembers.json?classId=G02&relaSource=ATCPROD",
+      "how": "Save the unchanged ATCPROD class-members JSON response for G02 without a file extension. This URL rolls forward.",
+      "sha256": "d3b5ad4b7280557604c80c38ab37be13a1f13def192f95f727a8e84ff91e6a7f",
+      "bytes": 25566
+    },
+    {
+      "path": "atc/G03",
+      "source": "RxClass ATCPROD · NLM",
+      "edition": "1.2026.9",
+      "url": "https://rxnav.nlm.nih.gov/REST/rxclass/classMembers.json?classId=G03&relaSource=ATCPROD",
+      "how": "Save the unchanged ATCPROD class-members JSON response for G03 without a file extension. This URL rolls forward.",
+      "sha256": "8c283fee2607ebab4e55e130a067c88dd63b199993f05327829d3ef73c3afdf8",
+      "bytes": 342096
+    },
+    {
+      "path": "atc/G04",
+      "source": "RxClass ATCPROD · NLM",
+      "edition": "1.2026.9",
+      "url": "https://rxnav.nlm.nih.gov/REST/rxclass/classMembers.json?classId=G04&relaSource=ATCPROD",
+      "how": "Save the unchanged ATCPROD class-members JSON response for G04 without a file extension. This URL rolls forward.",
+      "sha256": "f050ab226cb9fca4a79ed21a1960a0e3320cf5e81b474ecddb10ee29c5aefa75",
+      "bytes": 87972
+    },
+    {
+      "path": "atc/H01",
+      "source": "RxClass ATCPROD · NLM",
+      "edition": "1.2026.9",
+      "url": "https://rxnav.nlm.nih.gov/REST/rxclass/classMembers.json?classId=H01&relaSource=ATCPROD",
+      "how": "Save the unchanged ATCPROD class-members JSON response for H01 without a file extension. This URL rolls forward.",
+      "sha256": "36be453613c174c18e3162bcf153e8a21b422889431ed508c3e1dc236d11dae5",
+      "bytes": 91806
+    },
+    {
+      "path": "atc/H02",
+      "source": "RxClass ATCPROD · NLM",
+      "edition": "1.2026.9",
+      "url": "https://rxnav.nlm.nih.gov/REST/rxclass/classMembers.json?classId=H02&relaSource=ATCPROD",
+      "how": "Save the unchanged ATCPROD class-members JSON response for H02 without a file extension. This URL rolls forward.",
+      "sha256": "7e65c2a504f01a847992ed85bfc8c2c843ac38798f5dfd9221c81fd05d7721b9",
+      "bytes": 86026
+    },
+    {
+      "path": "atc/H03",
+      "source": "RxClass ATCPROD · NLM",
+      "edition": "1.2026.9",
+      "url": "https://rxnav.nlm.nih.gov/REST/rxclass/classMembers.json?classId=H03&relaSource=ATCPROD",
+      "how": "Save the unchanged ATCPROD class-members JSON response for H03 without a file extension. This URL rolls forward.",
+      "sha256": "230bc538e9150fa3be0c76793809aec359a7fa76c20a07555b8e322635f7cbe2",
+      "bytes": 114303
+    },
+    {
+      "path": "atc/H04",
+      "source": "RxClass ATCPROD · NLM",
+      "edition": "1.2026.9",
+      "url": "https://rxnav.nlm.nih.gov/REST/rxclass/classMembers.json?classId=H04&relaSource=ATCPROD",
+      "how": "Save the unchanged ATCPROD class-members JSON response for H04 without a file extension. This URL rolls forward.",
+      "sha256": "cb90eb8556af24cb3b00f2cc068f6c2682cd26a5675be66187c5393714910390",
+      "bytes": 6690
+    },
+    {
+      "path": "atc/H05",
+      "source": "RxClass ATCPROD · NLM",
+      "edition": "1.2026.9",
+      "url": "https://rxnav.nlm.nih.gov/REST/rxclass/classMembers.json?classId=H05&relaSource=ATCPROD",
+      "how": "Save the unchanged ATCPROD class-members JSON response for H05 without a file extension. This URL rolls forward.",
+      "sha256": "074644d3962e539b26097c81694131c220b8d695154f468f17443af980ee13c0",
+      "bytes": 21582
+    },
+    {
+      "path": "atc/J01",
+      "source": "RxClass ATCPROD · NLM",
+      "edition": "1.2026.9",
+      "url": "https://rxnav.nlm.nih.gov/REST/rxclass/classMembers.json?classId=J01&relaSource=ATCPROD",
+      "how": "Save the unchanged ATCPROD class-members JSON response for J01 without a file extension. This URL rolls forward.",
+      "sha256": "75e18d60bc781e36140f375b33cadc342d2823d36c51d5b6920d923f762cce39",
+      "bytes": 291958
+    },
+    {
+      "path": "atc/J02",
+      "source": "RxClass ATCPROD · NLM",
+      "edition": "1.2026.9",
+      "url": "https://rxnav.nlm.nih.gov/REST/rxclass/classMembers.json?classId=J02&relaSource=ATCPROD",
+      "how": "Save the unchanged ATCPROD class-members JSON response for J02 without a file extension. This URL rolls forward.",
+      "sha256": "81234e4f0b78399a2df9289081ecec40047e4d970bcc5863339b5caa3a7fcdd9",
+      "bytes": 31753
+    },
+    {
+      "path": "atc/J04",
+      "source": "RxClass ATCPROD · NLM",
+      "edition": "1.2026.9",
+      "url": "https://rxnav.nlm.nih.gov/REST/rxclass/classMembers.json?classId=J04&relaSource=ATCPROD",
+      "how": "Save the unchanged ATCPROD class-members JSON response for J04 without a file extension. This URL rolls forward.",
+      "sha256": "b3f0772463e54fb1342c938ca6038a885e035354877113606ce03203f9c2bbb2",
+      "bytes": 16737
+    },
+    {
+      "path": "atc/J05",
+      "source": "RxClass ATCPROD · NLM",
+      "edition": "1.2026.9",
+      "url": "https://rxnav.nlm.nih.gov/REST/rxclass/classMembers.json?classId=J05&relaSource=ATCPROD",
+      "how": "Save the unchanged ATCPROD class-members JSON response for J05 without a file extension. This URL rolls forward.",
+      "sha256": "d111e8d9b3fc30667ccd1a4b003f78bda909321c9fc34541bf96159c5a12bc0c",
+      "bytes": 168160
+    },
+    {
+      "path": "atc/J06",
+      "source": "RxClass ATCPROD · NLM",
+      "edition": "1.2026.9",
+      "url": "https://rxnav.nlm.nih.gov/REST/rxclass/classMembers.json?classId=J06&relaSource=ATCPROD",
+      "how": "Save the unchanged ATCPROD class-members JSON response for J06 without a file extension. This URL rolls forward.",
+      "sha256": "c0a2f03ec55f79301bf28ccb0cb30aa191b0e9b1f6ab90120c8cb3c074a8144c",
+      "bytes": 105138
+    },
+    {
+      "path": "atc/J07",
+      "source": "RxClass ATCPROD · NLM",
+      "edition": "1.2026.9",
+      "url": "https://rxnav.nlm.nih.gov/REST/rxclass/classMembers.json?classId=J07&relaSource=ATCPROD",
+      "how": "Save the unchanged ATCPROD class-members JSON response for J07 without a file extension. This URL rolls forward.",
+      "sha256": "70e19cc2722511749c685d39f00529f496b2cc8082b65269cb3fc646904b8711",
+      "bytes": 263498
+    },
+    {
+      "path": "atc/L01",
+      "source": "RxClass ATCPROD · NLM",
+      "edition": "1.2026.9",
+      "url": "https://rxnav.nlm.nih.gov/REST/rxclass/classMembers.json?classId=L01&relaSource=ATCPROD",
+      "how": "Save the unchanged ATCPROD class-members JSON response for L01 without a file extension. This URL rolls forward.",
+      "sha256": "0fa1ec27dd3bc20812a86810e3f38b2ba6741510f7917bf03596e5ee84251d16",
+      "bytes": 542905
+    },
+    {
+      "path": "atc/L02",
+      "source": "RxClass ATCPROD · NLM",
+      "edition": "1.2026.9",
+      "url": "https://rxnav.nlm.nih.gov/REST/rxclass/classMembers.json?classId=L02&relaSource=ATCPROD",
+      "how": "Save the unchanged ATCPROD class-members JSON response for L02 without a file extension. This URL rolls forward.",
+      "sha256": "5f389d5f1b7c591476be050f51f34e3f9464c90383b2373f1824532c097669b4",
+      "bytes": 54252
+    },
+    {
+      "path": "atc/L03",
+      "source": "RxClass ATCPROD · NLM",
+      "edition": "1.2026.9",
+      "url": "https://rxnav.nlm.nih.gov/REST/rxclass/classMembers.json?classId=L03&relaSource=ATCPROD",
+      "how": "Save the unchanged ATCPROD class-members JSON response for L03 without a file extension. This URL rolls forward.",
+      "sha256": "a0b124739b503a32260a7b9dbb8102a415b2a6a0b6ef898aa7be6cc74dd12c14",
+      "bytes": 64754
+    },
+    {
+      "path": "atc/L04",
+      "source": "RxClass ATCPROD · NLM",
+      "edition": "1.2026.9",
+      "url": "https://rxnav.nlm.nih.gov/REST/rxclass/classMembers.json?classId=L04&relaSource=ATCPROD",
+      "how": "Save the unchanged ATCPROD class-members JSON response for L04 without a file extension. This URL rolls forward.",
+      "sha256": "2603b5169beccd1945b90d8518bc65b78c01c6b99a9d78480adbccf03872c304",
+      "bytes": 331973
+    },
+    {
+      "path": "atc/M01",
+      "source": "RxClass ATCPROD · NLM",
+      "edition": "1.2026.9",
+      "url": "https://rxnav.nlm.nih.gov/REST/rxclass/classMembers.json?classId=M01&relaSource=ATCPROD",
+      "how": "Save the unchanged ATCPROD class-members JSON response for M01 without a file extension. This URL rolls forward.",
+      "sha256": "fc1cdeaf7b59e884c40a4baaab56d23f2e4cdfd1e34d819ad0ee208e33bb9de0",
+      "bytes": 143433
+    },
+    {
+      "path": "atc/M02",
+      "source": "RxClass ATCPROD · NLM",
+      "edition": "1.2026.9",
+      "url": "https://rxnav.nlm.nih.gov/REST/rxclass/classMembers.json?classId=M02&relaSource=ATCPROD",
+      "how": "Save the unchanged ATCPROD class-members JSON response for M02 without a file extension. This URL rolls forward.",
+      "sha256": "98bf661036baf2352415aafda90f23c1cc1c234d6201ca0fb7151090a965512c",
+      "bytes": 133394
+    },
+    {
+      "path": "atc/M03",
+      "source": "RxClass ATCPROD · NLM",
+      "edition": "1.2026.9",
+      "url": "https://rxnav.nlm.nih.gov/REST/rxclass/classMembers.json?classId=M03&relaSource=ATCPROD",
+      "how": "Save the unchanged ATCPROD class-members JSON response for M03 without a file extension. This URL rolls forward.",
+      "sha256": "480fb24c9b64157e8d5a8db6a2dfd4cb954ecc49441f471d95cd604a85381659",
+      "bytes": 62038
+    },
+    {
+      "path": "atc/M04",
+      "source": "RxClass ATCPROD · NLM",
+      "edition": "1.2026.9",
+      "url": "https://rxnav.nlm.nih.gov/REST/rxclass/classMembers.json?classId=M04&relaSource=ATCPROD",
+      "how": "Save the unchanged ATCPROD class-members JSON response for M04 without a file extension. This URL rolls forward.",
+      "sha256": "c1dfb2e3e272043295a0b6cabf8d3f1e6a853901adf3b99dd39bc53bc0acb9be",
+      "bytes": 10787
+    },
+    {
+      "path": "atc/M05",
+      "source": "RxClass ATCPROD · NLM",
+      "edition": "1.2026.9",
+      "url": "https://rxnav.nlm.nih.gov/REST/rxclass/classMembers.json?classId=M05&relaSource=ATCPROD",
+      "how": "Save the unchanged ATCPROD class-members JSON response for M05 without a file extension. This URL rolls forward.",
+      "sha256": "1e0b2ff8208c2fe91f629b87fae820e521f646ac00328a22b96c46362dad1f43",
+      "bytes": 42748
+    },
+    {
+      "path": "atc/M09",
+      "source": "RxClass ATCPROD · NLM",
+      "edition": "1.2026.9",
+      "url": "https://rxnav.nlm.nih.gov/REST/rxclass/classMembers.json?classId=M09&relaSource=ATCPROD",
+      "how": "Save the unchanged ATCPROD class-members JSON response for M09 without a file extension. This URL rolls forward.",
+      "sha256": "706051a8163d52c062f101adcfce83b3ad55696c90195b359c52c5c00e554c59",
+      "bytes": 131045
+    },
+    {
+      "path": "atc/N01",
+      "source": "RxClass ATCPROD · NLM",
+      "edition": "1.2026.9",
+      "url": "https://rxnav.nlm.nih.gov/REST/rxclass/classMembers.json?classId=N01&relaSource=ATCPROD",
+      "how": "Save the unchanged ATCPROD class-members JSON response for N01 without a file extension. This URL rolls forward.",
+      "sha256": "dabc1db4734d47ffef6848394e1e1fc395b370c9e2040cd0234290cb45105060",
+      "bytes": 154130
+    },
+    {
+      "path": "atc/N02",
+      "source": "RxClass ATCPROD · NLM",
+      "edition": "1.2026.9",
+      "url": "https://rxnav.nlm.nih.gov/REST/rxclass/classMembers.json?classId=N02&relaSource=ATCPROD",
+      "how": "Save the unchanged ATCPROD class-members JSON response for N02 without a file extension. This URL rolls forward.",
+      "sha256": "43c44f0d0c6aa6ef4f0203e0126f097491c11fd30b776be73e14697cb0ddcbb0",
+      "bytes": 564864
+    },
+    {
+      "path": "atc/N03",
+      "source": "RxClass ATCPROD · NLM",
+      "edition": "1.2026.9",
+      "url": "https://rxnav.nlm.nih.gov/REST/rxclass/classMembers.json?classId=N03&relaSource=ATCPROD",
+      "how": "Save the unchanged ATCPROD class-members JSON response for N03 without a file extension. This URL rolls forward.",
+      "sha256": "7c6de65ba2004f3d8b5359dfe76f72fb1f766b3ee61d290641bf608712c159b0",
+      "bytes": 170822
+    },
+    {
+      "path": "atc/N04",
+      "source": "RxClass ATCPROD · NLM",
+      "edition": "1.2026.9",
+      "url": "https://rxnav.nlm.nih.gov/REST/rxclass/classMembers.json?classId=N04&relaSource=ATCPROD",
+      "how": "Save the unchanged ATCPROD class-members JSON response for N04 without a file extension. This URL rolls forward.",
+      "sha256": "deb5319b050bdcfaeae4ba6a289575465a0e5f36d0adbee024a67e40bb26349a",
+      "bytes": 70083
+    },
+    {
+      "path": "atc/N05",
+      "source": "RxClass ATCPROD · NLM",
+      "edition": "1.2026.9",
+      "url": "https://rxnav.nlm.nih.gov/REST/rxclass/classMembers.json?classId=N05&relaSource=ATCPROD",
+      "how": "Save the unchanged ATCPROD class-members JSON response for N05 without a file extension. This URL rolls forward.",
+      "sha256": "17888837aa89c94b174fbfa3ec7edbcea649d2b451dd2998a63d2c8adb79859d",
+      "bytes": 324743
+    },
+    {
+      "path": "atc/N06",
+      "source": "RxClass ATCPROD · NLM",
+      "edition": "1.2026.9",
+      "url": "https://rxnav.nlm.nih.gov/REST/rxclass/classMembers.json?classId=N06&relaSource=ATCPROD",
+      "how": "Save the unchanged ATCPROD class-members JSON response for N06 without a file extension. This URL rolls forward.",
+      "sha256": "00365daadeefc7f176e5342728ebaec963afd9dcba14ea7319ab18a47d34fa0e",
+      "bytes": 326702
+    },
+    {
+      "path": "atc/N07",
+      "source": "RxClass ATCPROD · NLM",
+      "edition": "1.2026.9",
+      "url": "https://rxnav.nlm.nih.gov/REST/rxclass/classMembers.json?classId=N07&relaSource=ATCPROD",
+      "how": "Save the unchanged ATCPROD class-members JSON response for N07 without a file extension. This URL rolls forward.",
+      "sha256": "75ecff836a3711351841eb7dda799d651580542e53beaf6779bb5b58f6a2219f",
+      "bytes": 110410
+    },
+    {
+      "path": "atc/P01",
+      "source": "RxClass ATCPROD · NLM",
+      "edition": "1.2026.9",
+      "url": "https://rxnav.nlm.nih.gov/REST/rxclass/classMembers.json?classId=P01&relaSource=ATCPROD",
+      "how": "Save the unchanged ATCPROD class-members JSON response for P01 without a file extension. This URL rolls forward.",
+      "sha256": "df249ba9af234c4fe070c4fa1b4530d540e5aa3bbc8190d5952cd812690dabdf",
+      "bytes": 32214
+    },
+    {
+      "path": "atc/P02",
+      "source": "RxClass ATCPROD · NLM",
+      "edition": "1.2026.9",
+      "url": "https://rxnav.nlm.nih.gov/REST/rxclass/classMembers.json?classId=P02&relaSource=ATCPROD",
+      "how": "Save the unchanged ATCPROD class-members JSON response for P02 without a file extension. This URL rolls forward.",
+      "sha256": "8293cecbbe9dcfccb9db6b4d615f3c6e07aa76f238455cb13c64abf3d69592aa",
+      "bytes": 23344
+    },
+    {
+      "path": "atc/P03",
+      "source": "RxClass ATCPROD · NLM",
+      "edition": "1.2026.9",
+      "url": "https://rxnav.nlm.nih.gov/REST/rxclass/classMembers.json?classId=P03&relaSource=ATCPROD",
+      "how": "Save the unchanged ATCPROD class-members JSON response for P03 without a file extension. This URL rolls forward.",
+      "sha256": "aaad4ce9cc9dedab5b436f98d8dab7c9659d0bc831f0addec623a15fb3b10309",
+      "bytes": 11830
+    },
+    {
+      "path": "atc/R01",
+      "source": "RxClass ATCPROD · NLM",
+      "edition": "1.2026.9",
+      "url": "https://rxnav.nlm.nih.gov/REST/rxclass/classMembers.json?classId=R01&relaSource=ATCPROD",
+      "how": "Save the unchanged ATCPROD class-members JSON response for R01 without a file extension. This URL rolls forward.",
+      "sha256": "3aff54f6ade3461b9eab6735a6274ba993582c855e579fa6b4c4d8acc4608184",
+      "bytes": 118945
+    },
+    {
+      "path": "atc/R02",
+      "source": "RxClass ATCPROD · NLM",
+      "edition": "1.2026.9",
+      "url": "https://rxnav.nlm.nih.gov/REST/rxclass/classMembers.json?classId=R02&relaSource=ATCPROD",
+      "how": "Save the unchanged ATCPROD class-members JSON response for R02 without a file extension. This URL rolls forward.",
+      "sha256": "d7b204992e5ede4beac2d33d67873e659ed2a056f1b59aad6a44d950c61904a7",
+      "bytes": 69159
+    },
+    {
+      "path": "atc/R03",
+      "source": "RxClass ATCPROD · NLM",
+      "edition": "1.2026.9",
+      "url": "https://rxnav.nlm.nih.gov/REST/rxclass/classMembers.json?classId=R03&relaSource=ATCPROD",
+      "how": "Save the unchanged ATCPROD class-members JSON response for R03 without a file extension. This URL rolls forward.",
+      "sha256": "b43a14e25e5f7fef481c6d902f27658f6790b83fa62c816a04ca4d962126ed7a",
+      "bytes": 134844
+    },
+    {
+      "path": "atc/R05",
+      "source": "RxClass ATCPROD · NLM",
+      "edition": "1.2026.9",
+      "url": "https://rxnav.nlm.nih.gov/REST/rxclass/classMembers.json?classId=R05&relaSource=ATCPROD",
+      "how": "Save the unchanged ATCPROD class-members JSON response for R05 without a file extension. This URL rolls forward.",
+      "sha256": "4bca080c0173e2bb40cae472666bd110b91e1549e0ca80a9e632fd8ef8e2ed56",
+      "bytes": 240346
+    },
+    {
+      "path": "atc/R06",
+      "source": "RxClass ATCPROD · NLM",
+      "edition": "1.2026.9",
+      "url": "https://rxnav.nlm.nih.gov/REST/rxclass/classMembers.json?classId=R06&relaSource=ATCPROD",
+      "how": "Save the unchanged ATCPROD class-members JSON response for R06 without a file extension. This URL rolls forward.",
+      "sha256": "d2cbe963e1972b16ab5abc22604b397b3c844f50c4cd9ff7e01960d3baea7886",
+      "bytes": 121247
+    },
+    {
+      "path": "atc/R07",
+      "source": "RxClass ATCPROD · NLM",
+      "edition": "1.2026.9",
+      "url": "https://rxnav.nlm.nih.gov/REST/rxclass/classMembers.json?classId=R07&relaSource=ATCPROD",
+      "how": "Save the unchanged ATCPROD class-members JSON response for R07 without a file extension. This URL rolls forward.",
+      "sha256": "5135f79140a56c579062cb85dd5d0508b2ec4703f71263f765dde8fc4669d127",
+      "bytes": 23788
+    },
+    {
+      "path": "atc/S01",
+      "source": "RxClass ATCPROD · NLM",
+      "edition": "1.2026.9",
+      "url": "https://rxnav.nlm.nih.gov/REST/rxclass/classMembers.json?classId=S01&relaSource=ATCPROD",
+      "how": "Save the unchanged ATCPROD class-members JSON response for S01 without a file extension. This URL rolls forward.",
+      "sha256": "b5642dd8bf953e383769c2cacb4e3d19daff09c5b99c344ecee870a7ad739cb5",
+      "bytes": 285741
+    },
+    {
+      "path": "atc/S02",
+      "source": "RxClass ATCPROD · NLM",
+      "edition": "1.2026.9",
+      "url": "https://rxnav.nlm.nih.gov/REST/rxclass/classMembers.json?classId=S02&relaSource=ATCPROD",
+      "how": "Save the unchanged ATCPROD class-members JSON response for S02 without a file extension. This URL rolls forward.",
+      "sha256": "1ef99ea11c265f741aa7b7dd40a2711671e3d01223190d00d5887cae59246a07",
+      "bytes": 21026
+    },
+    {
+      "path": "atc/S03",
+      "source": "RxClass ATCPROD · NLM",
+      "edition": "1.2026.9",
+      "url": "https://rxnav.nlm.nih.gov/REST/rxclass/classMembers.json?classId=S03&relaSource=ATCPROD",
+      "how": "Save the unchanged ATCPROD class-members JSON response for S03 without a file extension. This URL rolls forward.",
+      "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "bytes": 2
+    },
+    {
+      "path": "atc/V01",
+      "source": "RxClass ATCPROD · NLM",
+      "edition": "1.2026.9",
+      "url": "https://rxnav.nlm.nih.gov/REST/rxclass/classMembers.json?classId=V01&relaSource=ATCPROD",
+      "how": "Save the unchanged ATCPROD class-members JSON response for V01 without a file extension. This URL rolls forward.",
+      "sha256": "2fcce828a79935e6af4765a558dec06653087610673e8fb0c646613d11c9ed8b",
+      "bytes": 550830
+    },
+    {
+      "path": "atc/V03",
+      "source": "RxClass ATCPROD · NLM",
+      "edition": "1.2026.9",
+      "url": "https://rxnav.nlm.nih.gov/REST/rxclass/classMembers.json?classId=V03&relaSource=ATCPROD",
+      "how": "Save the unchanged ATCPROD class-members JSON response for V03 without a file extension. This URL rolls forward.",
+      "sha256": "d4e5f59f19bb66dff7a03a310473c25325df6290b1fe97004887d83895c39468",
+      "bytes": 106357
+    },
+    {
+      "path": "atc/V04",
+      "source": "RxClass ATCPROD · NLM",
+      "edition": "1.2026.9",
+      "url": "https://rxnav.nlm.nih.gov/REST/rxclass/classMembers.json?classId=V04&relaSource=ATCPROD",
+      "how": "Save the unchanged ATCPROD class-members JSON response for V04 without a file extension. This URL rolls forward.",
+      "sha256": "e2a49a05910d3dec42508d6bd0c46105a0ca0bab1126a62d3f7d1cda8e8e3973",
+      "bytes": 11308
+    },
+    {
+      "path": "atc/V06",
+      "source": "RxClass ATCPROD · NLM",
+      "edition": "1.2026.9",
+      "url": "https://rxnav.nlm.nih.gov/REST/rxclass/classMembers.json?classId=V06&relaSource=ATCPROD",
+      "how": "Save the unchanged ATCPROD class-members JSON response for V06 without a file extension. This URL rolls forward.",
+      "sha256": "6671d93c46560938f15a6a83822fdd1a4892f1c568856572c5ea7b3093e65ad6",
+      "bytes": 14694
+    },
+    {
+      "path": "atc/V07",
+      "source": "RxClass ATCPROD · NLM",
+      "edition": "1.2026.9",
+      "url": "https://rxnav.nlm.nih.gov/REST/rxclass/classMembers.json?classId=V07&relaSource=ATCPROD",
+      "how": "Save the unchanged ATCPROD class-members JSON response for V07 without a file extension. This URL rolls forward.",
+      "sha256": "109079c9064200515a154e3c0d8c94e84bbb4356ba6a486ac732f2eb15ad8743",
+      "bytes": 12966
+    },
+    {
+      "path": "atc/V08",
+      "source": "RxClass ATCPROD · NLM",
+      "edition": "1.2026.9",
+      "url": "https://rxnav.nlm.nih.gov/REST/rxclass/classMembers.json?classId=V08&relaSource=ATCPROD",
+      "how": "Save the unchanged ATCPROD class-members JSON response for V08 without a file extension. This URL rolls forward.",
+      "sha256": "3c17c3f5de930ec2ffbc1d1d689dd16d721b1556e9f04943e8f81a5258eb6653",
+      "bytes": 384
+    },
+    {
+      "path": "atc/V09",
+      "source": "RxClass ATCPROD · NLM",
+      "edition": "1.2026.9",
+      "url": "https://rxnav.nlm.nih.gov/REST/rxclass/classMembers.json?classId=V09&relaSource=ATCPROD",
+      "how": "Save the unchanged ATCPROD class-members JSON response for V09 without a file extension. This URL rolls forward.",
+      "sha256": "d551fd0a3f8b02fe1a445ab3dfbae1a8149413f804da81431831b6c36cd0b4bc",
+      "bytes": 3327
+    },
+    {
+      "path": "atc/V10",
+      "source": "RxClass ATCPROD · NLM",
+      "edition": "1.2026.9",
+      "url": "https://rxnav.nlm.nih.gov/REST/rxclass/classMembers.json?classId=V10&relaSource=ATCPROD",
+      "how": "Save the unchanged ATCPROD class-members JSON response for V10 without a file extension. This URL rolls forward.",
+      "sha256": "504cfaa861b8ddc3194cabb9db032bc7c074a972fe2040f713a59f2fcb4a7bc5",
+      "bytes": 3647
+    },
+    {
+      "path": "atc/V20",
+      "source": "RxClass ATCPROD · NLM",
+      "edition": "1.2026.9",
+      "url": "https://rxnav.nlm.nih.gov/REST/rxclass/classMembers.json?classId=V20&relaSource=ATCPROD",
+      "how": "Save the unchanged ATCPROD class-members JSON response for V20 without a file extension. This URL rolls forward.",
+      "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "bytes": 2
+    },
+    {
+      "path": "refs/npi.zip",
+      "source": "CMS NPPES",
+      "edition": "Monthly V2, 2026-12-14",
+      "url": "https://download.cms.gov/nppes/NPPES_Data_Dissemination_December_2026_V2.zip",
+      "how": "Save the full December 2026 V2 monthly ZIP unchanged as refs/npi.zip. Exclude weekly and deactivation-only feeds.",
+      "sha256": "91968ae618cc08fef1eea70dbdb185d6d3ead65441d1ebc4c18feec334e9abae",
+      "bytes": 1137535408
+    },
+    {
+      "path": "refs/pos",
+      "source": "CMS Place of Service",
+      "edition": "Page marked 2026-02-17, retrieved 2026-12-19",
+      "url": "https://www.cms.gov/medicare/coding-billing/place-of-service-codes/code-sets",
+      "how": "Save the unmodified HTML response body as refs/pos. The URL changes in place.",
+      "sha256": "4929fba33632f8c84dfb7f3dd36a8593861e0d0a9d60b5220f3b2dde67795dc3",
+      "bytes": 208214
+    },
+    {
+      "path": "refs/udi.zip",
+      "source": "FDA GUDID via NLM AccessGUDID",
+      "edition": "Full XML release, 2026-12-01",
+      "url": "https://accessgudid.nlm.nih.gov/release_files/download/gudid_full_release_20261201.zip",
+      "how": "Save the full XML ZIP containing 212 parts as refs/udi.zip. Keep its file order intact.",
+      "sha256": "96c9b422fdf7dedf94ba603b418e03b2ac1ba7333585aee30c0389545d8224a1",
+      "bytes": 553797833
+    },
+    {
+      "path": "refs/fda.zip",
+      "source": "openFDA device classification",
+      "edition": "2026-12-16",
+      "url": "https://download.open.fda.gov/device/classification/device-classification-0001-of-0001.json.zip",
+      "how": "Save the single device classification JSON ZIP as refs/fda.zip. The URL changes in place.",
+      "sha256": "0fa9ea9d1d77740472aa573b18866a40957b21433dafcd17f5ac0c9828465a7a",
+      "bytes": 3286641
+    },
+    {
+      "path": "refs/cvx",
+      "source": "CDC Immunizations (IIS) · CVX vaccine codes",
+      "edition": "Retrieved 2026-12-19",
+      "url": "https://www2a.cdc.gov/vaccines/iis/iisstandards/downloads/cvx.txt",
+      "how": "Save the original pipe-delimited flat file as refs/cvx without changing its bytes. This URL changes in place.",
+      "sha256": "efd2a6770f0f648ce76e10ac2889602b2ea8fa8ca4b63deb33ca883e7d0d7413",
+      "bytes": 55005
+    },
+    {
+      "path": "refs/mvx",
+      "source": "CDC Immunizations (IIS) · MVX manufacturer codes",
+      "edition": "Retrieved 2026-12-19",
+      "url": "https://www2a.cdc.gov/vaccines/iis/iisstandards/downloads/mvx.txt",
+      "how": "Save the original pipe-delimited flat file as refs/mvx without changing its bytes. This URL changes in place.",
+      "sha256": "4c0c145b4609d0c687e51987effbe808af4e55b7dcebdaf947660d3915600ed8",
+      "bytes": 7688
+    },
+    {
+      "path": "refs/VG",
+      "source": "CDC Immunizations (IIS) · vaccine groups",
+      "edition": "Retrieved 2026-12-19",
+      "url": "https://www2a.cdc.gov/vaccines/iis/iisstandards/downloads/VG.txt",
+      "how": "Save the original pipe-delimited flat file as refs/VG without changing its bytes. This URL changes in place.",
+      "sha256": "e7fbb28906956c8892758c49b0b6a0e528aa97323b6793944a1d7786b917b30d",
+      "bytes": 17117
+    },
+    {
+      "path": "refs/TRADENAME",
+      "source": "CDC Immunizations (IIS) · trade names and CVX/MVX mappings",
+      "edition": "Retrieved 2026-12-19",
+      "url": "https://www2a.cdc.gov/vaccines/iis/iisstandards/downloads/TRADENAME.txt",
+      "how": "Save the original pipe-delimited flat file as refs/TRADENAME without changing its bytes. This URL changes in place.",
+      "sha256": "71828ea5df7203106f7bed0c23b17f7cae1ceeea7d931bae75fba594f9a18cf9",
+      "bytes": 28227
+    },
+    {
+      "path": "refs/cvx_vis",
+      "source": "CDC Immunizations (IIS) · CVX and vaccine information statement mappings",
+      "edition": "Retrieved 2026-12-19",
+      "url": "https://www2a.cdc.gov/vaccines/iis/iisstandards/downloads/cvx_vis.txt",
+      "how": "Save the original pipe-delimited flat file as refs/cvx_vis without changing its bytes. This URL changes in place.",
+      "sha256": "a0b9008af3ba392fccc13cbb4520842762b2b58fb5a61f2cc1c0eb6043e19290",
+      "bytes": 71297
+    },
+    {
+      "path": "refs/get_all_ndc_display2",
+      "source": "CDC Immunizations (IIS) · unit of sale and unit of use NDC mappings",
+      "edition": "Retrieved 2026-12-19",
+      "url": "https://www2a.cdc.gov/vaccines/iis/iisstandards/downloads/NDC/get_all_ndc_display2.txt",
+      "how": "Save the original pipe-delimited flat file as refs/get_all_ndc_display2 without changing its bytes. This URL changes in place.",
+      "sha256": "ac50fe07a822d127e44a40296a2a11bd9778dd0643b9c5eeda598cecb05e685c",
+      "bytes": 317534
+    },
+    {
+      "path": "refs/sdoh.tgz",
+      "source": "HL7 Gravity Project",
+      "edition": "SDOH Clinical Care 3.0.0",
+      "url": "https://packages.fhir.org/hl7.fhir.us.sdoh-clinicalcare/3.0.0",
+      "how": "Save the versioned FHIR package as refs/sdoh.tgz. Keep it compressed.",
+      "sha256": "64625ea8431a7ba85dd3a9a8826840364e60623c973bb8ce29a2b98bbee7454d",
+      "bytes": 733091
+    },
+    {
+      "path": "refs/pcs.zip",
+      "source": "CMS ICD-10-PCS",
+      "edition": "FY 2027, October 2026 release",
+      "url": "https://www.cms.gov/files/zip/2027-icd-10-pcs-code-tables-index.zip",
+      "how": "Save the FY 2027 tables and index ZIP as refs/pcs.zip. Select the base October release containing icd10pcs_tables_2027.xml.",
+      "sha256": "db77f8b948a612db66320724a515dd7bc350036805ff0ecfd58839bcbfb34c84",
+      "bytes": 8078885
+    },
+    {
+      "path": "refs/ccsr.zip",
+      "source": "AHRQ HCUP CCSR for ICD-10-PCS",
+      "edition": "2027.1",
+      "url": "https://hcup-us.ahrq.gov/toolssoftware/ccsr/PRCCSR_v2027-1.zip",
+      "how": "Save the procedure CCSR ZIP containing PRCCSR_v2027-1.csv as refs/ccsr.zip.",
+      "sha256": "22f384ead9a20b22dff98eff380487de834ea60438deebf0e091c55a34a5a537",
+      "bytes": 3873675
+    },
+    {
+      "path": "refs/pcl.zip",
+      "source": "AHRQ Procedure Classes Refined",
+      "edition": "2027.1",
+      "url": "https://hcup-us.ahrq.gov/toolssoftware/procedureicd10/PClassR_v2027-1.zip",
+      "how": "Save the Procedure Classes Refined ZIP containing PClassR_v2027-1.csv as refs/pcl.zip.",
+      "sha256": "67f840c09c578f6071470e4c946f792c52b60a25aa4906d3149b0b0051fc2f98",
+      "bytes": 942916
+    },
+    {
+      "path": "refs/hc.zip",
+      "source": "CMS HCPCS Level II",
+      "edition": "October 2026",
+      "url": "https://www.cms.gov/files/zip/october-2026-alpha-numeric-hcpcs-file.zip",
+      "how": "Save the Alpha-Numeric HCPCS ZIP containing HCPC2026_OCT_ANWEB_09232026.txt as refs/hc.zip.",
+      "sha256": "08c2202fa92c1d1fb6f31b808b61c767bc487954f6930b6a0f8d09c89af5992f",
+      "bytes": 2518755
+    },
+    {
+      "path": "refs/rbcs.csv",
+      "source": "CMS RBCS",
+      "edition": "RY 2026, 2026-07-31 file",
+      "url": "https://data.cms.gov/sites/default/files/2026-09/c35bb6b7-501d-4c27-ae29-514386dc8919/RBCS_Taxonomy_Final_RY26_20260731.csv",
+      "how": "Save the original RY26 taxonomy CSV as refs/rbcs.csv. Preserve the original encoding and header row.",
+      "sha256": "9428e8b937c2a7797a2f84a606316239276ee6c0a5e8064692130b97f35375bd",
+      "bytes": 2440541
+    },
+    {
+      "path": "refs/ucum.xml",
+      "source": "Regenstrief Institute · UCUM",
+      "edition": "2.3, 2026-12-08",
+      "url": "https://raw.githubusercontent.com/ucum-org/ucum/9ac2633c10bf14b19b666d6e53c9bfb9d195575d/ucum-essence.xml",
+      "how": "Save the raw UCUM essence XML at this commit as refs/ucum.xml. Preserve its exact bytes.",
+      "sha256": "950c302aa4c2f5cc9409da6f94130874093b934f67af8bcd2a05f1e8c76d0784",
+      "bytes": 84949
+    },
+    {
+      "path": "genbench/hg",
+      "source": "HGNC",
+      "edition": "2026-12-19 snapshot",
+      "url": "https://storage.googleapis.com/public-download-files/hgnc/tsv/tsv/hgnc_complete_set.txt",
+      "how": "Save the complete set TSV as genbench/hg, including the column names. This URL changes over time.",
+      "sha256": "fc4222387a3a348f28f535ceb61155ac4924812ce980af51b7a36c9db09a2165",
+      "bytes": 17077322
+    },
+    {
+      "path": "genbench/wd",
+      "source": "HGNC",
+      "edition": "2026-12-19 snapshot",
+      "url": "https://storage.googleapis.com/public-download-files/hgnc/tsv/tsv/withdrawn.txt",
+      "how": "Save the withdrawn symbol TSV with its header as genbench/wd. Retrieve both HGNC tables together. This URL changes over time.",
+      "sha256": "7bb6d1188de1ad822fa09babc1f6187cb2f24d487c567994f928061269663127",
+      "bytes": 259064
+    },
+    {
+      "path": "genbench/nc.gz",
+      "source": "NCBI Gene",
+      "edition": "2026-12-19 snapshot",
+      "url": "https://ftp.ncbi.nlm.nih.gov/gene/DATA/GENE_INFO/Mammalia/Homo_sapiens.gene_info.gz",
+      "how": "Save the human gene_info gzip file intact as genbench/nc.gz. This URL changes over time.",
+      "sha256": "b060c5eb5eb5c93891a0a0166fdc22a929db10287e805181f508118881e55e4b",
+      "bytes": 5185950
+    },
+    {
+      "path": "genbench/cg",
+      "source": "ClinGen",
+      "edition": "Gene-Disease Validity CSV dated 2026-12-20",
+      "url": "https://search.clinicalgenome.org/kb/gene-validity/download",
+      "how": "Save the Gene-Disease Validity Curations CSV with all six introductory rows as genbench/cg. The download is generated on request.",
+      "sha256": "bfffc4ca405185d2b0e351ac35fc380e0349b6b3e695a8971047fb12da0bb652",
+      "bytes": 1149506
+    },
+    {
+      "path": "genbench/cp",
+      "source": "CPIC",
+      "edition": "API v1, 2026-12-19 snapshot",
+      "url": "https://api.cpicpgx.org/v1/pair",
+      "how": "Save the unfiltered gene-drug pair response as genbench/cp, with JSON formatting and order unchanged. This URL changes over time.",
+      "sha256": "296ca68083b2dabe8702994c16e405c628d5071da8891a698fab0f1c6c05525e",
+      "bytes": 169483
+    },
+    {
+      "path": "refs/meshfull",
+      "source": "NLM MeSH",
+      "edition": "2027",
+      "url": "https://nlmpubs.nlm.nih.gov/projects/mesh/MESH_FILES/xmlmesh/desc2027.xml",
+      "how": "Save the English descriptor XML as refs/meshfull. If using a compressed version, decompress once to the exact descriptor XML bytes.",
+      "sha256": "00b79e2785b9f2ffb344cb7f6681e0ff5b9344c0858637d89b6b5687d4a79cbe",
+      "bytes": 314070625
+    },
+    {
+      "path": "refs/LRABR",
+      "source": "NLM SPECIALIST Lexicon",
+      "edition": "2027",
+      "url": "https://data.lhncbc.nlm.nih.gov/public/lsg/lexicon/2027/release/LEX_DOC/LRABR",
+      "how": "Save the pipe-delimited abbreviations table as refs/LRABR. Use the standard text file and preserve all delimiters.",
+      "sha256": "45ffdbbcf71be595caf16d7e2dcb9ccf53de93b96f340f5ff510be2a2073a39f",
+      "bytes": 20349974
+    },
+    {
+      "path": "refs/LRSPL",
+      "source": "NLM SPECIALIST Lexicon",
+      "edition": "2027",
+      "url": "https://data.lhncbc.nlm.nih.gov/public/lsg/lexicon/2027/release/LEX_DOC/LRSPL",
+      "how": "Save the pipe-delimited spelling variants table as refs/LRSPL. Use the standard text file and preserve all delimiters.",
+      "sha256": "639f0aa32295805b90aa037e0b25d6b51583056bf44a230b86246491cebf2bec",
+      "bytes": 8953508
+    },
+    {
+      "path": "refs/LRAGR",
+      "source": "NLM SPECIALIST Lexicon",
+      "edition": "2027",
+      "url": "https://data.lhncbc.nlm.nih.gov/public/lsg/lexicon/2027/release/LEX_DOC/LRAGR",
+      "how": "Save the pipe-delimited agreement forms table as refs/LRAGR. Use the standard text file and preserve all delimiters.",
+      "sha256": "e65bc62d48d9bfc58f710b8d18e72c8034f6bdb6c64daf8c5136c14187fce371",
+      "bytes": 121703913
+    },
+    {
+      "path": "refs/mplus",
+      "source": "MedlinePlus",
+      "edition": "2026-12-19",
+      "url": "https://medlineplus.gov/xml/mplus_topics_2026-12-19.xml",
+      "how": "Save the full health topics XML, both languages, as refs/mplus. Older dated files can disappear from the download page.",
+      "sha256": "0d003cb2a544706d03a587bdec031855b70426df6b6f82fba0e87c70dc3a674b",
+      "bytes": 30241648
+    },
+    {
+      "path": "refs/uberon",
+      "source": "Uberon",
+      "edition": "v2026-11-05",
+      "url": "https://github.com/obophenotype/uberon/releases/download/v2026-11-05/human-view.obo",
+      "how": "Download the human-view.obo asset and save it as refs/uberon without conversion.",
+      "sha256": "002450b72156f1bdaf16e12374c3693a55117124a72e7eda90a4e7b045d399fd",
+      "bytes": 12577728
+    }
+  ]
+}

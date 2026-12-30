@@ -92,7 +92,7 @@ const Intake = (() => {
 
   // This is a preview, never a mutation. A conflicting batch has no implicit
   // winner, even if one version matches a result already in the current set.
-  function stage(previous, rows, ledger = false) {
+  function stage(previous, rows) {
     const cap = maxRows;
     check(Array.isArray(previous) && Array.isArray(rows), 'Expected lists of results.');
     check(previous.length <= cap && rows.length <= maxRows, 'Use at most 1,000,000 results per set.');

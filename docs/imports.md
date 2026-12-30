@@ -1,12 +1,43 @@
 # Getting records into the dashboard
 
-**v0.2.0-preview.14** checks original FHIR R4 JSON exports, prepared JSON packages or one compatible results CSV in **EHR files**. It works offline with one or several files for the same person. Open your latest verified encrypted record before adding more files. Keep each person’s original documents in a separate private location.
+**v1.0.0-rc.4** checks supported MyChart folders, XML and ZIP exports, original FHIR R4 JSON exports, prepared JSON packages or one compatible results CSV in **EHR files**. It works offline with one or several files for the same person. Open your latest verified encrypted record before adding more files. Keep each person’s original documents in a separate private location.
 
-The picker checks files automatically. Choose a new selection after a failed batch. Keep originals intact. If the viewer cannot read a provider export, request a fresh copy. The viewer cannot convert PDFs, images, spreadsheets, XML or mixed archives.
+The picker checks files automatically. Choose a new selection after a failed batch. Keep originals intact. If the viewer cannot read a provider export, request a fresh copy. PDFs, images and spreadsheets remain outside the clinical XML reader.
+
+## Import a MyChart download
+
+1. Download a computer-readable export for one person at one provider. Keep the original folder intact, including the metadata file.
+2. For a new dashboard choose **Get started** → **Myself** or **Someone I help**. For an update, unlock your latest verified file, back it up and choose **Add data**. If your computer extracted the ZIP, select **Choose MyChart folder**. Pick just the outer export folder. Leave the IHE_XDM subfolder inside it. A browser may call this “Upload.” The offline viewer reads your selection locally. Avoid broad folders such as Downloads.
+3. For an unencrypted archive or a selection of XML files, use **Choose ZIP or XML files**. If folder selection is unavailable, prefer the original ZIP. For loose XML, select one subfolder’s files at a time, including METADATA.XML when available. Loose files lose their folder paths.
+4. Compare the suggested source with the hospital or clinic that sent the export. If the viewer needs a name, use a short, stable label for the verified issuing system. Keep an existing custom label for that chart. If the source is ambiguous, stop and check the original. Review the inventory and exclusions. A title, link or excluded attachment does not count as a searched document.
+5. On **Are these the right records?**, verify the person, provider, dates, number of documents, repeated results, held entries and omissions. Preserve an existing alias. Stop if records could belong to different people. Choose **Yes, add these records** only if they belong together. The changes are in the tab until you [save and verify the dashboard](privacy.md#save-a-copy-you-can-reopen).
+6. For updates, use the same provider label, the same route and overlapping dates. Keep separate providers in separate batches. Check for duplicate results and held changes. XML summaries can lack stable identifiers or the revision order needed to apply corrections. If earlier records came through a converter or JSON, compare in a separate test copy first. Different formats may use unrelated identifiers and produce duplicates.
+
+The XML reader imports supported CDA entries and searchable section text. It checks an available XDM index. It cannot establish that every event in the portal was supplied. The viewer may read excluded ZIP entries locally to check archive integrity. It does not extract or search PDF text, execute stylesheets or download external documents. The other picker handles JSON. If both formats appear in one archive, review exclusions and do not import overlapping copies indiscriminately.
+
+## Read the XML review
+
+**What the viewer found** explains this selection before comparing it with your dashboard. Check the person and organization on the original export. An index and a clinical document can use different patient numbering systems. Missing, unrecognized or unrelated identifiers cannot establish a match. A shared birth date alone is insufficient. Cancel if you are unsure.
+
+| Column | Meaning |
+| --- | --- |
+| Found | Occurrences the reader identified for review. Each counts once in one of the four columns below. |
+| Repeats | Additional copies of an equivalent version under the same identity. |
+| Ready | Distinct incoming entries without competing versions in this selection. These can include records you already saved. |
+| Held | Different incoming versions that share an identity and disagree. |
+| Skipped | Candidates the reader could not safely turn into supported entries. Some wording may survive in a narrative. |
+
+1. **Review imported information** shows individual categories, dates and the split between numeric, text-only and missing answers. A result detail stays with its parent. A narrative can span several searchable parts. A plan does not establish that an event took place.
+2. **View excluded information** lists reasons and up to five sample locations per reason. A notice about a missing unit or unverified range can refer to a retained result. Do not add these notices to the skipped total.
+3. **Show technical details** gives index comparisons and the original reader counts. The chart comparison below the review shows the effect on the current dashboard. Later versions in one import can change earlier actions.
+
+One entry can represent an observation, a linked detail, an activity, a team member, a narrative part or an unsupported entry. The totals do not count every XML tag or prove that every event in the portal was exported. Check the original reports and keep all versions. If two clinical entries disagree, review the retained versions. If only disputed entries are available, keep the originals and check with the source before retrying.
 
 ## Import all available history, then update
 
-Choose the same chart for every file. Collect exports from each provider. The ZIP reader accepts supported JSON files only, stored or deflated. It rejects mixed content, damaged, encrypted and unsupported archives as a batch. Request structured exports if needed. Keep originals and inspect source notices. The reader cannot reconstruct information omitted by a portal.
+Choose the same chart for every file. Collect exports from each provider. For the regular JSON picker, partial selection applies only inside ZIPs. If you choose loose JSON and PDF files together, select the JSON files separately. The ZIP reader can import supported JSON members stored or deflated. Review skipped files first. Continue with a partial import only if you understand what is missing. Damaged, encrypted, unsafe and unsupported archives stop the batch.
+
+A MyChart download can contain visit summaries, documents, structured results or a combination. The dates in the portal request do not prove that every record arrived. Compare the inventory, document bodies and date coverage with the originals. Request a computer-readable export from each organization. Keep PDF reports and scans separately. Epic EHI Tables (tab-separated files) need separate preparation. Do not rename them as CSV or JSON. Request structured exports if needed. Keep originals and inspect source notices. The reader cannot reconstruct information omitted by a portal.
 
 Record each provider’s requested dates only after selecting every part of its download. For all available history, enter only **Through**. Leave both fields blank if unsure. When no results change, **Save export dates** can still update the file. **Done** leaves it unchanged. Standalone CSV imports lack this source tracking.
 
@@ -21,6 +52,7 @@ Before updating, choose **Create Backup**. The suggested start is normally 30 da
 | Compatible results CSV | 256 MiB, selected alone |
 | Legacy basic FHIR | 4 MiB |
 | Saved record | 512 MiB before compression across all sources, with up to 20 issuing systems. See [entry limits](intake.md#reconciliation-and-limits). |
+| MyChart clinical XML | 32 MiB per XML file, 512 MiB combined XML. XML depth, element count and archive safety limits also apply. The dashboard allows up to 150,000 evidence entries and 150,000 conflicts. |
 | Optional Python preparation | 16 MiB per FHIR input and 24 MiB per prepared output. [Document readers](documents.md#identity-updates-and-limits) have separate limits. |
 
 Browser memory, string length or time limits can stop an import sooner. Try smaller batches. Keep the last verified copy until the replacement reopens correctly. Compressed records require a browser with gzip support.
@@ -31,7 +63,7 @@ Browser memory, string length or time limits can stop an import sooner. Try smal
 
 **Other systems and paper.** Ask for a dated report with individual results, units, reference intervals and collection times. Let a trusted local assistant check the [supported files](local-agent.md#check-mixed-exports-in-one-pass) first. For an optional single entry choose **Advanced options** → **Manual**. The Note tab can hold an approximate date, a question, a remembered concern or a request for a missing report. Keep unknown details blank. A family note never becomes a measured result automatically.
 
-**PDFs, images and clinical summaries.** The browser cannot read PDFs, images, spreadsheets, arbitrary archives, XML or live portal feeds. The local kit includes a separate converter for supported exports. Ask your assistant to guide you to a structured download or help request one. A local assistant can prepare supported documents and flag what it skipped. Leave uncertain readings out of the charts. A structured export might still require a dedicated converter. Do not remove clinical context just to force an import.
+**PDFs, images and clinical summaries.** The viewer cannot import clinical data from PDFs, images, spreadsheets, arbitrary archives or live portal feeds. The local kit includes a separate converter for supported exports. Ask your assistant to guide you to a structured download or help request one. A local assistant can prepare supported documents and flag what it skipped. Leave uncertain readings out of the charts. A structured export might still require a dedicated converter. Do not remove clinical context just to force an import.
 
 ## FHIR exports and prepared packages
 
@@ -41,14 +73,14 @@ Choose **Import medical records** or **Add data** → **EHR files**. Select file
 |---|---|
 | [Original FHIR R4 JSON](fhir.md) | Select one or more exports. The viewer reads supported results, panels, visits, episodes, reports and medication entries directly. |
 | [Prepared package](intake.md) | Choose an ordinary `lhv-intake-1` JSON package or a checked `lhv-agent-1` handoff from a [trusted local agent](local-agent.md). Use the supplied practice cases separately. |
-| [CDA XML, XDM or ORU](documents.md) | Have a fully local helper prepare one package per supported source file first. Keep the original and the unencrypted output private. |
+| [CDA XML or XDM](documents.md) | Use the MyChart controls above. For ORU messages use the optional local converter. Keep all exports private. |
 | Existing basic FHIR import | Use **Advanced options** → **FHIR** → **Basic results only** for a [legacy update](#basic-fhir-r4-json-tab). Avoid importing the same observations through two routes. |
 
 Files are checked automatically. The viewer usually finds the issuing system in FHIR entry addresses. If needed, keep your selection and enter the [verified source](fhir.md#identify-the-source) under **File types and source details**. At **Confirm source charts**, check every original chart and the open record. Tick the box and choose **Import records** only if all belong to one person. If no clinical data changed, choose **Save export dates** to record a new request when available, or **Done** to leave the record unchanged.
 
 The local agent handles labels. The viewer skips repeats and recognized older versions, applies supported corrections and preserves separate draws. [Unresolved results](intake.md#reconciliation-and-limits) stay in **History** and out of current views. A clear source correction newer than every earlier version can restore a single result. A changed panel component set requires a fresh record from a definitive export. An ambiguous note update is skipped with a warning that the earlier entry may be outdated. The viewer sets aside uncertain medication administrations.
 
-Check the [save status](privacy.md#save-a-copy-you-can-reopen) after importing. With **AutoSave on**, wait for the saved time and **No new changes**. Otherwise follow **Protect your record** or choose **Save** and verify the file before closing.
+Check the [save status](privacy.md#save-a-copy-you-can-reopen) after importing. With **AutoSave on**, wait for the saved time and **No new changes**. Otherwise follow the save prompt or choose **Save** and verify the file before closing.
 
 ## More than one issuing system
 
@@ -60,7 +92,7 @@ The [local agent](local-agent.md) checks familiar names against the bundled cata
 
 ## CSV
 
-**Already have a download?** Open your own verified HTML dashboard directly. For a data-only `.lhv`, choose **Open encrypted file** in the viewer. For current manual, CSV and basic FHIR results only, use **Changes** → **Export for re-import** → **Download results CSV**. Check the included and excluded counts. Review the unedited file on the **CSV** tab. This unencrypted copy includes aliases and result comments across all dates. Full FHIR and package results, visit links, history, standalone notes and focus stay in the encrypted record. Practice files use their own packages. Formula-like text or a size or verification failure stops the export.
+**Already have a download?** Open your own verified HTML dashboard directly. For a data-only `.lhv`, choose **Open a saved dashboard** in the viewer. For current manual, CSV and basic FHIR results only, use **Changes** → **Export for re-import** → **Download results CSV**. Check the included and excluded counts. Review the unedited file on the **CSV** tab. This unencrypted copy includes aliases and result comments across all dates. Full FHIR and package results, visit links, history, standalone notes and focus stay in the encrypted record. Practice files use their own packages. Formula-like text or a size or verification failure stops the export.
 
 **Export all results** and **Export comparison** create tables for analysis. The viewer cannot import them. Never remove columns to force an import. If the original record is unavailable, check the original reports or packages before rebuilding.
 

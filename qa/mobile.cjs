@@ -9,7 +9,7 @@ const {screen} = require('./workflow.cjs');
 
 const html = execFileSync('python3', ['-B', '-c',
   'import sys; sys.path.insert(0,"scripts"); import build; sys.stdout.buffer.write(build.render())'],
-  {encoding:'utf8', maxBuffer:20e6});
+  {encoding:'utf8', maxBuffer:100e6});
 const {dom, d, event, errors, requests, downloads, dialog, dash, one, click, tab, closed} =
   screen(html, pathToFileURL('fictional.html').href, 320);
 try {
@@ -49,8 +49,9 @@ try {
   trend('dates').click();
   const [from, through] = dialog.querySelectorAll('input[type=date]');
   const start = from.value;
-  from.value = '2028-01-02';
-  through.value = '2028-01-01';
+  assert(start && through.value > start);
+  from.value = through.value;
+  through.value = start;
   click('Apply dates', dialog);
   assert(one('[role=alert]:not([hidden])', dialog));
   from.value = through.value = start;
@@ -94,19 +95,29 @@ try {
   assert(one('.visit-check', table()).checked);
   assert.equal(one('#visit-count', dash).textContent, '1');
 
-  // Repeated measurements need distinguishable removal controls.
+  // Pick the same test on two pages. The dates must still distinguish
+  // the removal controls, even without the summary's row numbers.
   click('Back to gallery');
   example.click();
   tab('Results');
-  for(let page=0, found=0;page<10;page++) {
-    const row=[...dash.querySelectorAll('.visit-check')].find(b=>b.getAttribute('aria-label').includes('Absolute basophil count'));
-    if(row) {row.click(); if(++found===2)break;}
-    click('Next',dash);
+  const finder=one('input[type=search]',dash);
+  finder.value='Hemoglobin';
+  finder.dispatchEvent(event('input'));
+  const dates=[];
+  for(let page=0;page<2;page++) {
+    if(page) click('Next',dash);
+    const row=one('.visit-check[aria-label*=" · Hemoglobin · "]',table());
+    dates.push(one('td:nth-child(2) button',row.closest('tr')).textContent);
+    row.click();
+    assert.equal(one('#visit-count',dash).textContent,String(page+1));
   }
+  assert.notEqual(...dates);
   one('#visit-count',dash).parentElement.click();
   const remove=()=>[...dash.querySelectorAll('.remove-selection')];
   assert.equal(remove().length,2);
-  assert.notEqual(...remove().map(b=>b.getAttribute('aria-label')));
+  const labels=remove().map(b=>b.getAttribute('aria-label'));
+  assert.notEqual(...labels);
+  for(const day of dates) assert.equal(labels.filter(label=>label.includes('Hemoglobin · '+day)).length,1);
   remove()[0].click();
   assert.equal(d.activeElement,remove()[0]);
   remove()[0].click();

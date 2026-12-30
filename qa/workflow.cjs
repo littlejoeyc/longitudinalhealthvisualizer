@@ -13,6 +13,35 @@ assert.ok(parent !== root && !parent.startsWith(root+path.sep), 'Use a temporary
 assert.ok(fs.existsSync(path.join(root,'gallery','data')), 'Use the full checkout with the public gallery.');
 let temp;
 
+// Independent expectations for each authored exercise, shared by the public
+// gallery, embedded examples and imported packages. Medication counts are
+// active, unclear, inactive, historical and optional question buttons.
+const examples={
+  gut:{
+    question:'How do my lab results compare with my symptom log?',
+    results:3080,links:3080,notes:234,encounters:201,recentLabs:76,medications:[2,2,2,4,12],
+    axes:['Hemoglobin','C-reactive protein'],pairs:74,
+    visit:{start:'2025-04-14',end:'2025-04-16',test:'Sodium',source:'Hospital lab',
+      unit:'mmol/L',values:[133,135,136,138],change:'+5'}
+  },
+  move:{
+    question:'Can I get to radio club with my friends?',
+    results:2129,links:2109,notes:145,encounters:109,recentLabs:36,medications:[3,2,2,3,10],
+    axes:['Hemoglobin','Platelets'],pairs:8,
+    visit:{start:'2023-01-23',end:'2023-01-26',test:'C-reactive protein',source:'Hospital lab',
+      unit:'mg/L',values:[39.6,78.2,43.7,19.4],change:'-20.2'}
+  },
+  heart:{
+    question:'What changed in my scans and exercise tests?',
+    results:2341,links:2341,notes:185,encounters:120,recentLabs:0,medications:[1,1,2,6,4],
+    axes:['Right ventricle size','Valve leakage'],pairs:4,
+    visit:{start:'2025-04-21',end:'2025-04-24',test:'C-reactive protein',source:'Center B laboratory',
+      unit:'mg/L',values:[79,103,58,27],change:'-52'}
+  }
+};
+const amendment={date:'2022-09-21',time:'15:24',prior:'12.7',current:'11.7',unit:'g/dL',
+  notice:'This field is unresolved in this copy.'};
+
 function python(...args) {
   return execFileSync('python3',['-B',...args],{cwd:root,encoding:'utf8',stdio:['ignore','pipe','pipe']});
 }
@@ -66,6 +95,12 @@ function screen(html,url,width) {
  // Simulate a chosen File. The jsdom picker cannot populate its native FileList.
  const setFile=(...buffers)=>{
    const ctrl=one('input[type=file]',dialog);
+   const methods=ctrl.closest('details.intake-other');
+   if(methods && !methods.open){
+     assert.match(one('summary',methods).textContent,/FHIR.*JSON.*CSV/);
+     one('summary',methods).click();
+     assert(methods.open);
+   }
    assert(buffers.length===1 || ctrl.multiple);
    Object.defineProperty(ctrl,'files',{configurable:true,value:buffers.map(buf=>buf instanceof Blob?buf:new Blob([buf]))});
    ctrl.required=false;
@@ -83,6 +118,17 @@ function screen(html,url,width) {
  const submit=async(name,test)=>{click(name,dialog);await wait(test)};
  // The default picker accepts an entire batch. Staging and inspecting
  // never commit changes or require a family to choose individual results.
+ const startImport=(who='Myself')=>{
+   click('Get started',one('#welcome'));
+   assert(dialog.open && dash.hidden && !dialog.querySelector('input'));
+   assert.equal(d.activeElement,one('h2',dialog));
+   assert.match(dialog.textContent,/permission/);
+   const choices=[...dialog.querySelectorAll('.guide-choice')];
+   assert.deepEqual(choices.map(b=>one('strong',b).textContent),['Myself','Someone I help']);
+   choices.find(b=>one('strong',b).textContent===who).click();
+   assert(one('.intake-picker',dialog));
+   assert(!dialog.querySelector('input[type=password]') && dash.hidden);
+ };
  const checkFiles=async(...buffers)=>{
    assert.equal(one('.tabs [aria-current=true]',dialog).textContent,'EHR files');
    assert(one('input[type=file][multiple][required]',dialog));
@@ -93,18 +139,19 @@ function screen(html,url,width) {
    assert.equal(dash.textContent,before);
    assert(!dialog.querySelector('select'));
  };
- const importRecords=async({keepPrompt=false}={})=>{
-   assert.equal(one('h2',dialog).textContent,'Confirm source charts');
+ const importRecords=async({keepPrompt=false,cda=false}={})=>{
+   assert.equal(one('h2',dialog).textContent,cda?'Are these the right records?':'Confirm source charts');
+   const action=cda?'Yes, add these records':'Import records';
    assert.equal(dialog.querySelectorAll('input[type=checkbox]').length,1);
    const check=one('input[type=checkbox][required]',dialog);
    const form=one('form',dialog);
    assert(!check.checked && !form.checkValidity());
-   click('Import records',dialog);
+   click(action,dialog);
    assert(dialog.open && form.isConnected);
    check.click();
    assert(form.checkValidity());
    const count=downloads.length;
-   await submit('Import records',()=>dialog.querySelector('h2')?.textContent==='Protect your record');
+   await submit(action,()=>dialog.querySelector('h2')?.textContent==='Protect your record');
    assert(dialog.open && !dash.hidden);
    assert.equal(downloads.length,count);
    if(!keepPrompt){
@@ -151,13 +198,28 @@ function screen(html,url,width) {
    assert.equal(one('h2',dialog).textContent,'Check your download');
    assert.equal(file.name,filename);
    assert.equal(one('.protect-file strong',dialog).textContent,file.name);
-   assert.equal(one('button[type=submit]',dialog).textContent,'Verify and lock');
+   const actions=[...dialog.querySelectorAll('button[type=submit]')];
+   assert.deepEqual(actions.map(b=>b.textContent),dataOnly?['Verify and lock']:['Verify and view my results','Verify and lock']);
+   assert(actions.every(b=>!b.disabled && !b.closest('[hidden]')));
+   assert(actions[0].classList.contains('primary'));
    assert(!dialog.textContent.includes('File saved'));
    assert(!one('input[type=password]',dialog).value);
    assert(one('input[type=file][required]',dialog));
    if(dataOnly) assert.equal(JSON.parse(await file.blob.text()).format,'lhv-1');
    else assert.match(file.blob.type,/^text\/html\b/i);
    return file;
+ };
+ const returnToStart=()=>{
+   const receipt=one('#verified');
+   assert(!receipt.closest('[hidden]') && d.activeElement===receipt);
+   assert.match(receipt.textContent,/File verified/);
+   assert(btn('Close this tab',receipt));
+   assert(one('#welcome').hidden && dash.hidden && !dash.textContent);
+   assert(!d.querySelector('input[type=password],input[type=file]'));
+   const description=receipt.textContent;
+   click('Return to start',receipt);
+   assert(receipt.hidden && !one('#welcome').hidden && dash.hidden && !dialog.open);
+   return description;
  };
  const verifyAndLock=async(file,password)=>{
    setFile(new File([file.blob],file.name));
@@ -170,11 +232,11 @@ function screen(html,url,width) {
    }
    await submit('Verify and lock',()=>!dialog.open);
    assert(!field.value);
-   assert(dash.hidden && !dash.textContent && !one('#welcome').hidden);
+   assert(dash.hidden && !dash.textContent && one('#welcome').hidden);
    assert(!one('#record-actions').textContent);
-   const receipt=one('#verified',one('#welcome'));
-   assert(!receipt.hidden && d.activeElement===receipt);
-   assert.match(receipt.textContent,/File verified/);
+   const receipt=returnToStart();
+   assert(receipt.includes(file.name));
+   return receipt;
  };
  const change=(control,value)=>{control.value=value;control.dispatchEvent(event('change'));assert.equal(errors.length,0,errors[0])};
  const choose=label=>one('select[aria-label="'+label+'"]',dash);
@@ -221,7 +283,11 @@ function screen(html,url,width) {
    assert.equal(one('h1',page).textContent,page.title);
    assert(one('thead',page).textContent.includes(marker));
    assert(one('tbody tr',page).textContent.includes(marker));
-   if(id==='gut')assert(one('tbody tr',page).textContent.includes('10.3 g/dL'));
+   if(id==='gut'){
+     const result=one('tbody tr',page).textContent;
+     for(const field of [amendment.date,'Hemoglobin',amendment.current+' '+amendment.unit])assert(result.includes(field));
+     assert(!result.includes(amendment.prior+' '+amendment.unit));
+   }
    for(const note of page.querySelectorAll('article'))assert(note.textContent.includes(marker));
    assert(!page.querySelector('script,form'));assert(!body.includes('Patient/Fiction'));
    click('Clear selection',dash);assert.equal(one('#visit-count',dash).textContent,'0');
@@ -229,9 +295,7 @@ function screen(html,url,width) {
  const medication=(id,demo)=>{
    tab('Medications');
    const view=one('.care-view',dash);
-   const [active,unclear,inactive,historical,questions]={
-     gut:[1,0,4,7,4], move:[1,1,3,8,4], heart:[0,1,1,7,2]
-   }[id];
+   const [active,unclear,inactive,historical,questions]=examples[id].medications;
    const total=active+unclear+inactive+historical;
    const counts=Array.from(view.querySelectorAll('.care-controls button'),b=>Number(b.textContent.match(/\d+/)[0]));
    if(!demo){
@@ -242,7 +306,7 @@ function screen(html,url,width) {
    assert.deepEqual(counts,[total,active,unclear,inactive,historical]);
    assert(view.textContent.includes(total+' fictional reviews with matching sources'));
    assert(!view.textContent.includes('Needs review'));
-   if(id==='heart')assert(view.textContent.includes('Source date 2023-11-15 · Review date 2024-05-13'));
+   if(id==='heart')assert(view.textContent.includes('Source date 2026-11-18 · Review date 2026-12-08'));
    const prompts=view.querySelectorAll('.care-question button');
    assert.equal(prompts.length,questions);
    const count=one('#visit-count',dash),current=Number(count.textContent);
@@ -255,17 +319,21 @@ function screen(html,url,width) {
  };
  const compare=id=>{
    tab('Compare visits');
-   const [test,source,values,delta]={
-     gut:['Sodium','Hospital lab',[132,135,138],'+6 mmol/L'],
-     move:['C-reactive protein','Hospital lab',[62,76,24],'-38 mg/L'],
-     heart:['C-reactive protein','Center B laboratory',[83,76,51,32],'-51 mg/L']
-   }[id];
+   const {start,end,test,source,values,change:amount,unit}=examples[id].visit;
+   const delta=amount+' '+unit;
+   const heading=one('.ep-card .ep-heading',dash).textContent;
+   assert(heading.includes(start) && heading.includes(end));
    if(id==='heart'){
      const notes=one('.ep-folds',dash).textContent;
-     for(const text of ['started empiric antibiotics','anti-inflammatory treatment','stopped empiric antibiotics',
-       'kept the final culture review open','2023-11-30','blood cultures collected November 25'])assert(notes.includes(text));
+     for(const text of ['Nasal oxygen started in the emergency department.',
+       'IV antibiotics given after blood cultures were drawn.','IV fluids given while drinking was difficult.',
+       '2025-04-27','Final report for blood cultures drawn April 21.','No growth recorded.'])assert(notes.includes(text));
    }
-   if(id==='gut')assert(dash.textContent.includes('Add linked visits'));
+   if(id==='gut'){
+     assert(dash.textContent.includes('Add linked visits'));
+     // The earlier emergency draw precedes the admission, despite sharing its date.
+     assert.equal(one('.ep-card .ep-cell .ep-result strong',dash).textContent,'131 mmol/L');
+   }
    const m=choose('Measurement'),original=m.value;
    assert(m.selectedOptions[0].textContent.includes(test));
    assert(m.selectedOptions[0].textContent.includes(source));
@@ -288,20 +356,37 @@ function screen(html,url,width) {
      assert(dash.querySelector('.tr-choices input'));
    }
    picker.value=originalGroup;picker.dispatchEvent(event('change'));
-   assert(dash.textContent.includes(id==='gut'?'43 reported lab results in this window':'No results marked as labs in this window'));
+   const recent=examples[id].recentLabs;
+   assert(dash.textContent.includes(recent?recent+' reported lab results in this window':'No results marked as labs in this window'));
    if(id==='move'){
-     assert(dash.textContent.includes('included hands-on help'));
-     assert.equal(Array.from(dash.querySelectorAll('button')).filter(b=>b.textContent.includes('No walker count')).length,2);
+     assert(dash.textContent.includes('2025-04-16 included hands-on help'));
+     const missing=Array.from(dash.querySelectorAll('button'),b=>b.textContent).filter(t=>t.includes('No walker count'));
+     assert.deepEqual(missing.sort(),['2024-10-03','2025-05-06'].map(date=>date+' · No walker count · School team'));
      click('Review flags by test',dash);
      assert(dialog.textContent.includes('Historical result'));
      assert(dialog.textContent.includes('See later report'));
      click('Exit review',dialog);
    }
    change(choose('Chart type'),'scatter');
-   const pairs={gut:prior?60:61,move:6,heart:4}[id];
+   const pairs=examples[id].pairs-(prior?1:0);
    assert(dash.textContent.includes('n = '+pairs+' pairs'),id+' expected '+pairs+' compatible pairs');
    click('View all pairs',dash);
-   assert(one('tbody tr',dialog));click('Close',dialog);
+   const headings=[...dialog.querySelectorAll('thead th strong')].map(h=>h.textContent.split(' · ')[0]);
+   assert.deepEqual(headings,examples[id].axes);
+   const dates=new Set();
+   for(;;){
+     one('tbody tr',dialog);
+     for(const date of dialog.querySelectorAll('tbody th[scope=row]')){
+       const day=date.firstChild.textContent;
+       assert(!dates.has(day));
+       dates.add(day);
+     }
+     if(![...dialog.querySelectorAll('.an-pages button:enabled')].some(b=>b.textContent==='Older'))break;
+     click('Older',dialog);
+   }
+   assert.equal(dates.size,pairs);
+   if(id==='gut')assert.equal(dates.has(amendment.date),!prior);
+   click('Close',dialog);
    const left=choose('Horizontal test'),right=choose('Vertical test');
    const swapped=right.value;
    change(left,swapped);
@@ -310,9 +395,10 @@ function screen(html,url,width) {
  };
  const history=()=>{
    tab('History');click('View prior result',dash);
-   assert(dialog.textContent.includes('Unresolved') && dialog.textContent.includes('11.3 g/dL'));click('Close',dialog);
+   for(const field of [amendment.notice,amendment.date,amendment.prior+' '+amendment.unit])assert(dialog.textContent.includes(field));
+   click('Close',dialog);
  };
- return {dom,d,event,errors,requests,downloads,dialog,dash,one,click,tab,closed,moreWays,setFile,wait,submit,checkFiles,importRecords,typePassword,downloadRecord,verifyAndLock,brief,medication,compare,scatter,history};
+ return {dom,d,event,errors,requests,downloads,dialog,dash,one,click,tab,closed,startImport,returnToStart,moreWays,setFile,wait,submit,checkFiles,importRecords,typePassword,downloadRecord,verifyAndLock,brief,medication,compare,scatter,history};
 }
 
 async function practice(html,url,offline=false) {
@@ -327,18 +413,17 @@ async function practice(html,url,offline=false) {
    if(!offline){
      const guideLink=one('a[href$="/blob/main/START-HERE.md"]',home);
      assert.equal(guideLink.rel,'noreferrer');
-     const downloadLink=one('a[href$="/offline/LongitudinalHealthVisualizer-v0.2.0-preview.14.html"]',home);
+     const downloadLink=one('a[href$="/offline/LongitudinalHealthVisualizer-v1.0.0-rc.4.html"]',home);
      assert.equal(downloadLink.rel,'noreferrer');
      assert.match(downloadLink.textContent,/Download the blank viewer/);
-     assert.match(guideLink.textContent,/Read the V16 guide/);
-     assert(home.textContent.includes('Guide me step by step'));
+     assert.match(guideLink.textContent,/Read the Version 1 guide/);
+     assert(home.textContent.includes('Get started'));
      assert(home.textContent.includes('Download raw file [the down arrow'));
      assert(home.textContent.includes('Graph your health data over time'));
-     assert(home.textContent.includes('How do my symptoms compare with my test results?'));
+     assert(home.textContent.includes('See how your lab results changed over time'));
    }
    const cases=[...home.querySelectorAll('button[data-case]')];
-   const counts={gut:2652,move:2360,heart:2346};
-   assert.deepEqual(cases.map(b=>b.dataset.case).sort(),Object.keys(counts).sort());
+   assert.deepEqual(cases.map(b=>b.dataset.case).sort(),Object.keys(examples).sort());
    const cards=cases.map(b=>b.closest('article').textContent);
    // The public page and empty starter both expose the publisher notice.
    one('[data-action=about]').click();
@@ -382,7 +467,7 @@ async function practice(html,url,offline=false) {
        assert(!notice.closest('[hidden]'));
      }
      assert(![...d.querySelectorAll('button')].some(b=>!actions.includes(b) &&
-       ['My focus','Guide me step by step','Import medical records','Open encrypted file','Practice a protected save','Save','Add data','Export all results',
+       ['My focus','Get started','Import medical records','Open a saved dashboard','Practice a protected save','Save','Add data','Export all results',
          'Export for re-import','Export comparison','Correct result','Add note','Edit note','Add a visit question',
          'Link to a visit','Change visit link','Choose mapping file'].includes(b.textContent.trim())));
    };
@@ -391,11 +476,12 @@ async function practice(html,url,offline=false) {
      assert(!home.hidden && dash.hidden);
      isolated();
      const id=button.dataset.case, question=one('#gallery-'+id,home).textContent;
+     assert.equal(question,examples[id].question);
      const title=one('.gallery-meta strong',button.closest('article')).textContent;
      button.click();
      assert(!dash.hidden && home.hidden);
      assert.equal(one('h1',dash).textContent,title);
-     assert(dash.textContent.includes(counts[id]+' results'));
+     assert(dash.textContent.includes(examples[id].results+' results'));
      assert.equal(one('nav [aria-current=page]',dash).textContent,'Care timeline');
      assert.equal(one('#visit-count',dash).textContent,'0');
      const search=one('#jy-visits input[type=search]',dash);
@@ -460,18 +546,23 @@ async function practice(html,url,offline=false) {
 }
 
 async function simulate(html,url,id,width) {
- const {dom,d,event,errors,requests,downloads,dialog,dash,one,click,tab,closed,setFile,submit,checkFiles,importRecords,downloadRecord,verifyAndLock,brief,medication,compare,scatter,history}=screen(html,url,width);
- const count={gut:2652,move:2360,heart:2346}[id];
+ const {dom,d,event,errors,requests,downloads,dialog,dash,one,click,tab,closed,startImport,setFile,submit,checkFiles,importRecords,downloadRecord,verifyAndLock,brief,medication,compare,scatter,history}=screen(html,url,width);
+ const {results:count,links,notes,visit}=examples[id];
  const question='What happened near these visits?';
  const first=prep(id,id==='gut'),latest=id==='gut'?prep(id):first;
  const put=async(buf,action)=>{
-   click(action==='start'?'Import medical records':'Add data');
+   if(action==='start')startImport(); else click('Add data');
    await checkFiles(buf);
    assert(dialog.textContent.includes(count+' results'));
    assert(dialog.textContent.includes('Fictional practice'));
    if(id==='gut' && action==='start')assert(dialog.textContent.includes('outdated hemoglobin'));
-   assert(dialog.textContent.includes(({gut:2652,move:2321,heart:2346}[id])+' visit links'));
-   const pkg=JSON.parse(buf),entries=count+pkg.notes.length;
+   assert(dialog.textContent.includes(links+' visit links'));
+   const pkg=JSON.parse(buf),entries=count+notes;
+   assert.equal(pkg.patient,'Patient/Fiction-'+id+'-v2');
+   assert.equal(pkg.issuer,'fiction-'+id+'-v2');
+   assert.equal(pkg.results.length,count);
+   assert.equal(pkg.notes.length,notes);
+   assert.equal(pkg.encounters.length,examples[id].encounters);
    const totals=[...dialog.querySelectorAll('.intake-total')].map(node=>node.textContent);
    const changed=action==='correct'?1:0;
    const added=action==='start'?entries:0;
@@ -491,9 +582,9 @@ async function simulate(html,url,id,width) {
    search('');
    assert.equal(matches().length,changed);
    if(changed){
-     assert.equal(entries-1,2878);
      const evidence=matches()[0].textContent;
-     for(const field of ['updated','Unresolved','10.3 g/dL','11.3 g/dL'])assert(evidence.includes(field),field);
+     for(const field of ['updated',amendment.notice,amendment.current+' '+amendment.unit,
+       amendment.prior+' '+amendment.unit])assert(evidence.includes(field),field);
    }
    search('Observation');
    assert.equal(matches().length,6);
@@ -507,6 +598,10 @@ async function simulate(html,url,id,width) {
    search('');
    assert.equal(matches().length,changed);
    await importRecords();
+   if(action==='start'){
+     assert.equal(one('nav [aria-current=page]',dash).textContent,'Trends');
+     tab('Changes');
+   }
    assert.ok(dash.textContent.includes('How has this changed?'),one('#toast').textContent);
  };
  const restore=async()=>{
@@ -516,7 +611,7 @@ async function simulate(html,url,id,width) {
    const text=await file.blob.text();
    for(const marker of [question,'Patient/Fiction-'+id,passwd])assert(!text.includes(marker));
    await verifyAndLock(file,passwd);
-   click('Open encrypted file');setFile(text);
+   click('Open a saved dashboard');setFile(text);
    if(id==='heart'){
      one('input[type=password]',dialog).value=web.randomUUID();
      await submit('Unlock',()=>dialog.querySelector('[role=alert]:not([hidden])'));
@@ -562,20 +657,26 @@ for row in rows:
     assert all(row[key]==value for key,value in item['row'].items())
     assert row['linked_visit']==item['meta'].get('visitId','')
 if sys.argv[1]=='gut':
-    hb, = (r for r in rows if r['date']=='2023-07-10' and r['test']=='Hemoglobin')
+    change=json.loads(sys.argv[4])
+    hb, = (r for r in rows if r['date']==change['date'] and r['test']=='Hemoglobin')
+    assert hb['time'].startswith(change['time'])
     if sys.argv[2]=='yes':
-        assert hb['status']=='corrected' and hb['value']=='10.3' and hb['comparable']=='true'
+        assert hb['status']=='corrected' and hb['value']==change['current'] and hb['comparable']=='true'
+        assert hb['flag']=='L' and hb['unit']==change['unit']
     else:
         assert hb['status']=='missing' and not hb['value'] and hb['comparable']=='false'
-        assert '11.3' in hb['note'] and not hb['day_median']
+        assert change['prior'] in hb['note'] and not hb['day_median']
+    # A separate, later draw with the original number remains eligible.
+    later, = (r for r in rows if r['date']=='2022-11-16' and r['test']=='Hemoglobin')
+    assert later['value']==change['prior'] and later['comparable']=='true'
 assert all(row['calculation_version'] and row['source_id'] for row in rows)
 assert any(row['previous_day_value'] for row in rows)
 print(len(rows),len(reader.fieldnames),sum(bool(r['linked_visit']) for r in rows))`;
      const src=path.join(temp,id+(id==='gut' && !corrected?'-prior':'')+'.json');
-     const result=execFileSync('python3',['-B','-c',check,id,corrected?'yes':'no',src],{input:csv,encoding:'utf8',stdio:['pipe','pipe','pipe']});
+     const result=execFileSync('python3',['-B','-c',check,id,corrected?'yes':'no',src,JSON.stringify(amendment)],{input:csv,encoding:'utf8',stdio:['pipe','pipe','pipe']});
      const [entries,columns,linked]=result.trim().split(' ').map(Number);
      assert.equal(entries,count);
-     assert.equal(linked,{gut:2652,move:2321,heart:2346}[id]);
+     assert.equal(linked,links);
      return columns;
    };
    const columns=await exportRows(false);
@@ -601,10 +702,14 @@ print(len(rows),len(reader.fieldnames),sum(bool(r['linked_visit']) for r in rows
    await submit('Download comparison CSV',()=>downloads.length>n);
    assert(downloads.at(-1).name.startsWith('fictional-practice-comparison-'));
    const comparison=await downloads.at(-1).blob.text();
-   execFileSync('python3',['-B','-c',`import csv,sys
+   execFileSync('python3',['-B','-c',`import csv,json,sys
 rows=list(csv.DictReader(sys.stdin))
 assert rows and all(r['fictional_practice']=='Fictional practice' for r in rows)
-assert any(r['phase_change']==sys.argv[1] for r in rows)`,{gut:'+6',move:'-38',heart:'-51'}[id]],{input:comparison});
+visit=json.loads(sys.argv[1])
+during=[r for r in rows if r['phase']=='during' and r['start'][:10]==visit['start'] and r['last_date']==visit['end']]
+assert all(r['relationship']=='here' and r['eligible']=='true' and r['linked_inside_only']=='true' for r in during)
+assert all(r['phase_change']==visit['change'] and all(r[k]==visit[k] for k in ['test','unit','source']) for r in during)
+assert [float(r['value']) for r in during]==visit['values']`,JSON.stringify(visit)],{input:comparison});
    assert(comparison.includes('"phase_change"') && !comparison.includes('Patient/Fiction'));
    tab('Care timeline');assert(one('#jy-detail',dash).textContent);
    for(const label of ['Clinical Notes','Medications','Results','History','Calculations','About this site','Trends']) tab(label);

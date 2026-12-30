@@ -16,7 +16,7 @@ if (!fs.existsSync(path.join(root,'gallery'))) {
 function gallery() {
   const build = spawnSync('python3',['-B','-c',
     'import sys;sys.path.insert(0,"scripts");import build;sys.stdout.buffer.write(build.render(gallery=True))'],
-    {cwd:root,encoding:'utf8',maxBuffer:4000000});
+    {cwd:root,encoding:'utf8',maxBuffer:18000000});
   assert.equal(build.status,0);
   const script = build.stdout.split('<script>')[1].split('</script>')[0];
   const attach = script.lastIndexOf("  if (typeof Practice !== 'undefined') {");
@@ -45,12 +45,12 @@ function exported(comparison,linked=false) {
 }
 
 function handoff(data,groups,example) {
-  const visits = Array.from(data.notes.filter(n=>n.kind==='Episode' && n.date==='2023-05-15'),
+  const visits = Array.from(data.notes.filter(n=>n.kind==='Episode' && n.date==='2025-04-14'),
     n=>({...Ledger.encounter(data,n),date:n.date,through:n.through})).sort((a,b)=>a.start.localeCompare(b.start));
   assert.equal(visits.length,2);
   const [ed,stay] = visits;
-  assert.deepEqual([ed.kind,ed.start,ed.end],['Emergency','2023-05-15T09:20:00-07:00','2023-05-15T12:05:00-07:00']);
-  assert.deepEqual([stay.kind,stay.start,stay.end],['Admission',ed.end,'2023-05-17T14:20:00-07:00']);
+  assert.deepEqual([ed.kind,ed.start,ed.end],['Emergency','2025-04-14T09:53:00-06:00','2025-04-14T11:46:00-06:00']);
+  assert.deepEqual([stay.kind,stay.start,stay.end],['Admission',ed.end,'2025-04-16T13:08:00-06:00']);
   assert.notEqual(ed.id,stay.id);
   assert.ok(ed.episodeId && ed.episodeId===stay.episodeId);
   assert.equal(data.ledger.encounters.filter(e=>e.episodeId===stay.episodeId).length,2);
@@ -58,49 +58,71 @@ function handoff(data,groups,example) {
   const hospital = test=>groups.find(g=>g.test===test && g.rows[0].source==='Hospital lab');
   assert.equal(example.measurement,hospital('Sodium'));
   const sodium = example.measurement.rows;
-  assert.deepEqual(Array.from(sodium,r=>[r.date,r.time,r.value,r.flag]),[
-    ['2023-05-15','12:16:00-07:00','132','L'],
-    ['2023-05-15','19:42:00-07:00','135',''],
-    ['2023-05-16','06:28:00-07:00','138','']
+  assert.deepEqual(Array.from(sodium,r=>[r.date,r.time,r.value,r.flag,r._visit]),[
+    ['2025-04-14','10:36:00-06:00','131','L',ed.id],
+    ['2025-04-14','13:42:00-06:00','133','L',stay.id],
+    ['2025-04-14','21:08:00-06:00','135','',stay.id],
+    ['2025-04-15','07:13:00-06:00','136','',stay.id],
+    ['2025-04-16','07:54:00-06:00','138','',stay.id]
   ]);
-  assert.ok(sodium.every(r=>r._visit===stay.id && r.unit==='mmol/L' && r.low==='135' && r.high==='145'));
+  assert.ok(sodium.every(r=>r.unit==='mmol/L' && r.low==='135' && r.high==='145'));
   assert.equal(new Set(sodium.map(r=>r.panel)).size,2);
   const comparison = Episodes.compare(visits,sodium);
   const [door,ward] = comparison.events;
-  assert.deepEqual([comparison.distinct,comparison.shared],[3,3]);
-  assert.equal(door.during.rows.length,0);
-  assert.equal(door.after.first,sodium[0]);
-  assert.deepEqual([ward.during.exact,ward.linked.exact,ward.linked.delta],[3,3,'+6']);
-  assert.equal(Episodes.hours(sodium[0],ed.end),11/60);
-  assert.equal(Episodes.hours(sodium[0],stay.start),11/60);
+  assert.deepEqual([comparison.distinct,comparison.shared],[5,5]);
+  assert.deepEqual([door.during.exact,door.linked.exact,door.linked.delta],[1,1,null]);
+  assert.equal(door.during.first,sodium[0]);
+  assert.equal(door.after.first,sodium[1]);
+  assert.equal(ward.before.first,sodium[0]);
+  assert.deepEqual([ward.during.exact,ward.linked.exact,ward.linked.delta],[4,4,'+5']);
+  assert.equal(Episodes.hours(sodium[0],stay.start),-70/60);
+  assert.equal(Episodes.hours(sodium[1],ed.end),116/60);
+  assert.equal(Episodes.hours(sodium[1],stay.start),116/60);
   const lines = exported(comparison,true);
-  assert.equal(lines.length,6);
-  assert.equal(new Set(lines.map(r=>r.result)).size,3);
+  assert.equal(lines.length,10);
+  assert.equal(new Set(lines.map(r=>r.result)).size,5);
   assert.equal(new Set(lines.map(r=>r.episode)).size,1);
-  assert.ok(lines.every(r=>r.episode && r.windows==='2' && (r.kind==='Emergency'
-    ? r.phase==='after' && r.relationship==='elsewhere'
-    : r.phase==='during' && r.relationship==='here' && r.phase_change==='+6')));
+  assert.ok(lines.every(r=>r.episode && r.windows==='2'));
+  const phases = lines.map(r=>[r.kind,r.phase,r.relationship,r.phase_change]);
+  assert.deepEqual(phases,[
+    ['Emergency','during','here',''],
+    ...Array(4).fill(['Emergency','after','elsewhere','+5']),
+    ['Admission','before','elsewhere',''],
+    ...Array(4).fill(['Admission','during','here','+5'])
+  ]);
 
-  // The evening draw is the next UTC date, but belongs in the May 15 median.
+  // The evening draw is the next UTC date, but belongs in the April 14 median.
   const metrics = Metrics.compute(data.rows);
-  const [first,evening,morning] = sodium.map(r=>metrics.get(r));
-  assert.deepEqual([evening.calendar.offset,evening.calendar.utc],['-07:00','2023-05-16T02:42:00Z']);
+  const [first,afternoon,evening,morning,last] = sodium.map(r=>metrics.get(r));
+  assert.deepEqual([evening.calendar.offset,evening.calendar.utc],['-06:00','2025-04-15T03:08:00Z']);
   assert.equal(first.daily,evening.daily);
-  assert.deepEqual([first.daily.n,first.daily.median,first.daily.mean],[2,133.5,133.5]);
+  assert.deepEqual([first.daily.n,first.daily.median,first.daily.mean],[3,133,133]);
   assert.equal(evening.previous,null);
+  assert.equal(afternoon.previousReading.elapsedHours,186/60);
   assert.equal(evening.previousReading.elapsedHours,446/60);
-  assert.equal(morning.previousReading.elapsedHours,646/60);
-  assert.equal(morning.previousReading.delta,3);
-  assert.deepEqual([morning.previous.date,morning.previous.value,morning.previous.delta],['2023-05-15',133.5,4.5]);
-  assert.deepEqual([morning.windows[30].n,morning.windows[30].median],[1,133.5]);
-  assert.deepEqual(Array.from(hospital('Potassium').rows,r=>[r.low,r.high]),[['3.5','5'],['',''],['','']]);
+  assert.equal(morning.previousReading.elapsedHours,605/60);
+  assert.equal(morning.previousReading.delta,1);
+  assert.deepEqual([morning.previous.date,morning.previous.value,morning.previous.delta],['2025-04-14',133,3]);
+  assert.deepEqual([morning.windows[30].n,morning.windows[30].median],[1,133]);
+  assert.deepEqual([last.windows[30].n,last.windows[30].median],[2,134.5]);
+  assert.deepEqual(Array.from(hospital('Potassium').rows,r=>[r.value,r.low,r.high]),[
+    ['3.2','3.5','5.1'],['3.4','',''],['3.7','',''],['3.9','',''],['4.1','','']
+  ]);
 
   // A documented link is evidence of association only. Never invent a collection time.
-  const crp = hospital('C-reactive protein').rows;
+  const protein = hospital('C-reactive protein').rows;
+  assert.deepEqual(Array.from(protein,r=>[r.date,r.value]),[
+    ['2025-04-14','17.6'],['2025-04-15','11.8'],['2025-04-16','5.9']
+  ]);
+  const crp = protein.filter(r=>r.date===ed.date);
   assert.equal(crp.length,1);
   const [report] = crp;
-  assert.deepEqual([report.date,report.time,report.value,report.unit,report._visit],['2023-05-15','','28','mg/L',stay.id]);
+  assert.deepEqual([report.date,report.time,report.value,report.unit,report._visit],['2025-04-14','','17.6','mg/L',stay.id]);
   assert.equal(Episodes.hours(report,stay.start),null);
+  const inpatient = Episodes.compare(visits,protein).events[1];
+  assert.deepEqual([...inpatient.uncertain],[report]);
+  assert.equal(inpatient.linked.first,protein[1]);
+  assert.deepEqual([inpatient.during.exact,inpatient.linked.exact,inpatient.linked.delta],[2,2,'-5.9']);
   const uncertain = Episodes.compare(visits,crp);
   assert.deepEqual([uncertain.distinct,uncertain.shared],[1,1]);
   for (const event of uncertain.events) {
@@ -118,9 +140,9 @@ function handoff(data,groups,example) {
 
 const counts = {
   // Current observations, coded, labs with both limits, one-sided limits, explicit high and low flags.
-  gut:[2652,390,636,28,100,62],
-  move:[2360,51,27,0,14,17],
-  heart:[2346,57,47,0,21,6]
+  gut:[3080,468,311,49,12,8],
+  move:[2129,57,41,0,4,7],
+  heart:[2341,45,32,0,9,4]
 };
 assert.deepEqual(Array.from(app.profiles,p=>p.key),Object.keys(counts));
 for (const profile of app.profiles) {
@@ -154,9 +176,9 @@ for (const profile of app.profiles) {
     }
     const metrics = Metrics.compute(rows);
     const unflagged = rows.filter(r=>!r.flag && ['above','below'].includes(metrics.get(r).reference.side));
-    assert.equal(unflagged.filter(r=>r.test==='Platelets').length,4);
+    assert.deepEqual(Array.from(unflagged.filter(r=>r.test==='Platelets'),r=>r.date),['2025-04-24','2025-05-02']);
     assert.ok(unflagged.every(r=>Trends.flag(r)==='unclassified'));
-    assert.ok(unflagged.some(r=>r.date==='2023-11-13' && r.test==='Glucose' && r.value==='148'));
+    assert.ok(unflagged.some(r=>r.date==='2025-04-21' && r.test==='Glucose' && r.value==='163'));
   }
   assert.ok(JSON.stringify(data)===before,'Comparisons or searches changed the fictional record');
 }

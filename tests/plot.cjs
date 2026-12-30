@@ -363,8 +363,8 @@ assert.match(root.textContent,/Check unit code other/);
 // Boundaries apply within each original series, independently of marker
 // visibility, display layout, reference position and source order.
 for(const [start,disruption,end,lo,hi,topic,duration] of [
-  ['2023-06-13','2023-11-13','2024-05-13','172','114','Valve replacement',335],
-  ['2022-02-08','2022-03-08','2022-09-08','56','41','Leg surgery',212]
+  ['2023-10-19','2024-02-07','2024-07-07','16','7','Example procedure',262],
+  ['2021-08-03','2021-09-11','2021-12-24','9','6','Example operation',143]
 ]){
   const episode = {kind:'Episode',id:'test-stay',date:disruption,topic};
   const intervention = {kind:'Treatment',visitId:episode.id,date:disruption};

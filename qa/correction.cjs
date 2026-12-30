@@ -5,7 +5,7 @@ const assert = require('node:assert/strict'), fs = require('node:fs'), vm = requ
 const {execFileSync} = require('node:child_process'), web = require('node:crypto').webcrypto;
 const {screen} = require('./workflow.cjs');
 const html = execFileSync('python3', ['-B','-c','import sys;sys.path.insert(0,"scripts");import build;sys.stdout.buffer.write(build.render())'],
-  {encoding:'utf8',maxBuffer:20e6});
+  {encoding:'utf8',maxBuffer:100e6});
 const code = ['import','catalog','dimensions','vault','ledger'].map(n=>fs.readFileSync('src/'+n+'.js','utf8')).join('\n;\n');
 const {Intake, Vault, Ledger, Dimensions} = vm.runInNewContext(code+'\n;({Intake,Vault,Ledger,Dimensions})',
   {crypto:web,TextEncoder,TextDecoder,atob,btoa},{codeGeneration:{strings:false,wasm:false}});
@@ -30,7 +30,7 @@ const field=label=>one('input,textarea,select',all('label.field').find(l=>l.firs
 const set=(label,value)=>field(label).value=value;
 const key=web.randomUUID();
 const open=async(text,password=key)=>{
-  click('Open encrypted file',d);
+  click('Open a saved dashboard',d);
   setFile(text);
   one('input[type=password]').value=password;
   click('Unlock');

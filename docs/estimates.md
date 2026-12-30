@@ -20,7 +20,7 @@ The table keeps each eligible draw and counts distinct days separately. It shows
 
 The menus require recognized whole labels, exact positive results, the specified units and a named source. Qualified, missing and qualitative results, entries with conflicting code systems or unit codes and the generic FHIR source are excluded. A label match is only a way to find potential inputs. Confirm the identity of each measurement on its report.
 
-The viewer rejects a conflicting label when the supplied coding system identifies LOINC and the code is one of the [six listed laboratory identifiers](../THIRD_PARTY_NOTICES.md#loinc). This narrow check does not verify the source report. Other codes, bare identifiers and label-only results can still appear as unverified candidates. Never infer a code from a familiar label.
+Coded calculator inputs need a recognized identifier that agrees with the expected measurement. A bare or unfamiliar code cannot qualify. An uncoded reading must still pass label, unit, status and context checks. Verify the original report before using an estimate.
 
 For FHIR results, the recorded time describes observation. Confirm the actual draw on the original report. A separately recorded specimen timestamp that differs from the observation timestamp excludes the row from these calculations, even if different representations describe the same instant. Multiple serum inputs must match on any additional observation and collection timestamps and body site. Missing detail on only one input prevents combining them.
 

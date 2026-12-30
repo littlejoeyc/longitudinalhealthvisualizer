@@ -15,7 +15,7 @@
 *.html
 !src/index.html
 # Only reproducible, empty starter files. Never add a saved dashboard.
-!/offline/LongitudinalHealthVisualizer-v0.2.0-preview.14.html
+!/offline/LongitudinalHealthVisualizer-v1.0.0-rc.4.html
 !/offline/START-HERE.html
 !examples/synthetic/example.csv
 !examples/synthetic/observation.json
@@ -38,12 +38,6 @@ build/
 !resources/portals.json
 
 # Only these reviewed fictional tables and public HTML files belong in the gallery.
-!/gallery/anchors/gut-notes.csv
-!/gallery/anchors/gut-results.csv
-!/gallery/anchors/heart-notes.csv
-!/gallery/anchors/heart-results.csv
-!/gallery/anchors/move-notes.csv
-!/gallery/anchors/move-results.csv
 !/gallery/data/coverage.json
 !/gallery/data/gut-encounters.csv
 !/gallery/data/gut-history.csv
@@ -57,3 +51,7 @@ build/
 !/gallery/data/move-history.csv
 !/gallery/data/move-notes.csv
 !/gallery/data/move-results.csv
+
+# Pinned public compressed references, never an imported chart
+!/resources/clinical.json
+!/resources/enrichment-inputs.json

@@ -24,6 +24,7 @@ const Estimates = (() => {
       && Intake.calendar(row.date) && ['final','corrected'].includes(row.status)
       && (!m.collected || m.collected === (m.effective || row.date + 'T' + row.time))
       && !m.qualitative && !Dimensions.coding(row,m).conflict
+      && (!row.code || Dimensions.coding(row,m).expected===label)
       && (!m.unitCode || m.unitCode === unit) && row.unit === unit
       && /^\+?(?:\d+(?:\.\d+)?|\.\d+)$/.test(row.value) && +row.value > 0
       && Catalog.lookup(row)?.aliases[0] === label
@@ -55,6 +56,7 @@ const Estimates = (() => {
         const a = metaFor(first), b = metaFor(row);
         requireInput(first.source === row.source && first.time === row.time &&
           first.specimen === row.specimen && (a.issuer || '') === (b.issuer || '') &&
+          !/^unresolved-/.test(a.accession||'') &&
           ['accession','collected','effective','bodySite'].every(k => (a[k] || '') === (b[k] || '')) &&
           (a.accession || (row.panel && first.panel === row.panel)),
         'Use one serum collection with the same lab, timing details, body site, specimen and accession or matching named panel.');
@@ -255,7 +257,7 @@ const Estimates = (() => {
         const [label, unit] = inputs[k];
         const options = rows.map((r,i)=>({r,i,m:source(r)})).filter(o=>eligible(k,o.r,o.m))
           .sort((a,b)=>when(b.r).localeCompare(when(a.r))).map(({r,i,m})=>[String(i),join([
-            when(r), r.test, r.value+' '+r.unit, r.source, r.panel, r.code, m.method, m.accession, m.collected && 'Collected '+m.collected, m.effective && 'Observed '+m.effective, m.bodySite, m.id,
+            when(r), r.test, r.value+' '+r.unit, r.source, r.panel, r.code, m.method, /^unresolved-/.test(m.accession||'')?'Unverified panel ID':m.accession, m.collected && 'Collected '+m.collected, m.effective && 'Observed '+m.effective, m.bodySite, m.id,
             !Dimensions.knownLabel(r,m) && 'Test identity unverified'
           ])]);
         if (!options.length) absent.push(label+' ('+unit+')');
@@ -307,5 +309,5 @@ const Estimates = (() => {
       line('Work from original reports. Results here are temporary. They stay separate from reported values and do not determine a diagnosis, treatment or dose.'),
       field('Calculation',menu),pane);
   }
-  return Object.freeze({version,calculate,target,view});
+  return Object.freeze({calculate,target,view});
 })();

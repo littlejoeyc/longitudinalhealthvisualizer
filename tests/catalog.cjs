@@ -12,7 +12,7 @@ assert.deepEqual([...Catalog.available(rows)], ['Kidney function', 'Electrolytes
   'Blood counts & iron', 'Bone & minerals', 'Growth & pressure']);
 assert.deepEqual([...Catalog.available([])], []);
 assert.deepEqual([...Catalog.available([...rows, ...rows])], [...Catalog.available(rows)]);
-const all = Catalog.examples.map(test => ({test}));
+const all = Catalog.examples.map(test => ({test,unit:test==='eGFR'?'mL/min/1.73m2':''}));
 // A therapy duration can carry the same local abbreviation as a clotting test.
 for (const row of [
   {test:'PT', unit:'min', panel:'Physical therapy duration'},
@@ -79,12 +79,14 @@ assert.equal(JSON.stringify(draws), before);
 
 const index = JSON.parse(read('resources/index.json'));
 assert.equal(index.schema, 1);
-for (const field of ['automaticNetworkAccess', 'patientDerivedQueries', 'assignCodes', 'bundleTerminology'])
+for (const field of ['automaticNetworkAccess', 'patientDerivedQueries', 'assignCodes'])
   assert.equal(index.policy[field], false);
+assert.equal(index.policy.bundleTerminology,true);
+assert.deepEqual(index.policy.includedTerminology,['rxnorm-current-prescribable-names-20261207','loinc-laboratory-2.83','conditions-20261219','clinical-20261219']);
 for (const link of Object.values(index.local)) assert.ok(fs.existsSync('resources/' + link));
 const modes = {'fhir-observation': 'subset', 'fhir-bundle': 'subset', ccda: 'local-subset', xdm: 'local-subset',
-  'hl7-v2': 'local-subset', smart: 'future', loinc: 'preserve', ucum: 'literal-check',
-  'icd-10-cm': 'reference', 'icd-11': 'reference', 'snomed-ct': 'reference', rxnorm: 'reference', dailymed: 'reference',
+  'hl7-v2': 'local-subset', smart: 'future', loinc: 'subset', ucum: 'literal-check',
+  'icd-10-cm': 'subset', 'icd-11': 'reference', 'snomed-ct': 'local-subset', rxnorm: 'subset', dailymed: 'reference',
   'ckid-u25': 'method-reference', medlineplus: 'reference'};
 assert.equal(index.resources.length, Object.keys(modes).length);
 assert.deepEqual(Object.fromEntries(index.resources.map(r => [r.id, r.support])), modes);

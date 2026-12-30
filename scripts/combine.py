@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: 0BSD
 """Compose explicitly checked packages locally. Never infer shared identity."""
-import argparse
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -151,6 +150,7 @@ def combine(manifest, output, *, confirm=False):
         issuer = label(approved['issuer'], 256)
         comparable = unicodedata.normalize('NFKC', issuer).casefold().rstrip('/')
         require(comparable and not comparable.startswith('combined:') and comparable not in issuers)
+        require(comparable.removesuffix('-v2') not in ('fiction-gut', 'fiction-move', 'fiction-heart'))
         issuers.add(comparable)
         patient = label(approved['patient'], 80)
         require(not patient.casefold().startswith(('local/', 'patient/fiction-', 'patient/demo')))
@@ -174,7 +174,7 @@ def combine(manifest, output, *, confirm=False):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = prepare.PrivateParser(description=__doc__, allow_abbrev=False)
     parser.add_argument('--manifest', type=Path, required=True)
     parser.add_argument('--out', type=Path, required=True)
     parser.add_argument('--confirm-same-person', action='store_true',

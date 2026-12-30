@@ -1,10 +1,12 @@
 # How a report becomes a timeline
 
-**Local preview v0.2.0-preview.14**
+**Local preview v1.0.0-rc.4**
 
 The viewer links each current result to available source details, visit information and search labels. It can calculate comparisons for the selected series as needed. A source flag comes from the report. A specialty label helps find a test. A difference between readings describes a change without explaining its cause.
 
 Request **Export all results** to prepare an unencrypted analysis CSV across all dates. The standard export has 158 fields. Fictional practice packages add a marker. The export omits historical versions and standalone notes. Keep your encrypted dashboard for recovery.
+
+See [Record review](enrichment-review.md) for coverage, terminology, clinical contacts and note evidence. These private navigation labels do not change the analysis CSV.
 
 ## Follow one observation
 

@@ -52,7 +52,7 @@ async function upgradeOriginal() {
   // Use the offline bundle with only rendering and user interaction detached.
   const build = spawnSync('python3',['-B','-c',
     'import sys;sys.path.insert(0,"scripts");import build;sys.stdout.buffer.write(build.render())'],
-    {cwd:root,encoding:'utf8',maxBuffer:3000000});
+    {cwd:root,encoding:'utf8',maxBuffer:100000000});
   assert.equal(build.status,0);
   const script = build.stdout.split('<script>')[1].split('</script>')[0];
   const attach = script.lastIndexOf("  if (typeof Practice !== 'undefined') {");
@@ -92,13 +92,15 @@ async function upgradeOriginal() {
 async function gallery(dir) {
   if (!fs.existsSync(path.join(root,'gallery'))) return;
   const cases = [
-    ['gut', 2652, 2567, 2652, 130, 227, 12, 'Infusion'],
-    ['move', 2360, 2195, 2321, 146, 246, 13, 'School meeting'],
-    ['heart', 2346, 2130, 2346, 123, 227, 9, 'Well visit']
+    ['gut', 3080, 2857, 3080, 201, 234, 10, 'School meeting'],
+    ['move', 2129, 2071, 2109, 109, 145, 10, 'School meeting'],
+    ['heart', 2341, 2171, 2341, 120, 185, 10, 'Well visit']
   ];
   for (const [id,total,labs,links,visits,notes,reviews,special] of cases) {
     const latest = convert(dir,id,['--demo',id]);
     assert.equal(latest.practice,true);
+    assert.equal(latest.patient,'Patient/Fiction-'+id+'-v2');
+    assert.equal(latest.issuer,'fiction-'+id+'-v2');
     let record = empty(), earlier;
     if (id === 'gut') {
       earlier = convert(dir,'before',['--demo',id,'--before-correction']);
@@ -109,7 +111,7 @@ async function gallery(dir) {
       record = await roundtrip(Ledger.apply(record,earlier),earlier);
       assert.equal(record.ledger.practice,true);
       const plan = Ledger.preview(record,latest);
-      assert.equal(plan.entries.filter(e=>e.kind==='duplicate').length,2878);
+      assert.equal(plan.entries.filter(e=>e.kind==='duplicate').length,total+notes-1);
       const conflicts = plan.entries.filter(e=>e.kind==='conflict');
       assert.equal(conflicts.length,1);
       assert.equal(conflicts[0].row.status,'corrected');
@@ -144,11 +146,13 @@ async function gallery(dir) {
       assert.equal(Ledger.preview(saved,earlier).entries.filter(e=>e.kind==='stale').length,1);
       assert.equal(saved.history[0].status,'missing');
       assert.equal(saved.history[0].value,'');
-      assert.match(saved.history[0].note,/11\.3/);
+      assert.match(saved.history[0].note,/12\.7 g\/dL/);
       const source=Ledger.meta(saved,saved.history[0]).id;
       const active=saved.rows.filter(row=>Ledger.meta(saved,row).id===source);
       assert.equal(active.length,1);
-      assert.equal(active[0].value,'10.3');
+      assert.equal(active[0].value,'11.7');
+      assert.equal(active[0].date,'2022-09-21');
+      assert.equal(active[0].time,'15:24');
     }
     const kinds = new Map(latest.encounters.map(e=>[e.id,e.kind]));
     assert.ok(saved.ledger.encounters.every(e=>kinds.get(e.id)===e.kind));

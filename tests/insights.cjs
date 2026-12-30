@@ -51,7 +51,7 @@ assert.equal(data.rows[4].unit,'');
 // Renaming a download or changing only the quoting does not change the guidance.
 assert.throws(()=>Intake.csv(exported),/Too many columns/);
 for(const file of [exported,'\uFEFF'+exported,exported.slice(0,4096),exported.split('\r\n')[0].replace(/"/g,'')]) {
-  assert.throws(()=>Insights.checkCsvHeader(file),/analysis CSV.*Open encrypted file.*Export for re-import/);
+  assert.throws(()=>Insights.checkCsvHeader(file),/analysis CSV.*Open a saved dashboard.*Export for re-import/);
 }
 assert.doesNotThrow(()=>Insights.checkCsvHeader(Intake.template+exported));
 
@@ -85,7 +85,8 @@ assert.ok(Ledger.stage(mixed,received).every((e,i)=>e.kind==='duplicate' && e.in
 assert.equal(JSON.stringify(mixed),original);
 assert.throws(()=>Insights.resultsCsv(data),/Package results/);
 assert.throws(()=>Insights.resultsCsv({rows:[]}),/No basic results/);
-for(const patient of ['Patient/Demo','Patient/Fiction-gut'])
+for(const patient of ['Patient/Demo','Patient/Fiction-gut','Patient/Fiction-gut-v2',
+  'Patient/Fiction-move-v2','Patient/Fiction-heart-v2'])
   assert.throws(()=>Insights.resultsCsv({rows:[{...basic[0],patient}]}),/fictional/);
 assert.throws(()=>Insights.resultsCsv({...manual,ledger:{practice:true}}),/fictional/);
 assert.throws(()=>Insights.resultsCsv({rows:[basic[0],basic[0]]}),/repeated result/);

@@ -35,7 +35,7 @@ function collection() {
 
 async function run() {
   const html=execFileSync('python3',['-B','-c','import sys;sys.path.insert(0,"scripts");import build;sys.stdout.buffer.write(build.render())'],
-    {encoding:'utf8',maxBuffer:20e6});
+    {encoding:'utf8',maxBuffer:100e6});
   const {dom,dash,dialog,event,errors,requests,downloads,one,click,tab,moreWays,setFile,wait,submit,checkFiles,importRecords,downloadRecord,verifyAndLock}=
     screen(html,pathToFileURL('fictional.html').href,1200);
   const control=name=>one('[aria-label="'+name+'"]',dash);
@@ -222,7 +222,7 @@ async function run() {
     for (const item of [issuer,subject.reference,'Fictional preparation','Encounter/arrival',pass])
       assert(!(file.name+saved).includes(item));
     await verifyAndLock(file,pass);
-    click('Open encrypted file');setFile(saved);
+    click('Open a saved dashboard');setFile(saved);
     one('input[type=password]',dialog).value=pass;
     await submit('Unlock',()=>!dialog.open);
     checkLinks(true);checkPair(true);checkTreatment(true);

@@ -49,6 +49,21 @@ const Trends = (() => {
     return counts;
   }
 
+  // A date match cannot establish a link. Keep explicit visit context even
+  // outside the chart dates, but limit the nearby list to dated entries in view.
+  function reviewEvents(row, notes, range) {
+    const visit = row._visit ? notes.find(n => !n.review && n.id === row._visit &&
+      ['Visit','Episode'].includes(n.kind) && day(n.date)) : undefined;
+    const linked = [], nearby = [], draw = dayNumber(row.date);
+    for (const n of notes) {
+      if (n.review || n === visit) continue;
+      if (visit && n.visitId === visit.id) linked.push(n);
+      else if (day(n.date) && within(n,range) && Math.abs(dayNumber(n.date)-draw) <= 7) nearby.push(n);
+    }
+    const byDate = (a,b) => (a.date || '').localeCompare(b.date || '');
+    return {visit,linked:linked.sort(byDate),nearby:nearby.sort(byDate)};
+  }
+
   function observed(rows) {
     // The rows are validated by Intake. Keep the source precision on the labels.
     const exact = rows.filter(r => r.status !== 'missing' && !r._meta?.qualitative && !Dimensions.conflict(r) && r.value && !/^[<>]/.test(r.value));
@@ -94,6 +109,11 @@ const Trends = (() => {
     for (const g of all) {
       if (!categories.has(g.group)) categories.set(g.group, []);
       categories.get(g.group).push(g);
+      if(g.referenceLab){
+        include('LOINC class · '+g.referenceLab.category,g);
+        include('LOINC system · '+g.referenceLab.system,g);
+        if(g.referenceLab.method)include('LOINC method · '+g.referenceLab.method,g);
+      }
       for (const name of new Set(g.specialties || [])) include('Specialty · '+name,g);
       for (const source of new Set(g.rows.map(r=>r.source).filter(Boolean))) include('Source · '+source,g);
       for (const issuer of new Set(g.rows.map(r=>r._meta?.issuer).filter(Boolean))) include('Issuer · '+issuer,g);
@@ -249,7 +269,7 @@ const Trends = (() => {
         : s.group.startsWith('panel:') ? panels.get(s.group.slice(6)) : all;
       const matches = base.filter(g => (!s.filter || (s.filter === 'selected' ? chosen.has(g.key)
         : g.rows.some(r => s.filter === 'text' ? !!r._meta?.qualitative : s.filter === 'corrected' ? r.status === 'corrected' : flag(r) === s.filter)))
-        && (!terms.length || g.keywords.some(text => terms.every(t => text.includes(t)))));
+        && (!terms.length || g.keywords.some(text => terms.every(t => text.includes(t)||g.labTerms?.includes(t)))));
       const before = tests.scrollTop;
       choicesStatus.textContent = matches.length + ' of ' + all.length + ' · ' + chosen.size + ' selected';
       const items = matches.slice(0, limit).map((g, i) => {
@@ -388,6 +408,115 @@ const Trends = (() => {
 
     function details(g, rows) {
       x.modal(g.test, div('stack', line(description(g)), x.resultsTable([...rows].reverse())), true);
+    }
+
+    // Build this review on demand. A chart selection or sidebar search never
+    // narrows the set of current series in the chosen calendar window.
+    let discussing = false, reviewCache;
+    function rangeResults(range) {
+      if (same(reviewCache?.range,range)) return reviewCache;
+      const matches = [], skipped = [];
+      for (const group of all) {
+        const result = Metrics.rangeReview(visible(group.rows,range));
+        if (!result) continue;
+        if (result.qualifies) matches.push({group,result});
+        for (const row of result.skipped) skipped.push(row);
+      }
+      return reviewCache = {range:[...range],matches,skipped};
+    }
+    function pages(items, render, size = 6) {
+      const box = el('div', {class:'stack tr-pages', tabindex:'-1'});
+      function show(page) {
+        const start = page * size;
+        box.replaceChildren(...items.slice(start,start+size).map(render));
+        const nav = x.pager(page,items.length,size,next => { show(next); box.focus(); });
+        if (nav) box.append(nav);
+      }
+      show(0);
+      return box;
+    }
+    function drawEvents(row) {
+      const {visit,linked,nearby} = reviewEvents(row,x.data.notes,windowDates());
+      function event(n) {
+        const kind = n.kind === 'Order' ? 'Order' : n.source?.startsWith('MedicationRequest/') ? 'Medication request' : n.kind;
+        const heading = join([n.date || 'Date unclear',n.through && 'through ' + n.through,
+          kind,n.topic,n.specialty,n.author,n.status,n.source]);
+        return div('tr-record', button(heading, () => x.noteDetail(n), 'small tr-pick'),
+          line(n.text.slice(0,150)+(n.text.length>150?'…':'')),
+          x.check('Include note in visit summary',x.include(n,heading)));
+      }
+      x.modal('Visits and events',div('stack',
+        line(join([row.test,x.when(row),x.valueOf(row),row.source,row._meta?.issuer])),
+        line('An order or request alone cannot show that care was given. Timing cannot show cause or establish whether follow-up happened.'),
+        title('Linked visit or episode','h3'), visit ? event(visit) : line('No confirmed link shown for this draw.'),
+        !!linked.length && div('stack',line('Other records linked to that visit or episode, across all dates.'),pages(linked,event)),
+        title('Nearby by date only','h3'),
+        line('Other entries dated within 7 days before or after this draw, including the same day, in the selected period.'),
+        nearby.length ? pages(nearby,event) : line('No other dated entries in this window.')),true);
+    }
+    function rangeReading(row) {
+      const {side,reason} = Metrics.rangeStatus(row);
+      const limits = row.low || row.high ? 'Reported limits · ' + x.interval(row) + ' ' + row.unit : '';
+      const status = side === 'above' ? 'Above upper limit' : side === 'below' ? 'Below lower limit'
+        : side === 'within' ? 'In reported range' : 'Not assessed · ' + reason;
+      return div('tr-reading',
+        el('strong',{},join([x.when(row),x.valueOf(row),status])),
+        line(join([limits,row.status === 'corrected' && 'Corrected', 'Source flag · ' + (row.flag || 'None shown'),
+          row._meta?.interpretation && 'Source interpretation · ' + row._meta.interpretation])));
+    }
+    function drawEntry(row) {
+      const context = join([row.test,row.source,row.specimen,row.panel,row._meta?.bodySite,row._meta?.method,row._meta?.issuer]);
+      return div('tr-record',line(context),rangeReading(row),
+        div('row',button('Test details',() => x.detail(row),'small'),
+          button('Visits and events',() => drawEvents(row),'small'),
+          x.check('Include in visit summary',x.include(row,join([context,x.when(row),x.valueOf(row)])))));
+    }
+    function disclosure(caption, content) {
+      const body = div('stack');
+      let built = false;
+      return el('details',{ontoggle:e => {
+        if (e.target.open && !built) { body.append(content()); built = true; }
+      }},el('summary',{},caption),body);
+    }
+    function discussionCard({group,result}) {
+      const {dates,latest,rows,assessable} = result;
+      const trend = () => { discussing = false; choose([group],'discuss',true); };
+      return el('section',{class:'stack tr-discussion-card'},
+        div('row between',title(group.test,'h3'),button('See trend',trend,'small')),
+        line(description(group)),
+        el('strong',{},'Outside on ' + dates.length + ' of ' + assessable + ' assessable dates'),
+        line('First outside · ' + dates[0] + ' · Last outside · ' + dates.at(-1)),
+        dates.length > 2 && disclosure('All dates outside the range',() =>
+          pages(dates,d => el('span',{},d),12)),
+        line('Latest date in this period' + (latest.length > 1 ? ' · ' + count(latest.length,'result') : ''),'eyebrow'),
+        latest.length === 1 ? rangeReading(latest[0]) : pages(latest,rangeReading),
+        disclosure('Inspect all draws, events and visit selections (' + rows.length + ')',() =>
+          pages([...rows].reverse(),drawEntry)));
+    }
+    function discussion(range) {
+      function toggle() {
+        discussing = !discussing;
+        draw('discuss');
+      }
+      const bar = div('tr-discussion-bar row',
+        action('discuss','Results worth discussing',toggle,'small primary',{'aria-expanded':String(discussing)}),
+        el('strong',{},'Outside the reported range on two or more dates'),
+        discussing && button('Back to charts',toggle,'small'));
+      if (!discussing) return bar;
+      const {matches,skipped} = rangeResults(range);
+      const question = 'What follow-up has been done, and what should we check next?';
+      const key = 'discussion:follow-up';
+      return div('stack tr-discussion',bar,
+        el('strong',{role:'status'},join([matches.length + ' matching series',label(range),'All tests'])),
+        line('We check each draw against its own reported limits. An outside date counts once, even if a later result is in range. Two dates is a display filter and has no clinical meaning on its own.'),
+        el('details',{},el('summary',{},'How dates are counted'),
+          line('We keep different sources, tests, units, samples and methods separate. A date is assessable if at least one exact result can be classified. A single limit can show a crossing only. Source flags are separate.')),
+        matches.length ? pages(matches,discussionCard,4) : line('No series meets this filter. Check the dates and the available limits.'),
+        !!skipped.length && disclosure('Results not assessed (' + skipped.length + ')',() => pages(skipped,drawEntry)),
+        div('tr-record',x.check('Include this temporary visit question · ' + question,
+          input('checkbox',{checked:x.drafts.has(key),onchange:e => x.setDraft(key,e.target.checked ? question : '')})),
+          line('Temporary questions clear when you lock or close this page.'),
+          button('Prepare visit',() => x.go('visit'),'small')));
     }
     function card(g, i, rows, items) {
       const latest = rows.at(-1), matches = latest ? rows.filter(r => r.date === latest.date) : [];
@@ -558,6 +687,7 @@ const Trends = (() => {
             el('span', {}, join([items.length + ' selected', count(total.length, 'result'),
               count(notes.length, 'dated note')])), el('span', {}, label(range)))),
         datesBar(range, items),
+        discussion(range),
         div('tr-cards', items.map((g, i) => card(g, i, rows[i], items))),
         div('panel stack tr-stage', tools,
           s.beforeScatter && line('This example starts with two tests collected together. Switch charts to return to the original tests, or use Compare to change the selection.'),
@@ -583,5 +713,5 @@ const Trends = (() => {
     return root;
   }
 
-  return Object.freeze({ view, flag, flags, day });
+  return Object.freeze({ view, flag, flags, day, reviewEvents });
 })();

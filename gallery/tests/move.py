@@ -1,106 +1,115 @@
 # SPDX-License-Identifier: 0BSD
-"""Check the fictional chronology and provenance, without clinical cutoffs."""
-from collections import Counter
+"""Check the invented course and its navigation targets, never clinical limits."""
+from collections import Counter, defaultdict
+from datetime import date
+
+
+def _walking(c):
+    tests = defaultdict(list)
+    for row in c.rows:
+        if not row['_lab']:
+            tests[row['test']].append(row)
+    assisted = 'Walking speed with hands-on help'
+    assert c.focus == ['School route breaks', 'Walking speed', 'Leg pain days']
+    assert set(tests) == {*c.focus, assisted}
+
+    trips = tests['School route breaks']
+    assert len(trips) == 21
+    assert all(r['source'] == 'School team' and r['unit'] == 'breaks' and
+               date.fromisoformat(r['date']).weekday() < 5 for r in trips)
+    missed = {r['date']: r for r in trips if r['status'] == 'missing'}
+    assert set(missed) == {'2024-10-03', '2025-05-06'}
+    assert all(r['value'] == '' and 'Wheelchair' in r['note'] for r in missed.values())
+    assert [(r['date'], r['status']) for r in trips if r['value'] == '0'] == [('2026-10-15', 'final')]
+    assert [(r['date'], r['value']) for r in trips if r['_visit'] == 'move-107'] == [('2026-11-19', '1')]
+
+    walks = tests['Walking speed']
+    helped, = tests[assisted]
+    assert len(walks) == 16
+    assert (helped['date'], helped['value']) == ('2025-04-16', '37')
+    assert 'hands-on help' in helped['note']
+    assert all(r['date'] != helped['date'] and 'hands-on' not in r['note'] for r in walks)
+    assert all(r['source'] == 'Therapy team' and r['unit'] == 'cm/s' and
+               'walker' in r['note'] and r['_visit'] for r in walks + [helped])
+    assert [(r['date'], r['value']) for r in walks if r['_visit'] == 'move-126'] == [('2026-09-14', '68')]
+
+    # A coincident date on a family log must not create a visit link.
+    pain = tests['Leg pain days']
+    assert len(pain) == 20 and any(r['date'] == helped['date'] for r in pain)
+    assert all(not r['_visit'] and r['source'] == 'Family log' and r['unit'] == 'days / 7'
+               and 0 <= int(r['value']) <= 7 for r in pain)
+
+
+def _reports(c):
+    labs = [r for r in c.rows if r['_lab']]
+    early = [r for r in labs if r['_visit'] == 'move-1']
+    assert len(early) == 1757 and len(early) > .8 * len(labs)
+    assert all(r['source'] in ('Nursery lab', 'Nursery bedside') and not r['code'] for r in early)
+    assert len({r['date'] for r in early}) == 68
+    assert len({r['time'] for r in early if r['date'] == '2014-04-21'}) > 5
+    assert sum(r['flag'] == 'L' and r['test'] == 'Platelets' for r in early) == 5
+
+    later = [r for r in labs if r['_visit'] != 'move-1']
+    assert min(r['date'] for r in later) == '2023-01-23'
+    assert max(r['date'] for r in later) == '2026-10-26'
+    assert {r['source'] for r in later} == {'Clinic lab', 'Hospital lab'}
+    draws = defaultdict(dict)
+    for r in later:
+        if r['source'] == 'Hospital lab':
+            draws[(r['date'], r['time'], r['_visit'])][r['test']] = r
+    assert len(draws) == len({d for d, _, _ in draws}) == 8
+    crp = []
+    for (day, clock, visit), rows in sorted(draws.items()):
+        assert clock and rows['Hemoglobin']['unit'] == 'g/dL' and rows['Platelets']['unit'] == '10³/µL'
+        assert all(rows[key]['specimen'] == 'Blood' for key in ('Hemoglobin', 'Platelets'))
+        if visit == 'move-79':
+            assert 'C-reactive protein' not in rows
+            continue
+        reading = rows['C-reactive protein']
+        assert reading['specimen'] == 'Serum' and reading['unit'] == 'mg/L'
+        if visit == 'move-65':
+            assert {'Sodium', 'Potassium', 'Glucose', 'White blood cells'} <= rows.keys()
+            assert reading['flag'] == 'H'
+            crp.append((day, reading['value']))
+        else:
+            assert (visit, day, reading['value']) == ('move-68', '2023-02-09', '2.3')
+    assert crp == [('2023-01-23', '39.6'), ('2023-01-24', '78.2'),
+                   ('2023-01-25', '43.7'), ('2023-01-26', '19.4')]
+    assert sum(r['test'] == 'Hemoglobin' and r['flag'] == 'L' and r['_visit'] == 'move-79'
+               for r in later) == 2
+
+
+def _reviews(c):
+    reviews = [n for n in c.notes if 'review' in n]
+    assert Counter(n['review']['state'] for n in reviews) == {
+        'historical': 3, 'active': 3, 'inactive': 2, 'unclear': 2}
+    assert {n['review']['priority'] for n in reviews} == {'first', 'next', 'later'}
+    earlier = 0
+    for n in reviews:
+        review = n['review']
+        evidence = c.index[review['evidenceId']]
+        assert review['decision'] and review['monitoring']
+        assert evidence.get('visitId') in c.visits and review['name'].lower() in evidence['text'].lower()
+        assert evidence['revision'] == review['evidenceRevision'] and evidence['date'] <= n['date']
+        assert n['revision'] == review['reviewedRevision']
+        earlier += evidence['date'] < n['date']
+        if review['state'] in ('active', 'unclear'):
+            assert review['question'] and review['teenQuestion'] and review['question'] != review['teenQuestion']
+    assert earlier == 5
 
 
 def check(c):
-    rows, notes = c.rows, c.notes
-
-    def one(d, test, **criteria):
-        found = [r for r in rows if r['date']==d and r['test']==test
-                 and all(r[k]==v for k,v in criteria.items())]
-        assert len(found)==1, (d, test, criteria, len(found))
-        return found[0]
-
-    def values(dates, test, **criteria):
-        return [float(one(d,test,**criteria)['value']) for d in dates]
-
-    # Every supplied functional anchor keeps its date, reporter, unit and
-    # exact value. A separate series protects the single assisted test.
-    assist = 'Walking speed with hands-on help'
-    route = 'School route breaks'
-    pain = 'Leg pain days'
-    for old in c.anchors:
-        test = assist if old['Status']=='Hands-on help' else old['Measure']
-        r = one(old['Date'],test)
-        assert (r['source'],r['value'],r['unit'])==(old['Source'],old['Value'],old['Unit'])
-        assert not r['_lab']
-        assert (r['status']=='missing')==(old['Status']=='Wheelchair trip')
-        if test==pain:
-            assert not r['_visit'] and 0 <= int(r['value']) <= 7
-        elif test==route:
-            assert 'help' in r['note']
-            if r['value']:
-                assert '50 m' in r['note'] and 'walker' in r['note']
-            else:
-                assert 'Wheelchair trip' in r['note']
-    assert len([r for r in rows if r['test'] in (assist,route,pain,'Walking speed')])==len(c.anchors)
-    assert [r['date'] for r in rows if r['status']=='missing']==['2022-06-08','2022-09-08']
-    assert one('2016-03-08',pain)['value']=='0'
-    assert values(['2022-06-08'],assist)==[29]
-    assert not any(r['test']=='Walking speed' and r['date']=='2022-06-08' for r in rows)
-    dates = ['2022-02-08','2022-12-08','2023-03-08','2024-03-08']
-    assert values(dates,route)==[3,5,3,1]
-    assert values(dates,'Walking speed')==[56,49,57,73]
-    assert values(dates,pain)==[5,3,2,1]
-    assert c.focus[0]==route and c.stories[0]['visitId']==one(dates[-1],route)['_visit']
-    for day in dates:
-        assert one(day,route)['_visit']!=one(day,'Walking speed')['_visit']
-        assert not one(day,pain)['_visit']
-    for n in c.original_notes:
-        assert any(x['date']==n['Date'] and x.get('source')==n['Source'] and n['Note'] in x['text']
-                   for x in notes),n
-    approximate = [n for n in notes if len(n['date'])!=10]
-    assert len(approximate)==1 and approximate[0]['date']=='2021-09'
-    assert approximate[0]['kind']=='Family observation' and not approximate[0].get('visitId')
-    block = [v['date'] for v in c.visits.values()
-             if v['kind']=='Therapy' and '2023-02-01'<=v['date']<='2023-03-22']
-    assert sorted(block)==['2023-02-01','2023-02-08','2023-02-22','2023-03-01',
-                           '2023-03-08','2023-03-15','2023-03-22']
-    assert not any(r['date']=='2023-02-15' for r in rows)
-    assert not any(v['date']=='2023-02-15' for v in c.visits.values())
-    assert any(n['date']=='2023-02-15' and not n.get('visitId') and 'missed' in n['text'] for n in notes)
-
-    labs = [r for r in rows if r['_lab']]
-    assert all(r['time'] and r['specimen'] and r['status']=='final' and r['value'] for r in labs)
-    for r in labs:
-        stay = c.visits[r['_visit']]
-        assert stay['date']<=r['date']<=stay['end']
-        assert stay['kind'] not in {'Therapy','School meeting'}
-    for n in notes:
-        if n.get('visitId'):
-            v = c.visits[n['visitId']]
-            assert v['date']<=n['date']<=v['end']
-    # Verify the count disclosures in docs/move.md, including the years without tests.
-    assert Counter(r['date'][:4] for r in labs)=={'2011':1931,'2012':156,'2022':108}
-    before = [r for r in labs if r['date']<='2012-01-05']
-    assert len(before)==1958 and len({r['_visit'] for r in before})==1
-    assert len({(r['date'],r['time']) for r in before})==224
-    assert len({(r['date'],r['time']) for r in labs})==244
-    assert len([r for r in labs if '2012-05-17'<=r['date']<='2012-05-23'])==107
-    assert all(r['date']<='2012-09-14' or '2022-02-25'<=r['date']<='2022-05-23' for r in labs)
-    assert any(n['date']=='2012-12-13' and 'diagnosis of bilateral spastic cerebral palsy' in n['text'] for n in notes)
-    # The gas-only series and bedside chemistry are two parts of timed
-    # panels. Every adjunct has a matching gas and the same blood source.
-    times = {(r['date'],r['time'],r['specimen']) for r in before if r['test']=='pH'}
-    paired = Counter((r['date'],r['time'],r['specimen']) for r in before if r['source']=='Nursery analyzer')
-    assert set(paired).issubset(times) and set(paired.values())=={6}
-    assert len(times)==150 and len(paired)==103
-    assert sum(day<'2011-09-15' for day,*_ in times)>sum(day>'2011-11-01' for day,*_ in times)
-    assert len([r for r in before if r['test']=='pH' and r['date']=='2011-10-02'])==7
-    assert values(['2011-10-02','2011-10-03','2011-10-06'],'Platelets',time='05:20')==[143,89,157]
-    assert values(['2011-10-02','2011-10-03','2011-10-11'],'C-reactive protein')==[18,68,4]
-    assert values(['2012-05-17','2012-05-18','2012-05-20'],'C-reactive protein')==[62,76,24]
-    assert values(['2022-02-25','2022-03-09','2022-04-01','2022-05-23'],
-                  'Hemoglobin',panel='Complete blood count')==[12.9,8.5,10.9,12.5]
-    assert one('2022-03-09','Hemoglobin',time='15:46')['value']=='8.4'
-    assert c.visits[one('2022-03-09','Hemoglobin',time='15:46')['_visit']]['kind']=='Planned admission'
-    reviews = [(n['date'],n['review']) for n in notes if 'review' in n]
-    for d, r in reviews:
-        src = c.index[r['evidenceId']]
-        assert src['date']==d and src['kind'] in ('Treatment','Clinical note')
-        assert src['visitId'] in c.visits
-    assert sorted((d,r['state']) for d,r in reviews if r['name']=='Oral baclofen')==[
-        ('2020-10-08','historical'),('2020-11-12','historical'),('2020-12-10','inactive')]
-    assert {r['name']:r['state'] for d,r in reviews if d=='2025-08-21'}=={
-        'Acetaminophen':'active','Ibuprofen':'unclear'}
+    s = c.stats()
+    assert s['first'] == '2014-04-21' and s['last'] == '2026-12-07'
+    assert (s['labs'], s['other'], s['missing'], s['visits']) == (2071, 56, 2, 109)
+    assert not c.history and all(r['status'] in ('final', 'missing') for r in c.rows)
+    # These are the four visit links used by the movement shortcuts.
+    assert [story['visitId'] for story in c.stories] == ['move-107', 'move-126', 'move-79', 'move-65']
+    for record in c.rows + c.notes:
+        link = record.get('_visit') or record.get('visitId')
+        if link:
+            visit = c.visits[link]
+            assert visit['date'] <= record['date'] <= visit['end']
+    _walking(c)
+    _reports(c)
+    _reviews(c)

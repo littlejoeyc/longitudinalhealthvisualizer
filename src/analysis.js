@@ -18,8 +18,10 @@ const Analysis = (() => {
     ? labels.flatMap(t => t === 'Walking speed' ? [t, assisted] : [t]) : labels;
   function example(data, groups) {
     if (!data.ledger?.practice || !Ledger.practice(data)) return null;
-    const issuer = data.ledger.issuer, key = issuer.slice(8);
-    if (issuer !== 'fiction-' + key || data.patient !== 'Patient/Fiction-' + key) return null;
+    const issuer = data.ledger.issuer;
+    const match = /^fiction-(gut|move|heart)-v2$/.exec(issuer);
+    if (!match || data.patient !== 'Patient/Fiction-' + issuer.slice(8)) return null;
+    const key = match[1];
     function find(test, source, specimen, unit) {
       const hits = groups.filter(g => g.test === test && g.rows.some(r => r.source === source &&
         (r.specimen || '') === specimen && r.unit === unit && r._meta?.issuer === issuer && exact(r)));
@@ -35,30 +37,30 @@ const Analysis = (() => {
       const stool = find('Stool calprotectin','Clinic lab','Stool','µg/g');
       const hgb = find('Hemoglobin','Clinic lab','Blood','g/dL');
       // The story specifically describes potassium. The linked admission also
-      // shows three sodium measurements for the comparison across visits.
+      // shows five sodium measurements for the comparison across visits.
       return defaults(['Pain days','Stool calprotectin','C-reactive protein'], stool,
-        'gut-169', find('Sodium','Hospital lab','Serum','mmol/L'),
+        'gut-179', find('Sodium','Hospital lab','Serum','mmol/L'),
         [hgb, find('C-reactive protein','Clinic lab','Serum','mg/L')],
-        {'gut-95':stool, 'gut-92':hgb, 'gut-108':find('Pain days','Family log','','days / 7'),
-          'gut-169':find('Potassium','Hospital lab','Serum','mmol/L')});
+        {'gut-67':stool, 'gut-130':hgb, 'gut-159':find('Pain days','Family log','','days / 7'),
+          'gut-179':find('Potassium','Hospital lab','Serum','mmol/L')});
     }
     if (key === 'move') {
       const route = find('School route breaks','School team','','breaks');
       const speed = find('Walking speed','Therapy team','','cm/s');
       const hgb = find('Hemoglobin','Hospital lab','Blood','g/dL');
       return defaults(['School route breaks','Walking speed','Leg pain days'], route,
-        'move-48', find('C-reactive protein','Hospital lab','Serum','mg/L'),
+        'move-65', find('C-reactive protein','Hospital lab','Serum','mg/L'),
         [hgb, find('Platelets','Hospital lab','Blood','10³/µL')],
-        {'move-144':route, 'move-101':hgb, 'move-139':speed},
+        {'move-107':route, 'move-79':hgb, 'move-126':speed},
         {speed, assisted:find(assisted,'Therapy team','','cm/s')});
     }
     if (key === 'heart') {
       const uptake = find('Peak oxygen uptake','Center B','','% predicted');
       const volume = find('Right ventricle size','Center B','','mL/m²');
       return defaults(['Right ventricle size','Valve leakage','Peak oxygen uptake'], uptake,
-        'heart-182', find('C-reactive protein','Center B laboratory','Serum','mg/L'),
+        'heart-166', find('C-reactive protein','Center B laboratory','Serum','mg/L'),
         [volume, find('Valve leakage','Center B','','%')],
-        {'heart-141':uptake, 'heart-136':find('QRS duration','Center B','','ms'), 'heart-146':uptake});
+        {'heart-131':volume, 'heart-107':find('QRS duration','Center B','','ms'), 'heart-140':uptake});
     }
     return null;
   }

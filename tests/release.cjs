@@ -5,9 +5,10 @@ const vm = require('node:vm');
 const fs = require('node:fs');
 const path = require('node:path');
 const web = require('node:crypto').webcrypto;
+const {spawnSync} = require('node:child_process');
 const read = p => fs.readFileSync(p,'utf8');
 const prompt = read('PROMPT.txt').trim();
-const version = '0.2.0-preview.14';
+const version = '1.0.0-rc.4';
 for(const doc of ['START-HERE.md','README.md','docs/quick-start.md']){
  const s=read(doc);
  assert(s.includes('v'+version),doc);
@@ -18,13 +19,41 @@ for(const doc of ['START-HERE.md','README.md','docs/quick-start.md']){
    assert(s.split(/\s+/).length <= (doc==='README.md'?550:150));
  }
 }
+const welcome = 'Import your health data into a longitudinal health data visualizer.';
+const landing = read('src/index.html');
+assert(landing.includes('<h1>'+welcome+'</h1>'));
+assert(landing.includes('class="btn primary" data-action="guide">Get started</button>'));
+assert(landing.includes('data-action="open"') && landing.includes('Open a saved dashboard</button>'));
+assert(landing.includes('class="btn quiet small" data-action="new">Import medical records</button>'));
+assert(prompt.includes('v'+version));
+if(fs.existsSync('gallery')){
+ const home=read('gallery/src/gallery.js');
+ assert(home.includes(welcome) && home.includes('LongitudinalHealthVisualizer-v'+version+'.html'));
+ assert(home.includes('blob/main/START-HERE.md') && home.includes('Get started'));
+ assert.equal(read('gallery/shared/PROMPT.txt'),read('PROMPT.txt'));
+}
+// An invalid argument may contain a private path or label. Use only markers here.
+for(const args of [
+ ['prepare.py','--demo','demo-sentinel','--out','unused'],
+ ['combine.py','--manifest','unused','--out','unused','extra-sentinel']
+]){
+ const result=spawnSync('python3',['-B','scripts/'+args[0],...args.slice(1)],{encoding:'utf8'});
+ assert.equal(result.status,2);
+ assert.equal(result.stdout,'');
+ assert.equal(result.stderr.trim(),'Check the options with --help.');
+}
 const opening = '> We did our best to build something useful, and we hope it helps you. We share the code as is, without guarantees. Please decide whether it meets your needs. You are responsible for protecting your data. See the licenses and third-party notices.';
 assert.equal(read('README.md').split('\n\n')[1],opening);
 const filename = 'LongitudinalHealthVisualizer-v'+version+'.html';
 for(const doc of ['README.md','START-HERE.md']){
  const s=read(doc);
  assert(s.includes('(offline/'+filename+')') && s.includes('`'+filename+'`'));
- assert(s.includes('Download raw file') && s.includes('Guide me step by step'));
+ for (const label of ['Download raw file','Get started','Myself','Someone I help','Choose MyChart folder',
+     'Choose ZIP or XML files','Help me get my records','Yes, add these records','Save dashboard',
+     'Choose the file that you just downloaded.','Verify and view my results','Verify and lock',
+     'Open a saved dashboard','Add data','Results worth discussing']) {
+   assert(s.includes(label),doc+' lacks '+label);
+ }
  assert(s.includes('Export your records') && s.includes('Import the supported files') && s.includes('encrypts the imported data'));
  assert(s.includes('automatic backups') && s.includes('no password reset'));
 }
@@ -45,6 +74,7 @@ assert(read('README.md').includes('offline/START-HERE.html'));
 function walk(folder){
  for(const e of fs.readdirSync(folder,{withFileTypes:true})){
   if(e.name==='.git')continue;
+  assert(!e.isSymbolicLink(),'Expected a regular source tree');
   const file=path.join(folder,e.name);
   if(e.isDirectory())walk(file);
   else if(file.endsWith('.md')){
@@ -58,7 +88,7 @@ function walk(folder){
  }
 }
 walk('.');
-const pre = ['import','vault','catalog','care','ledger','withdraw','dimensions','metrics','insights'].map(s=>read('src/'+s+'.js')).join('\n;\n');
+const pre = ['enrich','import','vault','catalog','care','ledger','withdraw','dimensions','metrics','insights'].map(s=>read('src/'+s+'.js')).join('\n;\n');
 // Run real session transitions with the screen and download controls detached.
 const stub = {addEventListener(){},replaceChildren(){},hidden:true,open:false};
 const attach = '  for (const node of document.querySelectorAll(\'[data-action]\'))';

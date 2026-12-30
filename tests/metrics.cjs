@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: 0BSD
 'use strict';
 const assert = require('node:assert/strict'), fs = require('node:fs'), vm = require('node:vm');
-const sources = ['import','catalog','dimensions','metrics','insights'].map(n=>fs.readFileSync('src/'+n+'.js','utf8')).join('\n');
-const {Metrics,Intake,Insights} = vm.runInNewContext(sources+'\n;({Metrics,Intake,Insights})',{},
+const sources = ['import','catalog','dimensions','metrics','insights','trends'].map(n=>fs.readFileSync('src/'+n+'.js','utf8')).join('\n');
+const {Metrics,Intake,Insights,Trends} = vm.runInNewContext(sources+'\n;({Metrics,Intake,Insights,Trends})',{},
   {codeGeneration:{strings:false,wasm:false}});
 
 const date = i => new Date(Date.UTC(2024,0,1+i)).toISOString().slice(0,10);
@@ -238,3 +238,81 @@ const unordered=changes([west,east]);
 assert.match(unordered.page,/Earlier comparisons withheld/);
 assert.doesNotMatch(unordered.page,/Prior 90 days|0 dates? used/);
 assert.equal(Insights.flat(east,calculate([west,east])).prior_90d_n,null);
+
+// A report flag and an exception against the numeric limits are independent.
+// The date threshold survives a later in-range result, including a changed range.
+{
+  const limits = {low:'2',high:'6'};
+  const high = row(1,7,limits), repeat = row(1,1,{...limits,time:'12:00'});
+  const inside = row(1,3,{...limits,time:'13:00'});
+  const low = row(2,1,{...limits,status:'corrected'},{sourceStatus:'amended'});
+  const later = row(3,7,{low:'2',high:'7',flag:'H'});
+  const qualified = row(4,'<1',limits);
+  const unmeasured = row(5,7,{flag:'H'});
+  const sameDay = Metrics.rangeReview([high,repeat,inside]);
+  assert.equal(sameDay.assessable,1);
+  assert.equal(sameDay.qualifies,false);
+  assert.equal(sameDay.latest.length,3);
+  const rows = Object.freeze([later,low,inside,repeat,high]);
+  const result = Metrics.rangeReview(rows);
+  assert.equal(result.qualifies,true);
+  assert.equal(result.rows.length,5);
+  assert.equal(result.assessable,3);
+  assert.deepEqual(Array.from(result.dates),[date(1),date(2)]);
+  assert.equal(result.latest[0],later);
+  assert.equal(Metrics.rangeStatus(later).side,'within');
+  assert.equal(Metrics.rangeStatus(high).side,'above');
+  assert.equal(Metrics.rangeStatus(low).side,'below');
+  const partial = Metrics.rangeReview([low,later,qualified,unmeasured]);
+  assert.equal(partial.qualifies,false);
+  assert.equal(partial.assessable,2);
+  assert.equal(partial.skipped.length,2);
+  assert.equal(partial.latest[0],unmeasured);
+  for (const key of ['patient','source','test','specimen','unit','code'])
+    assert.equal(Metrics.rangeReview([high,row(2,8,{...limits,[key]:'Other'})]),null);
+  for (const key of ['issuer','method','system','bodySite','codeVersion','categoryCode'])
+    assert.equal(Metrics.rangeReview([high,row(2,8,limits,{[key]:'Other'})]),null);
+  for (const status of ['held','disputed','withdrawn','superseded','entered-in-error']) {
+    const filtered = Metrics.rangeReview([high,{...low,status},row(3,9,limits,{sourceStatus:status})]);
+    assert.equal(filtered.rows.length,1);
+    assert.equal(filtered.qualifies,false);
+    assert.equal(filtered.latest[0],high);
+  }
+  for (const invalid of [missing,qualified,unmeasured,row(0,8,limits,{unitCode:'other'}),
+    row(0,8,{...limits,source:'FHIR import'}),row(0,8,limits,{representation:'Integer'}),
+    {...high,high:'1'}, {...high,high:'unknown'}, {...high,date:'2024-02-30'}]) {
+    const check = Metrics.rangeStatus(invalid);
+    assert.equal(check.side,null);
+    assert.ok(check.reason);
+  }
+  assert.equal(Metrics.rangeStatus(row(0,0,{low:'0'})).side,null);
+  assert.equal(Metrics.rangeStatus(row(0,1,{high:'2'})).side,null);
+  assert.equal(Metrics.rangeStatus(row(0,'-.000000000001',{low:'0'})).side,'below');
+  assert.equal(Metrics.rangeStatus(row(0,2,{high:'1'})).side,'above');
+  assert.equal(Metrics.rangeStatus(row(0,2,limits)).side,'within');
+  assert.equal(Metrics.rangeStatus(row(0,6,limits)).side,'within');
+  assert.equal(Metrics.rangeReview([high,row(2,8,{...limits,source:'Sample lab'})]).qualifies,true);
+  console.log('Reported range review passed for tied draws, limits, exclusions, source boundaries and a later in-range result.');
+}
+
+// Confirmed visit links survive date filtering. An unrelated visit or order
+// on the very same day must stay in the date-only list.
+{
+  const visit = {kind:'Visit',id:'visit',date:date(0)};
+  const linked = {kind:'Order',visitId:'visit',date:date(21)};
+  const unrelated = {kind:'Visit',id:'other',date:date(10)};
+  const order = {kind:'Order',visitId:'other',date:date(10)};
+  const edge = {kind:'Clinical note',date:date(17)};
+  const notes = [visit,linked,unrelated,order,edge,{kind:'Visit',date:date(18)},
+    {kind:'Report',date:date(9)}, {kind:'Report',date:'2024-01'},
+    {kind:'Medication',review:{},visitId:'visit',date:date(10)}];
+  const window = [date(10),date(24)];
+  const context = Trends.reviewEvents({...a,date:date(10),_visit:visit.id},notes,window);
+  assert.equal(context.visit,visit);
+  assert.deepEqual(Array.from(context.linked),[linked]);
+  assert.deepEqual(Array.from(context.nearby),[unrelated,order,edge]);
+  const unlinked = Trends.reviewEvents({...a,date:date(10)},notes,window);
+  assert.equal(unlinked.visit,undefined);
+  assert.equal(unlinked.linked.length,0);
+  assert.deepEqual(Array.from(unlinked.nearby),[unrelated,order,edge]);
+}

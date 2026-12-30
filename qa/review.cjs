@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const {execFileSync} = require('node:child_process');
 const {JSDOM, VirtualConsole} = require('jsdom');
 const {webcrypto} = require('node:crypto');
-const html = execFileSync('python3',['-B','-c','import sys;sys.path.insert(0,"scripts");import build;sys.stdout.buffer.write(build.render())'],{encoding:'utf8',maxBuffer:20e6});
+const html = execFileSync('python3',['-B','-c','import sys;sys.path.insert(0,"scripts");import build;sys.stdout.buffer.write(build.render())'],{encoding:'utf8',maxBuffer:100e6});
 const instrument = `
   window.testReview = {Intake,Ledger,Vault,start,
     get data() {return data;},

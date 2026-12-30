@@ -2,27 +2,35 @@
 
 > We did our best to build something useful, and we hope it helps you. We share the code as is, without guarantees. Please decide whether it meets your needs. You are responsible for protecting your data. See the licenses and third-party notices.
 
-**[Read the step-by-step guide](START-HERE.md)** · [Get the blank template](offline/LongitudinalHealthVisualizer-v0.2.0-preview.14.html) · [Explore fictional examples](https://longitudinal-health-visualizer.pages.dev/)
+**[Read the step-by-step guide](START-HERE.md)** · [Get the blank template](offline/LongitudinalHealthVisualizer-v1.0.0-rc.4.html) · [LOINC notice](THIRD_PARTY_NOTICES.md#loinc) · [Explore fictional examples](https://longitudinal-health-visualizer.pages.dev/)
 
-Track lab results and other measurements over time. Compare values with the reference ranges on your reports. See when visits and treatments occurred.
+See how lab results change over time alongside visits and treatments.
 
-Start with a blank HTML template. Export your records from each provider’s electronic health record (EHR) system through its patient portal. Import the supported files into your dashboard. When you save, the dashboard encrypts the imported data with your password and writes it to a new HTML file. If AutoSave is on, later changes update that file. The viewer and the encrypted data share one HTML file that opens offline on your computer.
+The viewer works offline in a desktop browser. You can start with a MyChart download. No installation, GitHub account or AI assistant is required. The online gallery is read-only and uses fictional records. [See how to recreate the three sample histories](gallery/README.md#reproduce-the-examples).
 
 ## Download and open the blank viewer
 
-1. On a laptop or desktop, [open the template on GitHub](offline/LongitudinalHealthVisualizer-v0.2.0-preview.14.html). Select **Download raw file** [the down arrow near the upper right of the file panel]. No GitHub account or AI assistant is required.
-2. Find `LongitudinalHealthVisualizer-v0.2.0-preview.14.html` in your downloads. Double-click it or use **Open With** to open it in a full desktop browser.
-3. Select **Guide me step by step** near the top. Enter a name or alias for one person. A birth date is optional. Create a password privately and save a separate dashboard, even if you have no records yet.
-4. Verify the new file. If AutoSave is on, keep working in this tab. If verification locks the dashboard, close the template tab and open the new file. Use that dashboard for future updates.
-5. Follow the guide to export all available dates from each provider. Import supported files. Check the person, dates, units and a familiar result against the originals. Review omissions and save your changes.
+1. [Open the template on GitHub](offline/LongitudinalHealthVisualizer-v1.0.0-rc.4.html). Select **Download raw file**, the down arrow near the upper right of the file panel. Open `LongitudinalHealthVisualizer-v1.0.0-rc.4.html` from your downloads.
+2. Turn off screen sharing and remote control. Select **Get started**, then **Myself** or **Someone I help**. For an extracted MyChart download, select **Choose MyChart folder** and pick the whole export folder. For the original ZIP or clinical XML, select **Choose ZIP or XML files**.
+3. Check the person, hospital or clinic, dates, and any skipped or held entries against your originals. Stop if you are unsure. If everything matches, choose **Yes, add these records**. Your changes are in this tab until you save.
+4. Create a password privately and keep it separately. Choose **Save dashboard** for a manual download. The viewer encrypts the imported data with your password and saves it with the viewer in one HTML file.
+5. **Choose the file that you just downloaded.** Enter the password for that copy. Choose **Verify and view my results** to keep working or **Verify and lock** to finish. Keep the tab open if the check fails.
 
-## Explore the record
+Need records first? Select **Help me get my records**. Export your records from each provider’s patient portal. Import the supported files for one person at a time. Saving an empty dashboard is optional.
 
-In **Trends**, choose a test and a date range. Select a point to check its value and unit. Compare like measurements. A change after a treatment cannot establish its cause. Check medical questions with a clinician.
+## Read your results
+
+In **Trends**, open **Results worth discussing**. Check dates outside the reported range, including earlier readings when the latest is in range. Select a point to compare the value, unit and limits with the original. The two-date filter helps you find results to ask about. Ask your care team what they mean.
+
+Use [Record review](docs/enrichment-review.md) to check coverage, omitted reports and medication history. [Clinical findings and offline dictionaries](docs/clinical-reference.md) lets you look up codes locally.
+
+## Return to your dashboard
+
+Open your latest trusted HTML dashboard and unlock it. You can also select **Open a saved dashboard** in the blank viewer. Make a backup before **Add data**. Check the save status. Safari manual saves create new copies. Keep the previous verified copy until the new one opens.
 
 ## Protect every copy
 
-Check where your browser saves files. Synced folders and automatic backups can create extra copies. Keep your password separately. There is no password reset. Protect the original exports, unencrypted CSVs, visit summaries and printouts. Keep a verified backup before updates.
+Check where your browser saves files. Synced folders and automatic backups can create extra copies. Protect exports, unencrypted CSVs, visit summaries and printouts. There is no password reset.
 
 ## Copy this prompt for your AI
 
@@ -30,4 +38,6 @@ Check where your browser saves files. Synced folders and automatic backups can c
 
 ## Project
 
-v0.2.0-preview.14 · [Release notes](docs/preview.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [License](LICENSE) · [Third-party notices and LOINC terms](THIRD_PARTY_NOTICES.md)
+[V17 enrichment · download the 30 sources and reproduce the build](docs/rebuild-enrichment.md)
+
+v1.0.0-rc.4 · [Release notes](docs/preview.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [License](LICENSE) · [Third-party notices and LOINC terms](THIRD_PARTY_NOTICES.md)

@@ -1,7 +1,6 @@
-# Background reading for the original fictional examples
+# Background reading
 
-These links were used while designing the original short examples. The condition guides describe the expanded courses, treatment decisions, dates and limitations. No records, study tables or images from these sources are included.
-
+This reading list came from an earlier edition of the gallery. It remains available for context. The [current generators](../README.md#how-we-made-the-examples) create the three stories without reading those articles, old case tables or patient records.
 
 ### Crohn’s disease
 

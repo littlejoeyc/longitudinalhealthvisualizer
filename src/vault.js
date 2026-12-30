@@ -272,7 +272,7 @@ const Vault = (() => {
   function record(input) {
     const named = input && own(input, 'patient');
     fields(input, named ? ['rows', 'notes', 'history', 'patient'] : ['rows', 'notes', 'history'],
-      named ? ['focus','links','ledger','repairs','choices','agentLabels','exports','profile'] : []);
+      named ? ['focus','links','ledger','repairs','choices','agentLabels','exports','profile','enrichment'] : []);
     check(Array.isArray(input.history) && input.history.length <= 500000);
     const {rows, notes} = selection(input.rows, input.notes, own(input,'ledger'));
     const history = Array.from(input.history, row);
@@ -302,6 +302,7 @@ const Vault = (() => {
     const {patient} = input;
     check(patient === Intake.patient(patient) && (!rows.length || rows[0].patient === patient));
     const validated = {rows, notes, history, patient};
+    if (own(input,'enrichment'))validated.enrichment=Enrich.validate(input.enrichment);
     if (own(input,'profile')) {
       fields(input.profile,['name','birthDate','helping','aliasOnly']);
       const {name,birthDate,helping,aliasOnly}=input.profile;

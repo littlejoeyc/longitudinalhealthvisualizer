@@ -44,7 +44,8 @@ const Agent = (() => {
     // Permit their original spelling only for reading, never for display or reuse.
     const oldPT = legacy && key(a.test)==='pt' && a.evidence==='PT' &&
       !['urine','stool'].includes(specimen);
-    const entry = Catalog.lookup({test:oldPT ? 'Prothrombin time' : a.evidence,specimen,unit:row.unit});
+    const oldGFR=legacy&&key(a.test)==='egfr'&&a.evidence==='eGFR';
+    const entry = oldGFR?Catalog.lookup({test:'Estimated GFR'}):Catalog.lookup({test:oldPT ? 'Prothrombin time' : a.evidence,specimen,unit:row.unit});
     // A spelling that is already known must never move to a different concept.
     const known = Catalog.lookup(row);
     return !!entry && entry.aliases.includes(a.evidence) && entry.aliases[0]===a.label &&
@@ -125,7 +126,7 @@ const Agent = (() => {
   function fit() {
     const training = [], postings = new Map(), weights = new Map(), evidence = new Map();
     for (const label of Catalog.examples) {
-      const {aliases,group} = Catalog.lookup({test:label});
+      const {aliases,group} = Catalog.lookup({test:label,unit:label==='eGFR'?'mL/min/1.73m2':''});
       for (const alias of aliases) {
         const term=key(alias), sample=features(alias);
         if (!evidence.has(term)) evidence.set(term,new Set());
@@ -167,12 +168,14 @@ const Agent = (() => {
     };
   }
   let predict;
-  function suggest(data) {
+  function suggest(data,retained=[]) {
     if (!predict) predict=fit();
+    const existing=new Set(retained.map(address));
     const cache = new Map(), output = new Map();
     for (const row of data.rows) {
       const meta = Ledger.meta(data,row);
-      if (!meta.id) continue;
+      if (key(row.test)==='egfr'&&row.code)continue;
+      if (!meta.id || existing.has(source(row,meta))) continue;
       if (!cache.has(row.test)) cache.set(row.test,predict(row.test));
       const proposal = cache.get(row.test);
       if (!proposal) continue;

@@ -39,8 +39,7 @@ const Metrics = (() => {
   const compare = (a,b) => a < b ? -1 : a > b ? 1 : 0;
   const median = a => a.length ? (a[(a.length - 1) >> 1] + a[a.length >> 1]) / 2n : null;
 
-  function interval(row, x) {
-    const lo = fixed(row.low), hi = fixed(row.high);
+  function interval(row, x, lo = fixed(row.low), hi = fixed(row.high)) {
     const valid = lo !== null && hi !== null && hi >= lo;
     const width = valid ? hi - lo : null;
     const below = x !== null && lo !== null && x < lo;
@@ -241,6 +240,42 @@ const Metrics = (() => {
     }
   });
 
+  // Evaluate the limits carried by this very draw. A one-sided limit can
+  // establish an exception, but cannot establish a two-sided in-range result.
+  function rangeStatus(row) {
+    const meta = row._meta || {};
+    const {x,reason} = eligibleValue(row,meta,Intake.calendar(row.date));
+    const skip = reason => ({side:null,reason});
+    if (reason) return skip(reason);
+    if (meta.representation === 'Integer') return skip('No reported unit');
+    const lo = fixed(row.low), hi = fixed(row.high);
+    if ((row.low && lo === null) || (row.high && hi === null) || (lo !== null && hi !== null && hi < lo))
+      return skip('Check reported limits');
+    if (lo === null && hi === null) return skip('No reported limits');
+    const side = interval(row,x,lo,hi).side;
+    return side ? {side,reason:''} : skip('Only one limit reported and no crossing shown');
+  }
+
+  // Call with one group from the current results, never ledger history,
+  // withdrawals or unresolved versions. Keep every draw on tied dates.
+  function rangeReview(group) {
+    const rows = group.filter(r => ['final','corrected','missing'].includes(r.status) &&
+      (!r._meta?.sourceStatus || ['final','corrected','amended'].includes(r._meta.sourceStatus)));
+    if (!rows.length || !Dimensions.compatible(rows)) return null;
+    const measured = new Set(), outside = new Set(), skipped = [];
+    const latest = [];
+    for (const row of rows) {
+      if (latest.length && row.date > latest[0].date) latest.length = 0;
+      if (!latest.length || row.date === latest[0].date) latest.push(row);
+      const {side} = rangeStatus(row);
+      if (!side) { skipped.push(row); continue; }
+      measured.add(row.date);
+      if (side !== 'within') outside.add(row.date);
+    }
+    const dates = [...outside].sort();
+    return {rows, latest, skipped, dates, assessable:measured.size, qualifies:dates.length >= 2};
+  }
+
   function compute(rows, metaFor = r => r._meta) {
     const series = new Map(), output = new Map();
     const metadata = new Map(rows.map(row => [row, metaFor(row) || {}]));
@@ -266,5 +301,5 @@ const Metrics = (() => {
     for (const grouped of series.values()) compareDays(grouped);
     return output;
   }
-  return Object.freeze({compute, references, inputs, calendar, version, spans:Object.freeze(spans)});
+  return Object.freeze({compute, references, inputs, calendar, rangeStatus, rangeReview, version, spans:Object.freeze(spans)});
 })();

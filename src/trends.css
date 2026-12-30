@@ -40,6 +40,24 @@
 .tr-seg .btn[aria-pressed="true"]:hover { background: var(--deep); color: var(--pressed); }
 .tr-toolbar select { min-height: 2.55rem; padding-block: .42rem; font-size: .875rem; }
 .tr-toolbar [data-tr="compare"] { margin-left: auto; }
+.tr-discussion-bar {
+  background: var(--tint); color: var(--deep); border-radius: .72rem; padding: .55rem .8rem;
+  gap: .48rem .85rem; font-size: .875rem;
+}
+.tr-discussion-bar strong { flex: 1 1 15rem; }
+.tr-discussion, .tr-discussion-card, .tr-pages { gap: .6rem; min-width: 0; }
+.tr-discussion-card {
+  background: var(--surface); border: 1px solid var(--line); border-radius: .75rem;
+  padding: .9rem 1rem; gap: .35rem;
+}
+.tr-discussion summary { color: var(--deep); font-size: .92rem; }
+.tr-discussion .muted, .tr-record .muted { font-size: .875rem; }
+.tr-record, .tr-reading { display: grid; grid-template-columns: minmax(0,1fr); gap: .35rem; }
+.tr-record { padding-block: .6rem; border-top: 1px solid var(--line); justify-items: start; }
+.tr-record > .btn { max-width: 100%; }
+.tr-record, .tr-discussion-card { overflow-wrap: anywhere; }
+.tr-record strong, .tr-reading strong { font-size: .95rem; }
+.tr-pages { scroll-margin-top: 1rem; }
 .tr-cards { display: grid; gap: .75rem; grid-template-columns: repeat(auto-fit,minmax(min(100%,15rem),1fr)); align-items: start; }
 .tr-card { display: grid; grid-template-columns: minmax(0,1fr); gap: .22rem; padding: .8rem 1rem; }
 .tr-card-head { flex-wrap: nowrap; min-height: 2rem; }

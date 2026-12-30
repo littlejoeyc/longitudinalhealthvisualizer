@@ -1,17 +1,17 @@
 # Bring results, visits and notes into one record
 
-**v0.2.0-preview.14 · EHR files**
+**v1.0.0-rc.4 · EHR files**
 
 1. In the offline viewer, choose **Import medical records** → **EHR files**. To update a dashboard you created and trust, open the latest verified HTML file directly, unlock it privately, choose **Create Backup**, then **Add data** → **EHR files**.
 2. Select one or more [FHIR R4 JSON exports](fhir.md#coverage), prepared packages or [local agent handoffs](local-agent.md) for **one person**. The viewer checks them automatically and can combine [multiple providers](multi-source.md) in memory.
 3. At **Confirm source charts**, check the original charts and open record. Expand **Selected file names** to match file numbers. Import only one person’s records. If unsure, close the window. Enter the [requested dates](imports.md#import-all-available-history-then-update) only for complete selections. Confirm and choose **Import records**. If nothing changed, choose **Save export dates** if offered to record a request, or **Done** to leave the record unchanged.
 4. Check the save status, even if only dates changed. With **AutoSave on**, wait for the saved time. Otherwise [save and verify the file](privacy.md#save-a-copy-you-can-reopen) privately. Keep the earlier verified copy.
 
-The viewer checks source links and revisions automatically. **What is in these files?** counts entries in the exports, including repeats. Expand **Source notices and possible omissions** to see warnings. Use **Inspect changes and source evidence** for an optional search by source ID, test or date. You never need to choose between conflicting values.
+The viewer checks source links and revisions automatically. For XML, **What is in these files?** shows entries after matching repeats are combined. The document count excludes exact copies. Open **Review imported information** for category counts and **View excluded information** for reasons and sample locations. **Show technical details** lists the raw counters. Other formats may include repeats in these totals. Expand **Source notices and possible omissions** to see warnings. Use **Inspect changes and source evidence** for an optional search by source ID, test or date. You never need to choose between conflicting values.
 
 **Keep the originals and prepared JSON private.** The password protects the record inside the downloaded HTML. It leaves the original files and unencrypted agent handoffs unchanged. Store one person’s files per private folder outside the kit, hosted services and public repositories.
 
-**To use an earlier file or another viewer**, choose **Open encrypted file** in a trusted blank viewer. Select a dashboard or a data-only `.lhv`. The viewer reads just the encrypted record without executing the selected file’s code. Only open your own trusted HTML directly.
+**To use an earlier file or another viewer**, choose **Open a saved dashboard** in a trusted blank viewer. Select a dashboard or a data-only `.lhv`. The viewer reads just the encrypted record without executing the selected file’s code. Only open your own trusted HTML directly.
 
 ## Try the whole update with fiction first
 
@@ -22,10 +22,10 @@ python3 -B scripts/prepare.py --demo gut --before-correction --out ../gut-before
 python3 -B scripts/prepare.py --demo gut --out ../gut-after.json
 ```
 
-1. In the matching viewer, import `gut-before.json` using steps 1–3 above. Confirm the fictional chart. There are 2,652 results, including non-lab observations, and 227 clinical entries, including 130 visits. Two readings are missing. The July 2023 hemoglobin has an old number in a comment but no verified numeric field.
-2. Practice a manual save. In **Protect your record**, choose **Create a password for me** → **Show password**. Store the disposable password separately, including hyphens. Confirm and select **Use manual saving instead** if offered. Choose **Save dashboard**. Select the new `fictional-practice-record-` HTML download and enter the stored password. Choose **Verify and lock**. At **File verified**, note the filename and Copy ID before closing.
+1. In the matching viewer, import `gut-before.json` using steps 1–3 above. Confirm the fictional chart. There are 3,080 results, including non-lab observations, and 234 clinical entries, including 201 visits. Two readings are missing. The September 2022 hemoglobin has an old number in a comment but no verified numeric field.
+2. Practice a manual save. In the password step, choose **Create a password for me** → **Show password**. Store the disposable password separately, including hyphens. Confirm and select **Use manual saving instead** if offered. Choose **Save dashboard**. Select the new `fictional-practice-record-` HTML download and enter the stored password. Choose **Verify and lock**. Note the verified filename and Copy ID before closing.
 3. Open that file and choose **Unlock**. Back up the saved record, then choose **Add data** → **EHR files** and select `gut-after.json`. Confirm the fictional chart and choose **Import records**. The viewer applies the correction. Repeat the manual save and verification steps and reopen the new dashboard.
-4. Open **History** → **View prior result** to see the older comment. One missing reading remains. The total stays at 2,652. See the [worked example](gut-case.md).
+4. Open **History** → **View prior result** to see the older comment. One missing reading remains. The total stays at 3,080. See the [worked example](gut-case.md).
 5. Offer the same update again. Repeated entries stay unchanged. The earlier package cannot undo the correction.
 
 Start separate practice records for `move.json` and `heart.json`. From source, use `--demo move` or `--demo heart` with a fresh output path. Never mix fiction and personal files.

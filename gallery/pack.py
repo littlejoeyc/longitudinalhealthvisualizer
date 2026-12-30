@@ -9,11 +9,12 @@ for k in CASES:
     FILES.update([f'generator/{k}.py',f'docs/{k}.md',f'tests/{k}.py',f'src/{k}.svg'])
     for suffix in ['notes','results','history','encounters']:
         FILES.add(f'data/{k}-{suffix}.csv')
-        if suffix in ['notes','results']: FILES.add(f'anchors/{k}-{suffix}.csv')
 FILES.update(['src/gallery.js','src/gallery.css','shared/PROMPT.txt'])
 def digest(b):return hashlib.sha256(b).hexdigest()
 def reviewed():
     assert __debug__
+    if (ROOT/'anchors').exists() or (ROOT/'anchors').is_symlink():
+        raise ValueError('Retired sample tables must stay out of the gallery.')
     material={}
     for name in sorted(FILES):
         path=ROOT/name
@@ -23,22 +24,21 @@ def reviewed():
         assert not re.search(r'\x00|\b[\w.+-]+@[\w.-]+\.\w+|/(Users|home|private/tmp|var/folders)/|file://[a-z/]|-----BEGIN [A-Z ]{0,30}PRIVATE KEY-----|github_pat_[a-z0-9]{8}|[\u202a-\u202e]',text,re.I),name
         material[name]=raw
     coverage=json.loads(material['data/coverage.json'])
-    assert sum(k['labs'] for k in coverage.values())==6892
-    assert sum(k['visits'] for k in coverage.values())==398
+    assert sum(k['labs'] for k in coverage.values())==7099
+    assert sum(k['visits'] for k in coverage.values())==429
     return material
 def main():
     if not __debug__ or sys.argv[1:] not in (['--verify'], ['--refresh']):
         raise SystemExit('Use --verify or --refresh with assertions enabled.')
     files = reviewed()
-    for target in ('SHA256SUMS.txt', 'MANIFEST.sha256'):
-        body = ''.join(digest(files[n])+'  '+n+chr(10) for n in sorted(files)).encode()
-        path = ROOT / target
-        if sys.argv[1] == '--refresh':
-            if path.is_symlink():
-                raise ValueError('Refuse a linked inventory')
-            path.write_bytes(body)
-        elif path.read_bytes() != body:
-            raise ValueError('Review the fictional inventory before rebuilding')
-        files[target] = body
+    target = "MANIFEST.sha256"
+    body = ''.join(digest(files[n])+'  '+n+chr(10) for n in sorted(files)).encode()
+    path = ROOT / target
+    if sys.argv[1] == '--refresh':
+        if path.is_symlink():
+            raise ValueError('Refuse a linked inventory')
+        path.write_bytes(body)
+    elif path.read_bytes() != body:
+        raise ValueError('Review the fictional inventory before rebuilding')
 if __name__=='__main__':
     main()

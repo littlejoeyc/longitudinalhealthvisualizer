@@ -126,6 +126,8 @@ const {Agent,Ledger,PackageReview}=vm.runInNewContext(source+'\n;({Agent,Ledger,
             (dict(intake('Hgb'), notes=[None]), 'check-original'),
             (dict(intake('Hgb'), encounters=[{'id': 'unlinked'}]), 'check-original'),
             (dict(intake('Hgb'), practice=True), 'open-separately'),
+            (dict(intake('Hgb'), issuer='fiction-heart-v2'), 'open-separately'),
+            (dict(intake('Hgb'), issuer='FICTION-GUT-V2/'), 'open-separately'),
             (dict(intake('Hgb'), origins={}), 'open-separately'),
             (agent.enrich(intake('Hgb')), 'open-separately'),
             ({'format':'lhv-1'}, 'open-separately'),
@@ -391,8 +393,8 @@ const copy=o=>JSON.parse(JSON.stringify(o));
 const apply=p=>Ledger.apply({rows:[],history:[],notes:[]},p);
 const hints=Agent.verify(wrapper), data=apply(wrapper.package);
 assert.equal(hints.length,5);
-assert.deepEqual(all.package.results.filter(r=>!all.labels.some(a=>a.id===r.meta.id)).map(r=>r.row.test).join(','),'PT');
-assert.equal(Agent.verify(all).length,all.package.results.length-1);
+assert.deepEqual(all.package.results.filter(r=>!all.labels.some(a=>a.id===r.meta.id)).map(r=>r.row.test).join(','),'eGFR,PT');
+assert.equal(Agent.verify(all).length,all.package.results.length-2);
 for (const w of [wrapper,all]) {
   const d=apply(w.package), before=JSON.stringify(d), verified=Agent.verify(w);
   const native=Agent.suggest(d);
