@@ -10,7 +10,7 @@ const {inspect,parse}=vm.runInNewContext(fs.readFileSync('src/xdm.js','utf8')+';
 const xml='<ClinicalDocument xmlns="urn:hl7-org:v3"><id root="2.25.400"/>'+
   '<recordTarget><patientRole><id root="2.25.12" extension="Fictional"/>'+
   '<id root="2.25.13" extension="SecondDomain"/></patientRole></recordTarget></ClinicalDocument>';
-const digest=createHash('sha1').update(xml).digest('hex');
+const digest=createHash('sha256').update(xml).digest('hex');
 const slot=(name,value)=>'<Slot name="'+name+'"><ValueList><Value>'+value+'</Value></ValueList></Slot>';
 const meta='<SubmitObjectsRequest xmlns="urn:oasis:names:tc:ebxml-regrep:xsd:lcm:3.0">'+
   '<RegistryObjectList xmlns="urn:oasis:names:tc:ebxml-regrep:xsd:rim:3.0">'+
@@ -51,7 +51,7 @@ async function read(items){
   const uuid='aabbccdd-eeff-4000-8000-001122334455';
   const uuidInput=(id,value)=>{
     const body=xml.replace('2.25.12',id);
-    const md=custom(value).replace(digest,createHash('sha1').update(body).digest('hex'))
+    const md=custom(value).replace(digest,createHash('sha256').update(body).digest('hex'))
       .replace('>'+Buffer.byteLength(xml)+'<','>'+Buffer.byteLength(body)+'<');
     return [file('metadata.xml',md),file('doc.xml',body)];
   };
