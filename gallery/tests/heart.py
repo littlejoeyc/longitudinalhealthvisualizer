@@ -1,94 +1,113 @@
 # SPDX-License-Identifier: 0BSD
-"""Checks for the invented heart story, including the unresolved order."""
+"""Verify the authored heart story, its dated links and display identities."""
 from collections import Counter, defaultdict
 
 
-def check(c):
-    def readings(test, day):
-        return sorted((r['time'], float(r['value'])) for r in c.rows
-                      if r['test'] == test and r['date'] == day)
+def _imaging(c):
+    scans = defaultdict(dict)
+    for row in c.rows:
+        if row['panel'] != 'Cardiac MRI':
+            continue
+        assert not row['_lab'] and not row['code'] and not row['specimen']
+        key = row['source'], row['date']
+        scans[key][row['test']] = row
+    assert Counter(center for center, day in scans) == {'Center A': 4, 'Center B': 4}
+    pairs = {}
+    for key, scan in scans.items():
+        assert len({r['_visit'] for r in scan.values()}) == 1
+        assert all(r['time'] for r in scan.values()) and len({r['time'] for r in scan.values()}) == 1
+        assert set(scan) == {'Right ventricle size', 'Valve leakage', 'Right ventricle ejection fraction'}
+        size, leak = scan['Right ventricle size'], scan['Valve leakage']
+        assert size['unit'] == 'mL/m²' and leak['unit'] == '%'
+        # The display catalog narrows its search aliases using these definitions.
+        assert size['note'].startswith('Indexed right ventricular end-diastolic volume.')
+        assert leak['note'].startswith('Pulmonary regurgitant fraction measured by cardiac MRI.')
+        if key[0] == 'Center B':
+            pairs[key[1]] = int(size['value']), int(leak['value'])
+    assert pairs == {'2022-07-18': (142, 34), '2023-11-03': (164, 43),
+                     '2025-01-27': (122, 7), '2026-09-09': (119, 8)}
+    exercise = [r for r in c.rows if r['test'] == 'Peak oxygen uptake']
+    assert all((r['source'], r['unit'], r['specimen']) == ('Center B', '% predicted', '') for r in exercise)
+    assert sorted((r['date'], r['value']) for r in exercise) == [
+        ('2022-09-23', '79'), ('2023-10-12', '68'), ('2024-10-01', '72'), ('2026-10-20', '71')]
+    assert len([r for r in c.rows if r['test'] == 'Six minute walk distance' and r['source'] == 'School team']) == 9
+    assert c.focus == ['Right ventricle size', 'Valve leakage', 'Peak oxygen uptake']
+    comparisons = {'2023-11-17': ('QRS duration', 'Center B', 'ms'),
+                   '2025-04-21': ('C-reactive protein', 'Center B laboratory', 'mg/L'),
+                   '2026-09-09': ('Right ventricle size', 'Center B', 'mL/m²'),
+                   '2026-10-20': ('Peak oxygen uptake', 'Center B', '% predicted')}
+    assert len(c.stories) == len(comparisons)
+    for story in c.stories:
+        v = story['visitId']
+        series = comparisons.pop(c.visits[v]['date'])
+        assert any(r['_visit'] == v and (r['test'], r['source'], r['unit']) == series for r in c.rows)
+    assert not comparisons
 
-    def has(day, kind, words):
-        return any(n['date'] == day and n['kind'] == kind and words in n['text']
-                   for n in c.notes)
 
-    # The count is of reported components. The cohort and period are synthetic.
-    s = c.stats()
-    assert (s['first'], s['last']) == ('2009-11-04', '2026-11-09')
-    assert (s['labs'], s['dates'], s['timedCollections']) == (2130, 48, 160)
-    assert s['visits'] == 123 and s['acute'] == 6
-    reviewed = set()
-    for n in c.notes:
-        if n.get('visitId'):
-            v = c.visits[n['visitId']]
-            assert v['date'] <= n['date'] <= v['end']
-            if n['kind'] in ('Clinical note', 'Report', 'Treatment'):
-                reviewed.add((v['id'], n['date']))
-        if 'review' in n:
-            source = c.index[n['review']['evidenceId']]
-            assert source['date'] == n['date'] and source['kind'] == 'Treatment'
-    for v in c.visits.values():
-        if v['kind'] in ('Emergency', 'Admission', 'Urgent', 'Planned admission'):
-            assert (v['id'], v['date']) in reviewed
-    assert not any(r['test'].lower().startswith('rhythm') or
-                   'monitor' in r['panel'].lower() for r in c.rows)
-    assert has('2022-05-17', 'Order', 'unconfirmed')
-    assert has('2022-06-08', 'Family observation', 'remembers returning')
-    assert has('2022-11-15', 'Missing report', 'absent at transfer')
-    assert has('2026-11-09', 'Missing report', 'lacks confirmation')
-    assert any(n.get('review', {}).get('state') == 'unclear' and n['date'] == '2026-11-09'
-               and n['review']['name'] == 'Aspirin' for n in c.notes)
+def _pneumonia(c):
+    admission, = [v for v in c.visits.values() if v['date'] == '2025-04-21']
+    assert (admission['kind'], admission['end']) == ('Admission', '2025-04-24')
+    vid = admission['id']
+    linked = [n for n in c.notes if n.get('visitId') == vid]
+    assert [n['kind'] for n in linked] == ['Treatment'] * 3 + ['Clinical note', 'Report']
+    assert all(n['date'] == admission['date'] for n in linked[:3])
+    assert linked[-1]['date'] == '2025-04-27' and 'April 21' in linked[-1]['text']
 
-    # All original measurement dates, units and measuring centers survive transfer.
-    reports = [r for r in c.rows if r['panel'] in ('Cardiac MRI', 'Exercise test')]
-    assert len(reports) == 35
-    assert Counter(tuple(r[k] for k in ('date', 'test', 'value', 'unit', 'source', 'panel'))
-                   for r in reports) == Counter(
-        tuple(r[k] for k in ('Date', 'Measure', 'Value', 'Unit', 'Source', 'Group'))
-        for r in c.anchors)
-    assert all(r['source'] == ('Center A' if r['date'] < '2022-11-15' else 'Center B')
-               and not r['_lab'] and r['date'] != '2023-11-13' for r in reports)
-    before, after = '2023-06-13', '2024-05-13'
-    for day, values in [(before, (172, 40, 53, 70)), (after, (114, 6, 53, 71))]:
-        for test, val in zip(('Right ventricle size', 'Valve leakage',
-                              'Right ventricle ejection fraction', 'Peak oxygen uptake'), values):
-            assert readings(test, day) == [('14:30' if test == 'Peak oxygen uptake' else '09:15', val)]
-    main = c.stories[0]['visitId']
-    assert c.visits[main]['date'] == after
-    assert all(r['_visit'] == main for r in reports if r['date'] == after)
-    assert has(after, 'Report', 'cannot establish a change in stamina')
-    assert has(after, 'Treatment', 'supervised rehabilitation')
-    assert has('2024-11-13', 'Family observation', 'Running still takes effort')
-
-    assert any(n.get('review', {}).get('state') == 'inactive' and n['date'] == '2023-11-22'
-               and 'Furosemide' in n['review']['name'] for n in c.notes)
-    assert readings('Fibrinogen','2010-03-16') != readings('Fibrinogen','2023-11-13')
-    panels = defaultdict(set)
+    draws = defaultdict(dict)
     for r in c.rows:
-        v = c.visits[r['_visit']]
-        assert v['date'] <= r['date'] <= v['end']
-        if r['_lab']:
-            assert r['time'] and r['specimen'] and (v['id'], r['date']) in reviewed
-        if r['panel'] == 'Arterial blood gas':
-            assert r['_lab'] and r['specimen'] == 'Arterial whole blood'
-            assert r['source'] == c.index[v['id']]['source'] + ' bedside'
-            panels[v['date'],r['date'],r['time']].add(r['test'])
-    assert Counter(start for start, day, time in panels) == {
-        '2009-11-04':48, '2010-03-15':47, '2023-11-13':15}
-    assert all(len(names) == 11 and {'pO2', 'Lactate', 'Potassium (arterial)'} <= names
-               for names in panels.values())
-    for first, final in [('2009-11-09','2009-11-14'), ('2010-03-16','2010-03-24'),
-                         ('2023-11-13','2023-11-15')]:
-        assert len(readings('pO2', first)) >= 8
-        assert len(readings('pO2', final)) == 1
-        assert has(final, 'Clinical note', 'arterial line')
-    assert max(value for time, value in readings('Lactate','2010-03-16')) == 5.2
-    assert has('2010-03-20', 'Treatment', 'potassium replacement')
-    assert readings('Potassium','2010-03-20') == [('06:12',3.3)]
-    assert readings('Potassium','2010-03-21') == [('06:12',3.9)]
-    assert readings('Total CO2','2012-02-14') == [('10:12',16), ('15:45',21)]
-    assert has('2023-11-26', 'Clinical note', 'anti-inflammatory treatment')
-    assert has('2023-11-30', 'Report', 'no growth')
-    assert [readings('C-reactive protein',d)[0][1] for d in (
-        '2023-11-25','2023-11-26','2023-11-27','2023-11-28','2023-12-01','2023-12-12')
-    ] == [83,76,51,32,14,3]
+        if r['source'] == 'Center B laboratory':
+            assert r['_lab'] and r['time'] and r['specimen']
+            assert not r['code']  # Only the intake transformation adds codes.
+            draws[r['date']][r['test']] = r
+    assert len(draws) == 8 and min(draws) == '2024-02-27' and max(draws) == '2025-05-02'
+    for draw in draws.values():
+        assert {'Sodium', 'Potassium', 'Hemoglobin', 'Platelets', 'Glucose'} <= draw.keys()
+    crp = [draw['C-reactive protein'] for day, draw in sorted(draws.items()) if 'C-reactive protein' in draw]
+    assert all((r['unit'], r['specimen']) == ('mg/L', 'Serum') for r in crp)
+    assert [(r['date'], r['value'], r['flag']) for r in crp if r['_visit'] == vid] == [
+        ('2025-04-21', '79', 'H'), ('2025-04-22', '103', 'H'),
+        ('2025-04-23', '58', 'H'), ('2025-04-24', '27', 'H')]
+    assert len(crp) == 5 and crp[-1]['_visit'] != vid and crp[-1]['value'] == '4'
+    assert [day for day in sorted(draws) if draws[day]['Sodium']['flag'] == 'L'] == ['2025-04-21', '2025-04-22']
+    # These exact readings were authored without flags. Intake adds display limits.
+    for day, test, value in [('2025-04-21', 'Glucose', '163'), ('2025-04-24', 'Platelets', '487'),
+                             ('2025-05-02', 'Platelets', '508')]:
+        row = draws[day][test]
+        assert row['value'] == value and not row['flag']
+
+
+def _reviews(c):
+    reviews = [n for n in c.notes if 'review' in n]
+    assert Counter(n['review']['state'] for n in reviews) == dict(active=1, unclear=1, inactive=2, historical=6)
+    assert len({n['review']['evidenceId'] for n in reviews}) == 10
+    assert {n['review']['priority'] for n in reviews} == {'first', 'next', 'later'}
+    for note in reviews:
+        review = note['review']
+        source = c.index[review['evidenceId']]
+        assert source['kind'] == 'Evidence' and source['visitId'] in c.visits
+        assert source['revision'] == review['evidenceRevision'] and note['revision'] == review['reviewedRevision']
+        assert source['date'] < note['date']
+        assert review['name'].lower() in source['text'].lower()
+        assert review['decision'] and review['monitoring']
+        if review['state'] in {'active', 'unclear'}:
+            assert review['question'] and review['teenQuestion'] and review['question'] != review['teenQuestion']
+            assert note['date'] == '2026-12-08'
+    assert any(n['review']['state'] == 'unclear' and n['text'] == 'Albuterol inhaler' for n in reviews)
+
+
+def check(c):
+    stats = c.stats()
+    assert (stats['first'], stats['last']) == ('2011-08-14', '2026-12-08')
+    assert stats['labs'] == 2171 and stats['dates'] == 63 and stats['timedCollections'] == 184
+    assert stats['visits'] == 120 and stats['current'] == 2341
+    assert not c.history
+    for row in c.rows:
+        visit = c.visits[row['_visit']]
+        assert visit['date'] <= row['date'] <= visit['end'] and row['status'] == 'final'
+    infant = [r for r in c.rows if r['_lab'] and r['date'] < '2012-08-14']
+    assert len(infant) == 1838 and len(infant) > .8 * stats['labs']
+    assert all(r['source'].startswith('Center A') and not r['low'] and not r['high'] for r in infant)
+    assert {n['date'] for n in c.notes if n['kind'] == 'Treatment'} >= {'2011-08-18', '2012-01-24', '2024-02-28'}
+    _imaging(c)
+    _pneumonia(c)
+    _reviews(c)

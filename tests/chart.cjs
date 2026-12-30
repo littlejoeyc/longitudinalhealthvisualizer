@@ -101,30 +101,30 @@ assert.equal(countCaps(plot([{ ...a, low: '', high: '' }])), 0);
 
 // No invented response at a procedure. A linked treatment on the first
 // day of an episode establishes a line break even without a procedure code.
-const before = row('2023-06-13','172', {low:'0',high:'200'});
-const after = row('2024-05-13','114', {low:'0',high:'200'});
-const intervention = Object.freeze({id:'event-a',date:'2023-11-13',kind:'Episode',topic:'Valve replacement'});
+const before = row('2023-10-19','16', {low:'0',high:'20'});
+const after = row('2024-07-07','7', {low:'0',high:'20'});
+const intervention = Object.freeze({id:'event-a',date:'2024-02-07',kind:'Episode',topic:'Example procedure'});
 const treatment = Object.freeze({kind:'Treatment',date:intervention.date,visitId:intervention.id});
 const pair = Object.freeze([after,before]);
 const operation = plot(pair, Object.freeze([treatment,intervention]));
 assert.doesNotMatch(operation,trend);
 assert.deepEqual(dots(operation).map(p=>[p.index,p.x]),[[1,0],[0,100]]);
 assert.equal(countCaps(operation),4);
-assert.match(operation,/335 days between exact readings/);
-assert.match(operation,/Valve replacement/);
-assert.match(operation,/2023-11-13/);
-assert.match(operation,/2023-06-13.*2024-05-13/);
+assert.match(operation,/262 days between exact readings/);
+assert.match(operation,/Example procedure/);
+assert.match(operation,/2024-02-07/);
+assert.match(operation,/2023-10-19.*2024-07-07/);
 assert.doesNotMatch(plot(pair,[{kind:'Procedure',date:intervention.date}]),trend);
 assert.doesNotMatch(plot(pair,[{kind:'Visit',encounterKind:'Surgery',date:intervention.date}]),trend);
 for(const note of [{kind:'Procedure',date:'2024-02-30'}, {kind:'Order',date:intervention.date},
    {kind:'Procedure',date:after.date}, {kind:'Procedure',date:before.date}, {kind:'Procedure',date:'Around 2023'},
-   {...treatment,visitId:'unrelated'}, {...treatment,date:'2023-11-14'}, {...treatment,review:{}}]){
+   {...treatment,visitId:'unrelated'}, {...treatment,date:'2024-02-08'}, {...treatment,review:{}}]){
   assert.match(plot(pair,[intervention,note]),trend);
 }
 // Actual calendar days count leap years. Later short segments still connect.
-const since = row('2022-05-14','1');
+const since = row('2022-07-08','1');
 assert.match(plot([since,after]),trend); // exactly 730 days
-const longBreak = plot([row('2022-05-13','2'),after,row('2024-05-15','3')]);
+const longBreak = plot([row('2022-07-07','2'),after,row('2024-07-09','3')]);
 assert.match(longBreak,/731 days between exact readings/);
 assert.equal(dots(longBreak).length,3);
 assert.equal((longBreak.match(/M[\d.]+ [\d.]+L/g)||[]).length,1);

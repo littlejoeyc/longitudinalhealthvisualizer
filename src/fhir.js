@@ -184,6 +184,20 @@ const Fhir = (() => {
     check((!system || code) && !(system + code).includes('|'));
     return {label:text(label), code:system ? text(system + '|' + code) : code, system};
   }
+  // Only one explicit LOINC plus local translations can supply an automatic identity.
+  function observationTerm(obj){
+    const codes=many(obj,'coding');
+    if(codes.length<2)return concept(obj);
+    const primary=codes.filter(c=>['http://loinc.org','https://loinc.org','urn:oid:2.16.840.1.113883.6.1'].includes(c.system));
+    check(codes.length<=16&&primary.length===1,'Review competing observation identifiers in the source.');
+    const all=codes.map(c=>{
+      const x=concept({coding:[c]});
+      check(x.system&&x.code,'Review an incomplete observation translation.');
+      return [x.code,c.version?text(c.version):'',x.label];
+    });
+    const result=concept({coding:primary,...(obj.text?{text:obj.text}:{})});
+    return {...result,translations:text(JSON.stringify(all),8192),version:primary[0].version};
+  }
   function dimension(obj, limit = 160) {
     const {label, code} = concept(obj);
     return text(label + (code ? ' [' + code + ']' : ''), limit);
@@ -210,7 +224,10 @@ const Fhir = (() => {
     const choices = Object.keys(item).filter(valueField);
     check(choices.length === 1, 'Review an ambiguous observation value.');
     const field = choices[0], value = item[field];
-    if (field === 'valueQuantity') {
+    if(field==='valueInteger'){
+      check(value instanceof DecimalToken&&/^-?(0|[1-9]\d*)$/.test(value.raw)&&Number(value.raw)>=-2147483648&&Number(value.raw)<=2147483647,'Review the reported integer.');
+      row.value=value.raw;row.unit='1';meta.representation='Integer';
+    }else if (field === 'valueQuantity') {
       const result = quantity(value);
       row.value = result.value;
       row.unit = result.unit;
@@ -230,12 +247,21 @@ const Fhir = (() => {
     } else {
       row.status = 'missing';
       let message;
-      if (field === 'dataAbsentReason') message = 'Data absent. ' + concept(value).label;
+      if (field === 'dataAbsentReason') {
+        meta.absent=dimension(value,512);
+        message = 'Data absent. ' + concept(value).label;
+      }
       else {
-        if (field === 'valueCodeableConcept') meta.qualitative = dimension(value, 512);
+        if (field === 'valueCodeableConcept') {
+          meta.qualitative = dimension(value, 512);
+          const answer=concept(value);
+          if(answer.system)meta.answerCode=answer.code;
+          if(value.coding?.[0]?.version)meta.answerVersion=text(value.coding[0].version);
+        }
         else if (field === 'valueBoolean' && typeof value === 'boolean') meta.qualitative = String(value);
         else if (field === 'valueString') meta.qualitative = text(value, 512);
         else throw new ConversionError('Unsupported observation value type. Review the original locally.');
+        meta.representation=field.slice(5);
         message = 'Qualitative result. ' + meta.qualitative;
       }
       row.note = [message, row.note].filter(Boolean).join('\n');
@@ -307,7 +333,7 @@ const Fhir = (() => {
     return {base, resources, aliases};
   }
 
-  function indexOf(doc, issuer, warn) {
+  function indexOf(doc, issuer, warn, enrich) {
     const {base, resources, aliases} = entries(doc, warn);
     if (issuer === '' || issuer === undefined) issuer = base;
     check(issuer, 'Enter a stable issuing system. This file has no shared HTTPS FHIR server base.');
@@ -333,6 +359,8 @@ const Fhir = (() => {
     for (const [path, src] of resources) {
       const kind = src.resourceType;
       if (kind === 'Patient') patients.add(path);
+      if(enrich&&extensions.has(kind)&&kind!=='Device')
+        check(own(src,owner(kind)),'Extended clinical records need an explicit patient.');
       if (CLINICAL.has(kind)) check(own(src, kind === 'EpisodeOfCare' ? 'patient' : 'subject'),
         'Every clinical resource needs an explicit patient.');
       for (const name of ['subject','patient']) if (own(src, name)) patients.add(ref(src[name], 'Patient'));
@@ -340,7 +368,7 @@ const Fhir = (() => {
       // before handling any status, including a withdrawal with no value.
       if (kind === 'Observation') for (const focus of many(src, 'focus'))
         patients.add(ref(focus, 'Patient'));
-      if (!CLINICAL.has(kind) && !['Patient','Organization','Medication'].includes(kind))
+      if (!CLINICAL.has(kind) && !['Patient','Organization','Medication'].includes(kind) && !(enrich && (extensions.has(kind)||['Location','Practitioner','PractitionerRole','ServiceRequest'].includes(kind))))
         skipped.set(kind, (skipped.get(kind) || 0) + 1);
     }
     check(patients.size === 1, 'Use a single, verifiable patient per FHIR file.');
@@ -389,11 +417,277 @@ const Fhir = (() => {
     if (category.system === 'http://terminology.hl7.org/CodeSystem/v3-ActCode') {
       if (category.code === 'AMB') broad = 'Clinic';
       if (category.code === 'EMER') broad = 'Emergency';
-      if (category.code === 'IMP') broad = 'Admission';
+      if (['IMP','ACUTE','NONAC'].includes(category.code)) broad = 'Admission';
       if (category.code === 'VR') broad = 'Telehealth';
     }
     const detail = [original, src.status, ...names, start, end].filter(Boolean).join(' · ');
     return {kind, broad, start, end, detail};
+  }
+
+  // Private navigation evidence. Never execute markup, resolve external references
+  // or change the clinical content used by the revision and conflict checks.
+  // Extended resources have the same patient and revision checks as timeline notes.
+  // Only a bounded selection of scalar values survives. Never dereference an attachment.
+  const extensions=new Set(['Procedure','Immunization','ImmunizationEvaluation','ImmunizationRecommendation',
+    'Device','DeviceUseStatement','QuestionnaireResponse']);
+  const owner=kind=>['Device','Immunization','ImmunizationEvaluation','ImmunizationRecommendation'].includes(kind)?'patient':'subject';
+  function fieldsFor(src,index,warn,providers=[],count=()=>{}) {
+    const fields=[],seen=new Set();
+    let used=0;
+    function add(k,v){
+      if(v instanceof DecimalToken)v=v.raw;
+      if(!['string','number','boolean'].includes(typeof v)||v==='')return;
+      const s=String(v);
+      check(s.length<=4000 && (used+=s.length+k.length)<48000 && fields.length<512,
+        'Review a large structured finding in its original export.');
+      fields.push([k,s]);
+    }
+    function walk(k,v,depth=0){
+      check(depth<=12,'Check deeply nested answers in the original.');
+      if(Array.isArray(v)){v.forEach((a,i)=>walk(k+'['+i+']',a,depth+1));return;}
+      if(!object(v)){add(k,v);return;}
+      for(const [name,a] of Object.entries(v)){
+        if(!/^(coding|code|display|system|version|text|value|unit|start|end|reference|type|period|class|location|physicalType|identifier|lotNumber|manufacturer|name|deviceName|deviceIdentifier|issuer|entryType|action|manipulated|udiCarrier|answer|item|linkId|reason|status|date|doseNumberPositiveInt|series|targetDisease|vaccineCode|forecastStatus|forecastReason|dateCriterion|description|supportingImmunization|supportingPatientInformation|value(String|Boolean|Integer|Coding|Date|DateTime|Time|Quantity|Decimal|Reference))$/.test(name))continue;
+        walk(k+'.'+name,a,depth+1);
+      }
+    }
+    const keys={
+      Procedure:'performedDateTime performedPeriod performedString performedAge performedRange bodySite outcome reasonCode reasonReference report focalDevice usedReference usedCode complication followUp partOf',
+      Device:'udiCarrier type manufacturer deviceName modelNumber lotNumber serialNumber manufactureDate expirationDate parent owner',
+      DeviceUseStatement:'device timingPeriod timingDateTime recordedOn bodySite reasonCode reasonReference',
+      Immunization:'vaccineCode occurrenceDateTime occurrenceString primarySource reportOrigin manufacturer lotNumber expirationDate doseQuantity route site protocolApplied seriesDosesPositiveInt statusReason isSubpotent education',
+      ImmunizationEvaluation:'date targetDisease immunizationEvent doseStatus doseStatusReason series',
+      ImmunizationRecommendation:'date recommendation',
+      QuestionnaireResponse:'authored questionnaire item basedOn partOf source',
+      Encounter:'class classHistory statusHistory period type location serviceType hospitalization partOf episodeOfCare',
+      DiagnosticReport:'result specimen issued effectiveDateTime effectivePeriod conclusionCode basedOn',
+      Observation:'derivedFrom hasMember specimen issued effectivePeriod method bodySite focus'
+    };
+    const kind=src.resourceType;
+    for(const {i,npi,path,role} of providers){
+      const prefix='provider['+i+'].';
+      add(prefix+'npi',npi);
+      add(prefix+'role',role);
+      add(prefix+'path',path);
+    }
+    // Canonical references remain relative to the issuer and patient in this
+    // evidence key. Never turn a display name, identifier or URL into a link.
+    function link(role,i,r,...allowed){
+      let path;
+      try { path=index.ref(r,...allowed); }
+      catch {
+        count('References outside the supported subset');
+        warn('An unsupported relationship could not be linked. Check the source.');
+        return;
+      }
+      add('link.'+role+'['+i+']',path);
+      if(!index.resources.has(path)){
+        count('References missing in this file');
+        warn('A relationship points outside this file. Check for missing supporting records.');
+      }
+    }
+    if(src.encounter)link('encounter',0,src.encounter,'Encounter');
+    if(src.context && kind.startsWith('Medication') && src.context.reference)
+      link('encounter',0,src.context,'Encounter','EpisodeOfCare');
+    if(kind==='Observation'){
+      many(src,'hasMember').forEach((r,i)=>link('hasMember',i,r,'Observation'));
+      many(src,'derivedFrom').forEach((r,i)=>link('derivedFrom',i,r,'Observation','DocumentReference','QuestionnaireResponse'));
+      if(src.specimen?.reference){
+        const specimen=index.resources.get(index.ref(src.specimen,'Specimen'));
+        if(specimen?.status!=='entered-in-error'&&specimen?.collection?.bodySite)
+          walk('specimen.collection.bodySite',specimen.collection.bodySite);
+      }
+    }
+    if(kind==='DiagnosticReport')many(src,'result').forEach((r,i)=>link('result',i,r,'Observation'));
+    if(kind==='Procedure')many(src,'report').forEach((r,i)=>link('report',i,r,'DiagnosticReport','DocumentReference'));
+    if(!keys[kind]){
+      const concept=kind==='Condition'?src.code:kind.startsWith('Medication')?src.medicationCodeableConcept:null;
+      if(concept?.coding?.some?.(c=>c.version)||concept?.coding?.length>1)walk('concept',concept);
+      return fields;
+    }
+    if(kind==='Encounter')for(const item of many(src,'location')){
+      const link=item?.location;
+      if(!link?.reference)continue;
+      const place=index.resources.get(index.ref(link,'Location'));
+      if(place){add('facility',place.name);walk('facility.type',place.type);}
+    }
+    for(const field of ('code category status encounter '+keys[kind]).split(' ')){
+      if(own(src,field))walk(field,src[field]);
+    }
+    let device=0;
+    for(const r of [src.manufacturer,src.device,...many(src,'usedReference'),...many(src,'focalDevice').map(x=>x.manipulated)]){
+      if(!r?.reference||seen.has(r.reference))continue;
+      seen.add(r.reference);
+      const key=index.ref(r,'Device','Organization'), target=index.resources.get(key);
+      if(!target){warn('A device or manufacturer reference is missing. No inferred link.');continue;}
+      if(target.resourceType==='Organization'){
+        add('manufacturer.name',target.name);
+        for(const id of many(target,'identifier'))if(id.system==='http://hl7.org/fhir/sid/mvx')add('manufacturer.MVX',id.value);
+      }else if(target.status!=='entered-in-error'&&(!target.patient||index.ref(target.patient,'Patient')===index.patient)){
+        const prefix='linkedDevice['+device+'].';
+        add('link.device['+device+']',key);
+        device++;
+        walk(prefix+'udiCarrier',target.udiCarrier);
+        add(prefix+'modelNumber',target.modelNumber);
+        add(prefix+'lotNumber',target.lotNumber);
+        add(prefix+'serialNumber',target.serialNumber);
+      }
+    }
+    return fields;
+  }
+  function extract(index,notes,results,warn) {
+    const {resources,issuer,patient,ref}=index;
+    const rows=[], counts=new Map();
+    let left=8*1024*1024;
+    const clean=(s,n=300)=>typeof s==='string' && s.trim() && s.length<=n &&
+      !/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/u.test(s) ? s.trim() : '';
+    const display=c=>clean(c?.text)||clean(c?.coding?.[0]?.display);
+    const list=v=>Array.isArray(v)?v:[];
+    const keys=new Set();
+    const count=(key,n=1)=>counts.set(key,(counts.get(key)||0)+n);
+    function people(src,providers) {
+      const out=[];
+      function add(r,role){
+        if(!r) return;
+        if(out.length>=20){warn('Additional participant links omitted. Review the source.');return;}
+        let path='',name=clean(r.display),specialty='',org='';
+        try {
+          path=ref(r,'Practitioner','PractitionerRole','Organization');
+          const roleItem=resources.get(path);
+          let provider=roleItem;
+          if(path.startsWith('PractitionerRole/')){
+            specialty=list(roleItem?.specialty).map(display).filter(Boolean).join(', ').slice(0,300);
+            if(roleItem?.organization){
+              const o=roleItem.organization;
+              org=clean(o.display)||clean(resources.get(ref(o,'Organization'))?.name);
+            }
+            if(roleItem?.practitioner){
+              const id=ref(roleItem.practitioner,'Practitioner');
+              provider=resources.get(id);
+              path+=' → '+id;
+              name ||= clean(roleItem.practitioner.display);
+            }
+          }
+          const ids=list(provider?.identifier).filter(x=>x?.system==='http://hl7.org/fhir/sid/us-npi'&&typeof x.value==='string'&&/^\d{10}$/.test(x.value)).map(x=>x.value);
+          if(new Set(ids).size===1){
+            providers.push({i:out.length,npi:ids[0],path,role});
+            path+=' · NPI '+ids[0];
+          }
+          else if(ids.length)warn('Competing NPI identifiers. No directory match assigned.');
+          const n=list(provider?.name)[0];
+          name ||= clean(provider?.name)||clean(n?.text)||clean([...list(n?.given),n?.family].filter(v=>typeof v==='string').join(' '));
+          if(!roleItem) warn('A referenced organization or clinician was missing from this file.');
+        } catch {
+          warn('An unsupported participant reference could not be linked. Check the original.');
+          return;
+        }
+        if(!name) warn('A participant has no readable name. Check the original reference.');
+        out.push([role,path,name,specialty,org]);
+      }
+      for(const p of list(src.participant)) add(p?.individual,'Visit participant');
+      for(const a of list(src.author)) add(a,'Author');
+      for(const p of list(src.performer)) add(p?.actor||p,'Performer');
+      add(src.requester,'Requester');
+      add(src.recorder,'Recorder');
+      add(src.asserter,'Asserter');
+      add(src.serviceProvider,'Facility');
+      for(const r of list(src.basedOn)){
+        if(!r?.reference) continue;
+        try{
+          const order=resources.get(ref(r,'ServiceRequest'));
+          if(order?.subject && ref(order.subject,'Patient')===patient && order.status!=='entered-in-error')
+            add(order.requester,'Linked order requester');
+          else warn('Check an unresolved order reference against the original.');
+        }catch{warn('An order reference was outside the supported subset.');}
+      }
+      return out;
+    }
+    function body(src,fields) {
+      if(src.resourceType==='DiagnosticReport'){
+        if(src.conclusion){
+          count('Report conclusions searchable');
+          fields.push(['coverage.conclusion','Searchable']);
+        }
+        const skipped=many(src,'presentedForm').length;
+        if(skipped){
+          count('Report attachments skipped',skipped);
+          fields.push(['coverage.attachments',skipped+' skipped']);
+        }
+        return '';
+      }
+      if(src.resourceType!=='DocumentReference')return '';
+      function skip(reason){
+        count('Document bodies skipped · '+reason);
+        fields.push(['coverage.body','Description only · '+reason]);
+        return '';
+      }
+      const files=list(src.content);
+      const a=files[0]?.attachment;
+      if(!files.length)return skip('no content');
+      if(files.length!==1)return skip('multiple attachments');
+      if(!a)return skip('missing attachment');
+      if(own(a,'url'))return skip('external or referenced content');
+      if(!/^text\/plain(?:\s*;\s*charset=utf-8)?$/i.test(a.contentType||''))return skip('unsupported type');
+      if(typeof a.data!=='string'||!a.data)return skip('no inline data');
+      if(a.data.length>87400)return skip('attachment size limit');
+      try {
+        const bytes=Uint8Array.from(atob(a.data),c=>c.charCodeAt(0));
+        if(bytes.length>65536)return skip('attachment size limit');
+        if(bytes.length>left)return skip('file text limit');
+        const value=clean(new TextDecoder('utf-8',{fatal:true}).decode(bytes),65536);
+        if(!value)return skip('empty or unsupported text');
+        left-=bytes.length;
+        count('Document bodies searchable');
+        fields.push(['coverage.body','Searchable inline text']);
+        return value;
+      }catch{return skip('invalid inline text');}
+    }
+    for (const src of resources.values())count(src.resourceType);
+    for (const note of notes){
+      const src=resources.get(note.source);
+      if(!src||src.status==='entered-in-error'||note.kind==='Withdrawal'||src.status==='cancelled'&&src.resourceType==='DiagnosticReport')continue;
+      let term,kind='';
+      if(src.resourceType==='Condition'){term=src.code;kind='Condition';}
+      if(['MedicationRequest','MedicationStatement','MedicationAdministration'].includes(src.resourceType)){
+        kind='Medication';term=src.medicationCodeableConcept;
+        if(!term && src.medicationReference?.reference)term=resources.get(ref(src.medicationReference,'Medication'))?.code;
+      }
+      const coding=term?.coding?.length===1?term.coding[0]:null;
+      const providers=[],team=people(src,providers);
+      const extras=fieldsFor(src,index,warn,providers,count);
+      const detail=body(src,extras);
+      if(src.resourceType==='Observation')count('Observation panels without values');
+      if(extras.length) rows.push(['x'+JSON.stringify([issuer,patient,note.id,note.revision]),'Extended',src.resourceType,'','',text(JSON.stringify(extras),65536),[]]);
+      if(src.resourceType==='DocumentReference'&&!detail)warn('Document body unavailable or unsupported. Only its description was read. Check the original.');
+      if(!kind&&!team.length&&!detail)continue;
+      const statusOf=(field,system,values)=>{
+        const status=src[field],c=status?.coding;
+        if(!status)return 'not supplied';
+        return Array.isArray(c)&&c.length===1&&c[0]?.system==='http://terminology.hl7.org/CodeSystem/condition-'+system&&
+          values.includes(c[0].code)?c[0].code:'unrecognized';
+      };
+      const fact=[JSON.stringify([issuer,patient,note.id,note.revision]),kind,display(term)||clean(note.topic)||clean(coding?.code),clean(coding?.system),clean(coding?.code),detail,team];
+      if(kind==='Condition')fact.push([
+        statusOf('verificationStatus','ver-status',['unconfirmed','provisional','differential','confirmed','refuted']),
+        statusOf('clinicalStatus','clinical',['active','recurrence','relapse','inactive','remission','resolved']),
+        term?.coding?.length>1?'multiple codes':'']);
+      rows.push(fact);
+    }
+    for(const {meta} of results){
+      const path=meta.locator.split('/component/')[0];
+      if(keys.has(path))continue;
+      keys.add(path);
+      const src=resources.get(path);
+      const providers=[],team=src?.basedOn?.length||src?.performer?.length?people(src,providers):[];
+      if(src&&(providers.length||src.encounter||src.bodySite?.coding?.length||src.specimen?.reference&&
+        resources.get(ref(src.specimen,'Specimen'))?.collection?.bodySite?.coding?.length||
+        src.component?.length&&src.code?.coding?.length>1||src.derivedFrom||src.hasMember||src.code?.coding?.[0]?.version||src.category?.some?.(x=>x?.coding?.some?.(c=>c.code==='social-history')))){
+        const fields=fieldsFor(src,index,warn,providers,count);
+        if(fields.length)rows.push(['x'+JSON.stringify([issuer,patient,path,meta.revision||'',meta.updated||'']),'Extended','Observation','','',text(JSON.stringify(fields),65536),[]]);
+      }
+      if(team.length)rows.push([JSON.stringify([issuer,patient,path,meta.revision||'',meta.updated||'']),'Result','','','','',team]);
+    }
+    return {rows,counts:[...counts]};
   }
 
   function organization(index, obj) {
@@ -433,7 +727,8 @@ const Fhir = (() => {
     check(performers.length <= 1, 'Review the originating lab when multiple performers are present.');
     let origin = 'FHIR import';
     if (performers.length && ('reference' in performers[0] || 'display' in performers[0]))
-      origin = text(organization(index, performers[0]));
+      origin = index.enrich && performers[0].reference && /(?:^|\/)Practitioner(?:Role)?\//.test(performers[0].reference)
+        ? text(index.ref(performers[0],'Practitioner','PractitionerRole')) : text(organization(index, performers[0]));
     if (origin === 'FHIR import') warn('A performer was not identified. Confirm the originating source before comparing.');
     let bodySite = own(src, 'bodySite') ? dimension(src.bodySite, 512) : '';
     // Preserve the field of origin in the site already carried by the ledger, series keys and exports.
@@ -477,7 +772,7 @@ const Fhir = (() => {
     const lab = categories.some(category => many(category, 'coding').some(code =>
       code.system === 'http://terminology.hl7.org/CodeSystem/observation-category' && code.code === 'laboratory'));
     if (!categories.length) warn('Uncategorized observations are not counted as confirmed laboratory results.');
-    const parent = concept(src.code).label;
+    const parent = observationTerm(src.code).label;
     const components = many(src, 'component'), main = Object.keys(src).some(valueField);
     const count = components.length + (main ? 1 : 0);
     check(count || members.length, 'An observation lacks a supported value or panel members.');
@@ -490,7 +785,7 @@ const Fhir = (() => {
     const comment = noteText(src), seen = new Set();
     if (comment) text(comment, 2000);
     for (const [part, suffix] of readings) {
-      const {label, code, system} = concept(part.code);
+      const {label, code, system, translations, version:preferredVersion} = observationTerm(part.code);
       let identity = ['main'];
       if (suffix) {
         identity = own(part, 'id') ? ['component-id', identifier(part.id)]
@@ -505,6 +800,10 @@ const Fhir = (() => {
       const meta = {id:await token(index.issuer, index.patient, path, identity), document, issued, revision:revision(src),
         accession, method, qualitative:'', system, unitCode:'', locator:path + suffix, visitId, lab};
       meta.sourceStatus = status;
+      if(translations)meta.translations=translations;
+      const version=translations?preferredVersion:part.code?.coding?.[0]?.version;
+      if(version)meta.codeVersion=text(version);
+      if(categories.some(c=>c.coding?.some(v=>v.system==='http://terminology.hl7.org/CodeSystem/observation-category'&&v.code==='social-history')))meta.categoryCode='social-history';
       if (bodySite) meta.bodySite = bodySite;
       if (collected) Object.assign(meta, {effective, collected});
       updated(src, meta);
@@ -654,7 +953,7 @@ const Fhir = (() => {
       if (own(med, 'reference')) medication = index.resources.get(index.ref(med, 'Medication'))?.code;
       if (!medication || isEmpty(medication)) medication = {text:med.display};
     }
-    const {label, code} = concept(medication);
+    const {label, code} = clinicalTerm(index,medication,warn);
     parts.push([label, code].join(' ').trim());
     let when = '';
     if (src.resourceType === 'MedicationRequest') {
@@ -699,6 +998,13 @@ const Fhir = (() => {
     return {category:medicationKind(src), when, topic:label};
   }
 
+  function clinicalTerm(index,obj,warn){
+    if(!index.enrich||!Array.isArray(obj?.coding)||obj.coding.length<2)return concept(obj);
+    check(obj.coding.length<=16,'Review the multiple codes in this entry.');
+    const entries=obj.coding.map(value=>concept({coding:[value]}));
+    warn('Multiple codes supplied. Check the original. No automatic dictionary name assigned.');
+    return {label:obj.text?text(obj.text):entries[0].label,code:entries.map(v=>v.code||v.label).join(' · ')};
+  }
   function narrative(index, src, warn, episodeContext) {
     const kind = src.resourceType, status = own(src, 'status') ? text(src.status, 80) : '';
     if (kind !== 'Condition' && !status) warn('Review entries with no supplied status against the original document.');
@@ -726,13 +1032,13 @@ const Fhir = (() => {
       category = 'Report';
       if (own(src, 'date')) when = stamp(src.date);
       parts.push(text(own(src, 'description') ? src.description : 'Document reference only', 3000));
-      warn('Document descriptions only. Referenced content and attachments were not opened.');
+      if(!index.enrich)warn('Document descriptions only. Referenced content and attachments were not opened.');
     } else if (kind === 'Condition') {
       category = 'Evidence';
       if (own(src, 'recordedDate')) when = stamp(src.recordedDate);
       for (const name of ['code','clinicalStatus','verificationStatus']) {
         if (!own(src, name)) continue;
-        const {label, code} = concept(src[name]);
+        const {label, code} = clinicalTerm(index,src[name],warn);
         parts.push([label, code].join(' ').trim());
       }
       parts.push('Recorded entry. Check status and supporting evidence.');
@@ -751,7 +1057,8 @@ const Fhir = (() => {
       warnings.add(message);
       check(warnings.size <= 1000, 'Split the file to review all FHIR warnings.');
     }
-    const index = indexOf(load(raw), options.issuer, warn);
+    const index = indexOf(load(raw), options.issuer, warn, options.enrich);
+    index.enrich=options.enrich;
     const {issuer, patient, resources} = index;
     const person=resources.get(patient), profile=options.profile;
     if (person && profile) {
@@ -808,6 +1115,26 @@ const Fhir = (() => {
     }
     for (const [path, src] of resources) {
       const kind = src.resourceType;
+      if(index.enrich&&extensions.has(kind)){
+        if(kind==='Device'&&!src.patient){warn('Unassigned devices are available only through explicit references.');continue;}
+        const when=src.performedDateTime||src.performedPeriod?.start||src.occurrenceDateTime||src.authored||src.date||src.recordedOn||src.timingDateTime||src.timingPeriod?.start;
+        const status=src.status?text(src.status,80):'status unavailable';
+        const privateFields=status==='entered-in-error'?[]:fieldsFor(src,index,warn);
+        const extra={topic:kind};
+        if(src.encounter){
+          const visit=visits.get(index.ref(src.encounter,'Encounter'));
+          if(visit)extra.visitId=visit;
+          else warn('An encounter reference could not be resolved. No link was added.');
+        }
+        const label=src.vaccineCode||src.code||src.type;
+        const display=label?.text||label?.coding?.[0]?.display||label?.coding?.[0]?.code;
+        const day=when?stamp(when).slice(0,10):'';
+        await note(path,'Clinical note',day,[kind,status,status!=='entered-in-error'&&kind!=='QuestionnaireResponse'&&display&&text(display,512),
+          'See Record review for structured details.'].filter(Boolean).join(' · '),extra);
+        const added=notes.at(-1);
+        added.revision=await token(added.revision,JSON.stringify(privateFields));
+        continue;
+      }
       if (!CLINICAL.has(kind) || kind === 'Encounter' || kind === 'Specimen') continue;
       // A resource may be withdrawn without repeating its value, components,
       // collection date or encounter. Retain only its identity and disposition.
@@ -853,8 +1180,20 @@ const Fhir = (() => {
         } else if (visits.has(ref)) visitId = visits.get(ref);
         else warn('An encounter reference could not be resolved. No link was added.');
       }
-      if (kind === 'Observation') await observations(index, path, src, document, visitId, warn, results);
-      else {
+      if (kind === 'Observation') {
+        const before=results.length;
+        await observations(index, path, src, document, visitId, warn, results);
+        // Preserve a grouping-only panel as a navigable container. It must
+        // never duplicate its members or add an empty point to a trend.
+        if(index.enrich && results.length===before && ['final','corrected','amended'].includes(src.status) && src.hasMember?.length){
+          const extra={topic:'Observation panel'};
+          if(visitId)extra.visitId=visitId;
+          await note(path,'Clinical note',src.effectiveDateTime.slice(0,10),
+            ['Observation panel',observationTerm(src.code).label,noteText(src)].filter(Boolean).join(' · '),extra);
+          const added=notes.at(-1);
+          added.revision=await token(added.revision,JSON.stringify(fieldsFor(src,index,warn)));
+        }
+      } else {
         const {category, day, detail, topic} = narrative(index, src, warn, episodeContext);
         const extra = {};
         if (visitId) extra.visitId = visitId;
@@ -863,7 +1202,8 @@ const Fhir = (() => {
       }
     }
     check(results.length || notes.length, 'No supported observations or notes in this file.');
-    return {format:'lhv-intake-1', patient, issuer, results, notes, encounters, warnings:Array.from(warnings)};
+    const evidence=options.enrich && extract(index,notes,results,warn);
+    return {format:'lhv-intake-1', patient, issuer, results, notes, encounters, warnings:Array.from(warnings),...(evidence?{_evidence:evidence}:{})};
   }
 
   // Errors from native parsers may include excerpts of input. Only show

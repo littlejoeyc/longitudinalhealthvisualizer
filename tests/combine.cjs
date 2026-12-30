@@ -181,6 +181,11 @@ async function batches() {
   await assert.rejects(stage(empty(),a,chart('Source','Patient/other')),/patient reference/);
   await assert.rejects(stage(empty(),a,chart('Practice','Patient/Demo')));
   await assert.rejects(stage(empty(),a,chart('Practice','Patient/Fiction-case')));
+  for (const id of ['gut','heart','move']) {
+    await assert.rejects(stage(empty(),a,chart('fiction-'+id+'-v2')));
+    await assert.rejects(stage(empty(),a,chart('FICTION-'+id+'-V2/')));
+    await assert.rejects(stage(empty(),a,chart('Practice','Patient/Fiction-'+id+'-v2')));
+  }
   await assert.rejects(stage(empty(),a,{...b,practice:true}));
   await assert.rejects(stage(empty(),a,{...b,origins:{}}));
   await assert.rejects(stage(empty(),a,{...b,notes:[],encounters:[]}),/unavailable visit/);

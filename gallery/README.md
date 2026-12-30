@@ -1,39 +1,51 @@
-# Fictional practice cases
+# Fictional practice histories
 
-[Explore three cases](https://longitudinal-health-visualizer.pages.dev/) or open Practice-Gallery.html from a matching kit. Use Back to gallery to change cases. Keep private records out of these examples.
+Open `Practice-Gallery.html` from the matching kit to try these examples. Choose **Back to gallery** to switch stories. The gallery cannot open personal records. For your own data, use the [blank viewer](../offline/LongitudinalHealthVisualizer-v1.0.0-rc.4.html) and [guide](../START-HERE.md).
 
-## Three places to start
+## Three things to try
 
-| Example | Start in Care timeline | Check the source |
+| Story | Start here | Look for |
 | --- | --- | --- |
-| [Crohn’s disease](docs/gut.md) | Compare the July and October 2023 pain logs and stool results. Open the dehydration episode and look at its follow-up. | One stool report is missing. A corrected hemoglobin value replaces an earlier version. The later draw is a separate measurement. |
-| [Spastic cerebral palsy](docs/move.md) | See what the child needed to get to class. Compare the school route with the therapy test, then explore recovery after surgery. | Trips using a wheelchair are not zero-break walks. The test with hands-on help stays separate. Most labs predate the diagnosis. |
-| [Repaired tetralogy of Fallot](docs/heart.md) | Compare imaging and exercise at the same center. Open the return to hospital after surgery and see what the team checked. | A scan and a child’s experience can change differently. The rhythm report remains unverified. |
+| [Crohn’s disease](docs/gut.md) | Compare the lunch diary with lab trends. | A missing stool report, a corrected blood count and a separate draw with the same number as the earlier version. |
+| [Spastic cerebral palsy](docs/move.md) | Follow the trip from the cafeteria to the school radio studio. | A short test with hands-on assistance has its own series. Wheelchair trips have no walking count. |
+| [Repaired tetralogy of Fallot](docs/heart.md) | Follow a student's goal of running the last leg of a relay. | Compare scans and exercise reports within each center. Check the timing of a valve procedure and a separate admission for pneumonia. |
 
-Choose a highlighted visit or search by year, type, topic or test. **Care & follow-up** contains the dated decisions. **Results** shows the linked measurements. **Compare dates** places nearby observations alongside them and identifies confirmed links. In **Trends**, select tests or groups. Advanced mode opens event markers and synchronized date controls. Source detail, Clinical Notes, Medications, History and the visit brief all use the same case.
+In **Care timeline**, open a highlighted visit. Use **Compare dates** to inspect nearby measurements and visit links. In **Trends**, choose tests to see how they change. Use **Fit to data** for the selected tests or **All** for the full course.
 
-The chart may begin with a test whose first measurement occurs years after birth. Use **Fit to data** to see its actual reporting period. Use **All** to restore the full history. A marker on an old test can be its last reported flag even if years have passed. Flags describe the reports. They cannot establish urgency.
+## What the viewer counts
 
-## Reading the numbers
+| Example | Lab components | Lab days | Encounters | Current observations | Medication reviews |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Crohn’s disease | 2,857 | 77 | 201 | 3,080 | 10 |
+| Spastic cerebral palsy | 2,071 | 79 | 109 | 2,129 | 10 |
+| Repaired tetralogy of Fallot | 2,171 | 63 | 120 | 2,341 | 10 |
+| **Total** | **7,099** | **219** | **430** | **7,550** | **30** |
 
-| Example | Numeric lab components | Lab days | Encounters | Urgent or unplanned encounters | Other notes | Medication reviews |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Crohn’s disease | 2,567 | 70 | 130 | 3 | 85 | 12 |
-| Spastic cerebral palsy | 2,195 | 79 | 146 | 2 | 87 | 13 |
-| Repaired tetralogy of Fallot | 2,130 | 48 | 123 | 6 | 95 | 9 |
+Counts use the corrected versions. A panel can produce many lab components from one sample. Current observations include other measurements and three missing entries. Lab days are summed across the three cases. The generator creates 429 encounters. The practice importer separates an emergency assessment from the inpatient stay, giving 430 in the viewer.
 
-Each current reported numeric component counts once, including calculated indices. Panels from the same sample contain multiple components. Counts exclude 463 non-lab measurements, three missing results and a superseded value. A reported time is not a count of needles or specimens. The laboratory totals for the second and third examples include 1,958 components during newborn intensive care and 1,591 across two early cardiac admissions, respectively. Their quieter years have much less testing. The first example includes extended treatment monitoring.
+## How we made the examples
 
-Visits include documented therapy, school, remote and hospital encounters. A multiday admission counts once. An emergency assessment and admission may belong to the same illness. The acute count is a subset of encounters, not a count of separate complications. Additional notes and medication reviews are counted separately from the encounter narrative. Follow-up notes may carry a later date than the encounter they discuss.
+The second set of practice histories replaces all three earlier stories. We wrote new schedules, notes, values and event links for the examples. Each generator creates its history from code. No earlier CSVs, personal records, shifted patient timelines, online services or model training are inputs. The illustrations are local drawings. The [background reading](docs/earlier-sources.md) is separate from the sample records.
 
-The code generates internally related values. For example, red cell indices share inputs. A numerical correlation can be built into the examples. Neither the size of a dataset nor a sequence of events establishes a cause. Assignment of labels, medication status and clinical decisions belongs to these stories alone. No clinician has validated these records.
+- [Course](generator/course.py) creates encounters, source notes, reviews and measurements. The [digestive](generator/gut.py), [mobility](generator/move.py) and [cardiac](generator/heart.py) scripts specify dates, events and selected values.
+- [Panels](generator/panels.py) fills in components using fixed defaults and deterministic variation keyed by case, date, time, source, profile and component. Related measurements can share calculated inputs. Apparent correlations can reflect how we generated the data.
+- [Preparation](../scripts/prepare.py) creates local practice packages from the generated tables. It adds the emergency handoff, [correction exercise](../docs/gut-case.md) and [selected report fields](../docs/fictional-reports.md). It checks medication evidence against dates and revisions.
+- The builder checks each table against fresh output before embedding the prepared records in the viewer and the read-only gallery. The new practice aliases and issuing systems end in `-v2`. Start a new practice record when switching generations. Keep older practice dashboards separate.
 
-## Build and verify the fictional inputs
+The values, report limits and care decisions illustrate software behavior. These fictional courses have no clinical validation and cannot establish treatment effects.
 
-The original Crohn’s tables contain 129 encounters, including two urgent or unplanned encounters. The dashboard adds a separate emergency assessment before the May 15 admission. The table above counts the prepared dashboard.
+## Reproduce the examples
 
-From the repository root run `python3 -B gallery/build.py` to regenerate the fixture tables and exercise the current viewer schema. Run `python3 -B gallery/pack.py --verify` to check the closed inventory. A maintainer can refresh reviewed fixture hashes with `python3 -B gallery/pack.py --refresh`. Check every changed file before accepting its hash.
+From a clean source checkout with Python 3.13 and Node.js 24 LTS, run the following commands at the repository root. These steps need only the standard libraries. Use a new output directory outside the checkout.
 
-## Publish only the reviewed gallery
+```sh
+python3 -B gallery/build.py --reproduce
+python3 -B gallery/pack.py --verify
+python3 -B scripts/build.py ../practice-build
+```
 
-Use [the single production recipe](../CONTRIBUTING.md#check-the-public-gallery). Only scripts/pages.py can stage the public site. Never upload this directory or the editable viewer. The earlier V4 renderer and host command remain in the archived revision. See [hosting terms](THIRD_PARTY_NOTICES.md#optional-hosting).
+The first command generates all three cases in memory, runs the case and viewer checks and compares the 12 CSVs and coverage summary byte for byte. The second verifies the gallery manifest. The last creates the viewer, guide, read-only gallery and checksums. Open the new `Practice-Gallery.html` locally.
+
+To regenerate the tables after editing a case, run `python3 -B gallery/build.py` without arguments. It creates `gallery/data/` if absent. Review the code, outputs and counts before using `python3 -B gallery/pack.py --refresh`. Repeat both checks above. Follow the [contributor instructions](../CONTRIBUTING.md) for the starter files, test suite and site review. A matching checksum alone cannot establish the origin of the data.
+
+The [site staging instructions](../CONTRIBUTING.md#check-the-public-gallery) cover the two allowed site files. Keep the editable viewer, source folder and kit off the practice site.

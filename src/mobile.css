@@ -46,7 +46,7 @@
   #dashboard > .tabs.sections-open { box-shadow: 0 .7rem .8rem -.65rem #081f1c50; }
 
   /* Leave room for large text, native date pickers and the software keyboard. */
-  #dashboard button, #dialog button, #record-actions button, .site-footer .btn.small, .intro .btn.reopen,
+  #dashboard button, #dialog button, #record-actions button, .site-footer .btn.small,
   #dashboard summary, #dialog summary, .check, #theme {
     min-height: max(44px, 2.75rem); min-width: min(44px, 100%);
   }
@@ -78,7 +78,7 @@
   .dialog-head { align-items: start; }
   .dialog-body .tabs { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: .2rem; margin-top: 0; }
   .dialog-body .tabs button { padding: .35rem .1rem; font-size: .9rem; }
-  #dialog .stack, #dashboard .stack, .panel-head > *, .toolbar > *, .dialog-body .tabs > * { min-width: 0; }
+  #dialog .stack, #dashboard .stack, .panel-head > *, .dialog-body .tabs > * { min-width: 0; }
   #dialog .panel, #dashboard .panel .panel { padding: .74rem; }
   #toast { bottom: max(1rem, env(safe-area-inset-bottom)); }
 

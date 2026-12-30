@@ -1,13 +1,14 @@
 {
   "schema": 1,
-  "release": "v0.2.0-preview.14",
+  "release": "v1.0.0-rc.4",
   "reviewed": "2026-12-18",
   "license": "CC0-1.0 for original descriptions and organization only",
   "policy": {
     "automaticNetworkAccess": false,
     "patientDerivedQueries": false,
     "assignCodes": false,
-    "bundleTerminology": false,
+    "bundleTerminology": true,
+    "includedTerminology": ["rxnorm-current-prescribable-names-20261207", "loinc-laboratory-2.83", "conditions-20261219", "clinical-20261219"],
     "unresolved": "Keep the source unchanged. Record the discrepancy or question privately. Stop import if identity or meaning is uncertain."
   },
   "precedence": [
@@ -67,7 +68,7 @@
       "definition": "A set of US templates for clinical documents. A results section can contain narrative and structured entries about the same event.",
       "hierarchy": ["Exchange", "C-CDA", "Clinical document", "Results section", "Result organizer", "Result observation"],
       "support": "local-subset",
-      "use": "Use the local document adapter for supported CDA XML observations and encounters. Compare the original narrative with extracted results. Count each observation once.",
+      "use": "Use the browser MyChart controls for supported CDA XML observations and encounters. Compare the original narrative with extracted results. Count each observation once.",
       "rights": "The guide credits HL7. Link only. Check applicable HL7 terms and each embedded terminology before any reuse. No templates, schemas, stylesheets or code sets ship.",
       "rightsUrl": "https://hl7.org/cda/us/ccda/",
       "fallback": "Review unsupported or narrative-only content locally and retain the source, conflicts and gaps."
@@ -80,7 +81,7 @@
       "definition": "A media layout for transferring documents. One archive may contain several records.",
       "hierarchy": ["Exchange", "XDM archive", "XML members", "CDA documents"],
       "support": "local-subset",
-      "use": "The local document adapter checks bounded ZIP members in memory for CDA XML. Verify identity independently. Review the archive inventory for omitted content.",
+      "use": "The browser reads supported XML from a selected folder or ZIP and checks available XDM metadata. Verify identity independently. Review the archive inventory for omitted content.",
       "rights": "IHE profile reference only. No specification, templates, schemas, examples or test sets are reproduced.",
       "rightsUrl": "https://profiles.ihe.net/ITI/TF/Volume1/ch-16.html",
       "fallback": "No full profile validation. Do not combine people, extract unsafe archives or execute attachments. Request individual exports if needed."
@@ -114,13 +115,13 @@
     {
       "id": "loinc",
       "name": "LOINC",
-      "version": "Match the source edition. No release installed.",
+      "version": "2.83 · laboratory selection · 2026-08-19",
       "url": "https://loinc.org/",
       "definition": "An identifier system for observations, tests and other clinical content.",
       "hierarchy": ["Terminology", "Observations", "LOINC", "Source-supplied identifier"],
-      "support": "preserve",
-      "use": "Preserve the supplied namespace and code. An approved local mapping can match a separately reviewed code and exact context to a browsing label. No automatic coding or vocabulary validation.",
-      "rights": "The Regenstrief Institute license applies to six test identifiers used in fictional reports and three CDA section codes. See THIRD_PARTY_NOTICES.md for their official names and the section 10 notice. Check sections 8, 10 and 11 before reuse. No terminology release is bundled.",
+      "support": "subset",
+      "use": "An exact LOINC system and code retrieve a laboratory reference. Preserve the supplied namespace and code. An approved local mapping can match a separately reviewed code and exact context to a browsing label. No automatic coding or vocabulary validation.",
+      "rights": "The LOINC license applies. The offline viewer includes 69,641 laboratory terms, excluding third-party flagged rows. See THIRD_PARTY_NOTICES.md for attribution, sources and redistribution requirements.",
       "rightsUrl": "https://loinc.org/kb/license",
       "fallback": "Preserve local identifiers as supplied. Leave a missing code blank. If meaning is unclear, ask the source."
     },
@@ -144,9 +145,9 @@
       "url": "https://www.cdc.gov/nchs/icd/icd-10-cm/index.html",
       "definition": "The US clinical modification of ICD-10 used to classify diagnoses.",
       "hierarchy": ["Terminology", "Diagnoses", "United States", "ICD-10-CM"],
-      "support": "reference",
-      "use": "Distinguish the source edition, service date and recorded context. Retain uncertainty and attribution in a private note.",
-      "rights": "CDC and NCHS reference only. Check the edition, underlying rights and third-party restrictions. No listings, descriptions or crosswalks ship.",
+      "support": "subset",
+      "use": "Check FY 2027 names and categories offline. Distinguish the source edition, service date and recorded context. Retain uncertainty and attribution in a private note.",
+      "rights": "US ICD-10-CM names and hierarchy from CMS and CDC. See third-party notices.",
       "rightsUrl": "https://www.cdc.gov/other/agencymaterials.html",
       "fallback": "Keep the original notation and ask the source to clarify. Never infer a diagnosis from a code, result or group."
     },
@@ -170,8 +171,8 @@
       "url": "https://www.snomed.org/what-is-snomed-ct",
       "definition": "A clinical terminology used to record concepts including findings and disorders.",
       "hierarchy": ["Terminology", "Clinical concepts", "SNOMED CT"],
-      "support": "reference",
-      "use": "Keep the original system, code, display and clinical context private. Preserve negation, family history and uncertainty in the source.",
+      "support": "local-subset",
+      "use": "Review licensed English RF2 Snapshot names locally. Keep the original system, code, display and clinical context private. Preserve negation, family history and uncertainty in the source.",
       "rights": "SNOMED International licensing depends on territory, edition and deployment. No concepts, descriptions, mappings or relationships from a distribution ship.",
       "rightsUrl": "https://www.snomed.org/get-snomed",
       "fallback": "With no authorized local reference, leave meaning unresolved. Ask the source to explain its wording."
@@ -179,13 +180,13 @@
     {
       "id": "rxnorm",
       "name": "RxNorm",
-      "version": "Match the dated release to the record. No files installed.",
+      "version": "Current Prescribable Content, 2026-12-07. Check newer releases.",
       "url": "https://www.nlm.nih.gov/research/umls/rxnorm/docs/rxnormfiles.html",
       "definition": "A vocabulary for identifying medicines and their forms.",
       "hierarchy": ["Terminology", "Medication", "Recorded product", "Ingredient and form"],
-      "support": "reference",
+      "support": "subset",
       "use": "Check the source medication code against an authorized local edition. Record product, ingredient, strength, form and source separately. A prescription does not prove use.",
-      "rights": "NLM terms and conditions for underlying sources must be checked for each distribution. No release data or product crosswalks ship.",
+      "rights": "NLM terms and conditions for underlying sources must be checked for each distribution. The index includes selected RxNorm relationships, NLM ATCPROD subgroups, MED-RT classes and openFDA NDC data. See THIRD_PARTY_NOTICES.md.",
       "rightsUrl": "https://www.nlm.nih.gov/research/umls/rxnorm/docs/termsofservice.html",
       "fallback": "Retain the original product wording. Ask the source or pharmacist about ambiguous names or changes."
     },

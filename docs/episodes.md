@@ -74,6 +74,8 @@ A leading apostrophe protects formula-like text when necessary. To keep memory b
 
 ## Follow a fictional handoff
 
-In the Crohn’s example, find the May 2023 hospital admission. **Add linked visits** brings in the emergency evaluation. The two encounters have the same episode identifier. Emergency care ended when inpatient care began at 12:05 on May 15. The clocks in this example use UTC−07:00. The first hospital sodium of 132 mmol/L was collected 11 minutes after transfer. The next readings were 135 that evening and 138 the next morning. The daily median for May 15 is 133.5. A daily median and a single draw answer different questions.
+In the Crohn’s example, open the April 14–16, 2025 admission. Choose **Add linked visits** to include the emergency visit. The handoff occurred at 11:46 on April 14. All timed hospital draws use UTC−06:00.
 
-Choose **C-reactive protein** from the hospital. The report names the admission but supplies no time on the day of transfer. Look for it under unclear timing. This measurement cannot establish a change within either encounter. A result can appear in two windows without being two samples.
+Hospital sodium was 131 mmol/L in emergency care at 10:36, then 133 and 135 on the ward at 13:42 and 21:08. The next two mornings show 136 and 138. The first day’s median is 133. Look at the separate draws to see the sequence behind that number.
+
+Choose **C-reactive protein** from the hospital. The April 14 report names the admission and omits the collection time. The viewer cannot place it before or after the transfer. A measurement can appear in both windows while still representing a single draw.

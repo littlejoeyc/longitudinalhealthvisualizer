@@ -1,550 +1,456 @@
-# SPDX-License-Identifier: 0BSD
-"""An invented staged repair, transfer and valve follow-up. Synthetic data CC0-1.0."""
+# SPDX-License-Identifier: 0BSD AND CC0-1.0
+# 0BSD for software. CC0-1.0 for original fictional examples.
+"""A fictional teenager wants to run the last leg of a school relay.
+
+The schedule, observations and dialogue were written for this example.
+The series describe this story only. No patient or source chart is an input.
+"""
 from datetime import date, timedelta
-from math import log10
-from random import Random
-
-A, B = 'Center A', 'Center B'
-TRANSFER = '2022-11-15'
-SHUNT, REPAIR, VALVE = '2009-11-09', '2010-03-16', '2023-11-13'
-CARD = 'Cardiology'
-EARLY = 'Newborn shunt'
-INFANT = 'Infant repair'
-TEEN = 'Valve replacement'
-GAP = 'Rhythm report'
-RUN = 'Running and stamina'
-PPS = 'Fluid around the heart'
 
 
-def center(d):
-    return A if d < TRANSFER else B
+def _day(start, offset):
+    return (date.fromisoformat(start) + timedelta(days=offset)).isoformat()
 
 
-def labs(c, v, d, panels, time='08:00', **values):
-    profile = ('newborn' if d < '2009-12-04' else 'infant' if d < '2010-11-04'
-               else 'child' if d < '2022-11-04' else 'teen')
-    c.lab(v, d, panels, time=time, source=center(d) + ' laboratory', profile=profile, **values)
+def _observation(c, visit, label, value, unit, source, panel='', note='', *, time=''):
+    c.result(visit, c.visits[visit]['date'], label, value, unit, source, panel=panel, note=note, time=time)
 
 
-def vitals(c, v, d, weight=None, sat=None, qrs=None, height=None, source=''):
-    for test, val, unit, panel in [
-        ('Weight', weight, 'kg', 'Growth'),
-        ('Length' if d < '2011-11-04' else 'Height', height, 'cm', 'Growth'),
-        ('Oxygen saturation', sat, '%', 'Pulse oximetry'),
-        ('QRS duration', qrs, 'ms', 'Resting ECG')]:
-        if val is not None:
-            c.result(v, d, test, val, unit, source or center(d), panel=panel)
+def _intensive_care(c, visit, start, profile, days):
+    """One line per inpatient day, including the varying frequency of gas reports.
+
+    Each tuple specifies morning panels, hemoglobin, platelets, the number
+    of bedside gas reports, and the first arterial oxygen value if applicable.
+    Negative counts stand for venous reports. Source times distinguish draws.
+    """
+    times = {
+        1: ('09:12',),
+        2: ('07:26', '18:38'),
+        3: ('03:48', '10:34', '19:55'),
+        4: ('00:52', '07:39', '12:12', '18:11'),
+        5: ('01:12', '07:40', '11:40', '14:32', '20:07'),
+        6: ('00:43', '03:29', '08:00', '12:30', '16:01', '21:45'),
+        7: ('01:18', '04:25', '09:45', '12:02', '15:49', '18:38', '22:33'),
+    }
+    for i, (panels, hb, plt, gases, oxygen) in enumerate(days):
+        day = _day(start, i)
+        if panels:
+            values = dict(hb=hb, plt=plt) if hb else {}
+            c.lab(visit, day, panels, '05:41', 'Center A laboratory', profile, **values)
+        for j, time in enumerate(times[abs(gases)] if gases else ()):
+            if gases > 0:
+                c.lab(visit, day, 'agas lactate', time, 'Center A bedside', profile,
+                      po2=oxygen + (0, -2, 4, -3, 5, 1, -1)[j])
+            else:
+                c.lab(visit, day, 'vgas lactate', time, 'Center A bedside', profile)
 
 
-def therapy(c, v, d, text, drug, decision, monitoring, outcome, topic, state='historical', **options):
-    n = c.note(v, d, 'Treatment', text, topic=topic)
-    c.review(n, drug, state, decision, monitoring=monitoring, followUp=outcome, group=topic, **options)
+def _newborn(c):
+    start = '2011-08-14'
+    stay = c.visit(start, 'Admission', 'Blue lips with the first feeds. The newborn team transferred care to the cardiac unit.',
+                   'Cardiac intensive care', 'Center A', 'First operation', '2011-09-03')
+    c.note(stay, start, 'Report', 'Echo showed tetralogy of Fallot with very little forward flow through the pulmonary valve.')
+    c.note(stay, '2011-08-18', 'Treatment', 'The surgeon placed a shunt to carry blood to the lungs until the full repair.')
+    c.note(stay, '2011-08-23', 'Family observation', 'We took turns holding the bottle. Sometimes there was only enough energy for a few swallows.')
+    c.note(stay, '2011-08-26', 'Clinical note', 'Breathing tube out. Still using the feeding tube for part of each feed.')
+    c.note(stay, '2011-09-03', 'Clinical note', 'Family recorded a full day of bottle feeds before leaving the ward.')
+    aspirin = c.note(stay, '2011-09-03', 'Evidence', 'The shunt discharge letter listed aspirin. The cardiology nurse logged questions about bruising.')
+    _observation(c, stay, 'Weight', 3.24, 'kg', 'Center A')
+    _observation(c, stay, 'Oxygen saturation', 79, '%', 'Center A')
+
+    full = 'cbc diff cmp mg phos direct_bili'
+    count = 'cbc bmp mg phos'
+    _intensive_care(c, stay, start, 'newborn', [
+        (full, 17.6, 261, -2, None),
+        (count, 17.2, 248, 3, 47),
+        ('bmp mg bili direct_bili', None, None, 2, 46),
+        (full + ' pt inr ptt fibrinogen', 16.9, 251, 3, 45),
+        (count, 16.5, 244, 7, 49),  # Shunt
+        (full, 14.8, 172, 6, 51),
+        (full, 14.2, 154, 5, 48),
+        (count, 14.0, 161, 5, 52),
+        (full, 13.7, 175, 4, 50),
+        (count, 13.6, 187, 4, 53),
+        (count, 13.1, 229, 3, 52),
+        (full, 13.1, 260, 2, 51),
+        ('bmp mg phos', None, None, -3, None),
+        (count, 13.3, 285, -2, None),
+        ('bmp mg', None, None, -1, None),
+        ('', None, None, 0, None),
+        (full, 13.5, 345, -1, None),
+        ('bmp', None, None, 0, None),
+        ('', None, None, 0, None),
+        (count, 13.4, 364, 0, None),
+        ('', None, None, 0, None),
+    ])
+    for day, panels, potassium in [
+        ('2011-08-18', 'cbc bmp pt inr ptt fibrinogen', 3.8),
+        ('2011-08-19', 'bmp mg', 3.5),
+        ('2011-08-20', 'bmp mg', 3.7),
+        ('2011-08-22', 'bmp', 4.0),
+        ('2011-08-25', 'bmp mg', 4.3),
+    ]:
+        values = dict(hb=15.1, plt=186) if 'cbc' in panels else {}
+        c.lab(stay, day, panels, '16:47', 'Center A laboratory', 'newborn', k=potassium, **values)
+    return aspirin
 
 
-def gases(c, v, d, draws, baseline):
-    """One whole-blood panel per timed sample. O2 and lactate trace explicit phases."""
-    source = center(d) + ' bedside'
-    na, k, cl, co2, glucose, hb = baseline
-    for draw in draws.split():
-        # HHMM/oxygen/lactate. Optional Hb captures intraoperative dilution.
-        stamp, oxygen, lac, *exception = draw.split('/')
-        time = stamp[:2] + ':' + stamp[2:]
-        r = Random(d + time)
-        oxygen, lac = int(oxygen), float(lac)
-        pco2 = r.randint(37, 44)
-        bicarbonate = co2 - 1.1 + r.uniform(-0.9, 0.8)
-        if d in (SHUNT, REPAIR, VALVE):
-            bicarbonate = 24 - (lac - 1) * 1.25 + r.uniform(-0.8, 0.5)
-        ph = round(6.1 + log10(bicarbonate / (0.03 * pco2)), 2)
-        flagged = (lac, 'H') if lac >= 3 else lac
-        c.lab(v, d, 'agas lactate', time=time, source=source, ph=ph, pco2=pco2,
-              po2=oxygen, lactate=flagged)
-        blood_hb = float(exception[0]) if exception else round(hb + r.uniform(-0.3, 0.3), 1)
-        # The afternoon checks follow documented replacement during diuresis.
-        blood_na = na + r.randint(-2, 1)
-        blood_k = round(k + r.uniform(-0.3, 0.3), 1)
-        if d == '2010-03-20':
-            blood_k = {'0340':3.4, '0852':3.3, '1157':3.7, '1619':3.6, '2134':3.8}[stamp]
-        panel = [
-            ('Sodium', blood_na, 'mmol/L'),
-            ('Potassium', blood_k, 'mmol/L'),
-            ('Chloride', cl + r.randint(-1, 2), 'mmol/L'),
-            ('Ionized calcium', round(r.uniform(1.11, 1.27), 2), 'mmol/L'),
-            ('Glucose', glucose + r.randint(-9, 13), 'mg/dL'),
-            ('Hemoglobin', blood_hb, 'g/dL')]
-        for test, value, unit in panel:
-            c.result(v, d, test + ' (arterial)', value, unit, source,
-                     specimen='Arterial whole blood', panel='Arterial blood gas', time=time, lab=True)
+def _repair(c):
+    start = '2012-01-23'
+    stay = c.visit(start, 'Planned admission', 'The surgical team admitted the baby for complete repair.',
+                   'Cardiac surgery', 'Center A', 'Complete repair', '2012-02-13')
+    c.note(stay, '2012-01-24', 'Treatment', 'The operative report describes closure of the ventricular septal defect and removal of the temporary shunt. A transannular patch enlarged the outlet of the right ventricle.')
+    c.note(stay, '2012-01-26', 'Clinical note', 'The team followed chest drain output and fluid balance during ventilation.')
+    sedation = c.note(stay, '2012-01-30', 'Evidence', 'The ICU record tracks morphine and comfort scores during ventilation. The ward handoff marks the infusion complete.')
+    c.note(stay, '2012-01-31', 'Report', 'Echo after repair showed flow back across the patched pulmonary valve and no visible residual shunt.')
+    c.note(stay, '2012-02-04', 'Family observation', 'The last drain is out. We can pick up the baby for feeds again.')
+    c.note(stay, '2012-02-13', 'Clinical note', 'Bottle volumes increased over the weekend. The discharge summary includes the weight chart.')
+    _observation(c, stay, 'Weight', 5.94, 'kg', 'Center A')
+    _observation(c, stay, 'Oxygen saturation', 83, '%', 'Center A')
 
+    major = 'cbc diff cmp mg phos'
+    count = 'cbc bmp mg phos'
+    clotting = ' pt inr ptt fibrinogen'
+    _intensive_care(c, stay, start, 'infant', [
+        (major + clotting, 15.2, 332, 0, None),
+        (count, 15.1, 337, 7, 85),  # Repair
+        (major + clotting, 12.8, 129, 7, 91),
+        (major + clotting, 12.4, 117, 6, 98),
+        (count, 12.1, 148, 6, 94),
+        (major, 11.9, 169, 5, 93),
+        (count, 11.7, 210, 4, 97),
+        (major, 11.6, 225, 4, 99),
+        (count, 11.2, 256, -3, None),
+        (major, 11.2, 301, -3, None),
+        (count, 11.0, 344, -2, None),
+        ('bmp mg phos', None, None, -2, None),
+        (major, 10.8, 366, -2, None),
+        ('bmp mg', None, None, -1, None),
+        (count, 10.9, 392, -1, None),
+        ('bmp mg', None, None, 0, None),
+        ('', None, None, 0, None),
+        (major, 11.0, 404, 0, None),
+        ('bmp mg', None, None, 0, None),
+        ('', None, None, 0, None),
+        (count, 11.2, 398, 0, None),
+        ('', None, None, 0, None),
+    ])
+    for day, time, panels, values in [
+        ('2012-01-24', '12:53', 'cbc bmp mg' + clotting, dict(hb=13.5, plt=151)),
+        ('2012-01-24', '20:30', 'cbc bmp mg' + clotting, dict(hb=13.0, plt=133)),
+        ('2012-01-25', '15:20', 'cbc bmp mg', dict(hb=12.5, plt=124)),
+        ('2012-01-26', '17:02', 'bmp mg', dict(k=(3.1, 'L'))),
+        ('2012-01-27', '14:30', 'bmp mg', dict(k=(3.2, 'L'))),
+        ('2012-01-28', '16:11', 'bmp mg', dict(k=3.7)),
+        ('2012-02-01', '18:15', 'bmp mg', dict(k=4.2)),
+    ]:
+        c.lab(stay, day, panels, time, 'Center A laboratory', 'infant', **values)
 
-def intensive(c, v, start, days):
-    """Each row is one dated care note, selected central panels and any arterial runs."""
-    for offset, (text, chem, blood, gas) in enumerate(days):
-        d = (date.fromisoformat(start) + timedelta(days=offset)).isoformat()
-        unit = 'Neonatology' if d < SHUNT else 'Cardiac intensive care'
-        c.note(v, d, 'Clinical note', text, specialty=unit)
-        na, k, cl, co2, bun, cr, glucose, mg = chem
-        hb, wbc, plt, mcv, *neut = blood
-        panels = 'bmp mg phos'
-        values = dict(na=na, k=(k, 'L') if k < 3.5 else k, cl=cl, co2=co2, bun=bun,
-                      cr=cr, glucose=glucose, mg=mg)
-        if wbc:
-            panels += ' cbc'
-            values.update(hb=hb, wbc=wbc, plt=(plt, 'L') if plt < 130 else plt, mcv=mcv)
-            if neut:
-                panels += ' diff'
-                values.update(neut=neut[0])
-        time = {SHUNT:'15:26', REPAIR:'15:26', VALVE:'14:51', '2023-11-14':'05:42'}.get(d, '06:12')
-        labs(c, v, d, panels, time, **values)
-        gases(c, v, d, gas, (na, k, cl, co2, glucose, hb))
-
-
-def newborn(c):
-    d = '2009-11-04'
-    v = c.visit(d, 'Admission', 'Cyanosis soon after birth. The neonatal ICU echo showed tetralogy of Fallot with severe obstruction to blood flow toward the lungs. The team planned a temporary shunt before repair.',
-                'Neonatology', A, EARLY, '2009-11-20')
-    vitals(c, v, d, 3.04, 72, height=49)
-    therapy(c, v, d, 'The NICU started alprostadil to keep the duct open while the surgical team assessed pulmonary blood flow.',
-            'Alprostadil', 'Bridge to the newborn operation.', 'Breathing, oxygenation and circulation in intensive care.',
-            'Stopped when the shunt was in place on November 9.', EARLY)
-    # Chemistry: Na, K, Cl, total CO2, BUN, creatinine, glucose, Mg.
-    # Blood: Hb, WBC, platelets, MCV, optional differential neutrophil percentage.
-    intensive(c, v, d, [
-        ('The initial low oxygen reading led to arterial monitoring. Lactate fell as circulation stabilized. Breathing pauses required ventilation.',
-         (137,4.8,104,21,8,.76,76,1.9), (17.8,19.4,229,105,62),
-         '0550/32/4.2 0735/36/3.1 1011/40/2.6 1508/42/2 2133/43/1.8'),
-        ('The duct remained open on echo. The ICU adjusted breathing support and followed blood gases and urine output.',
-         (138,4.6,104,23,10,.69,89,2), (17.2,16.8,221,105),
-         '0154/41/1.9 0617/43/1.7 1158/42/1.5 1653/44/1.6 2230/41/1.4'),
-        ('The surgical review favored a staged approach because little blood crossed the narrowed outlet. Ventilation continued after apnea.',
-         (139,4.3,105,23,11,.57,86,1.9), (16.8,14.1,216,104),
-         '0412/42/1.5 1205/40/1.6 1959/44/1.4'),
-        ('Small tube feeds started. The bedside team checked perfusion with feeding and reduced breathing support.',
-         (138,4.1,104,24,10,.50,85,1.8), (16.6,None,None,None),
-         '0350/43/1.4 1114/41/1.6 2018/44/1.3'),
-        ('Surgery reviewed the branch pulmonary arteries. The infant remained on ductal support and ventilation pending surgery.',
-         (137,4.4,103,24,9,.45,92,1.9), (16.5,12.2,239,103,47),
-         '0434/41/1.5 1254/43/1.3 2110/42/1.6'),
-        ('Surgery placed a modified systemic-to-pulmonary artery shunt. Alprostadil stopped. The ICU followed shunt flow, blood pressure and oxygen delivery through the evening.',
-         (140,4.1,108,21,11,.44,125,2), (14.7,17.4,172,102,71),
-         '0224/42/1.5/16.4 0751/43/1.4/16.5 0933/39/2.2/15.7 1107/45/3.1/14.7 1252/49/3.6 1513/48/3.2 1746/46/2.7 2050/45/2.4 2328/45/2.1'),
-        ('Brisk flow through the shunt accompanied pulmonary congestion. The team adjusted fluids and ventilator settings and watched lactate while reducing circulatory support.',
-         (139,4.2,106,23,15,.53,109,1.9), (14.3,16.1,156,102),
-         '0158/49/2.2 0435/52/2.3 0736/50/2.1 1104/47/1.8 1507/45/1.6 1850/46/1.7 2248/44/1.4'),
-        ('The shunt remained open on echo. Bilirubin was lower. Congestion persisted, so the ICU began diuresis and tracked electrolytes.',
-         (138,3.8,103,25,17,.51,99,1.8), (14.1,13.8,167,101),
-         '0312/46/1.5 0719/48/1.6 1122/45/1.5 1615/44/1.4 2212/46/1.5'),
-        ('The team removed the breathing tube and followed the transition to nasal support. Feeds resumed by tube as breathing eased.',
-         (137,3.6,100,26,16,.46,92,1.8), (13.9,12.1,193,101),
-         '0537/45/1.4 1047/46/1.6 1643/43/1.5 2225/45/1.3'),
-        ('Nasal support decreased. The team reviewed potassium and urine output during diuresis and checked oxygenation on less support.',
-         (136,3.7,99,27,15,.41,87,1.9), (13.8,None,None,None),
-         '0440/44/1.4 1153/42/1.5 2016/44/1.2'),
-        ('The infant was breathing without added support. After a final sample, the team removed the arterial line and transferred care to the ward.',
-         (137,3.9,100,26,14,.38,90,2), (13.8,11.2,244,100),
-         '0616/43/1.3')])
-    for day, value in [('06',7.3), ('08',10.1), ('11',7.2)]:
-        labs(c, v, '2009-11-' + day, 'bilirubin', '06:12', bili=value)
-    for day, time, pt, inr, ptt, fib in [('08','06:12',14.4,1.2,39,253),('09','15:26',16.8,1.4,47,185)]:
-        labs(c, v, '2009-11-' + day, 'pt inr ptt fibrinogen', time, pt=pt, inr=inr, ptt=ptt, fibrinogen=fib)
-    therapy(c, v, SHUNT, 'After bleeding settled, the surgical team documented heparin while the infant could not take antiplatelet medicine by mouth.',
-            'Heparin', 'Temporary protection against a clot in the shunt.', 'Clotting times, platelets and drain output.',
-            'The ICU recorded a switch to aspirin with feeds on November 12.', EARLY)
-    for day, time, value in [('09','2242',54),('10','0435',59),('10','1104',56),('10','1850',57),
-                             ('11','0719',55),('12','0537',52)]:
-        labs(c, v, '2009-11-' + day, 'ptt', time[:2]+':'+time[2:], ptt=value)
-    therapy(c, v, '2009-11-12', 'Aspirin replaced the heparin infusion as feeds resumed. The discharge plan included an aspirin review before the next operation.',
-            'Aspirin for the shunt', 'Prevent shunt clotting between procedures.', 'The team reviewed bleeding and shunt flow at follow-up.',
-            'The shunt was removed during the March 2010 repair. That indication ended.', EARLY)
-    labs(c, v, '2009-11-16', 'bmp mg', cr=.36, k=3.8, co2=26)
-    labs(c, v, '2009-11-19', 'cbc bmp', hb=13.6, mcv=100, wbc=10.9, plt=337, cr=.35)
-    c.note(v, '2009-11-16', 'Clinical note', 'The ward stopped the short course of diuretic as the chest cleared. Slow feeds still needed tube support.')
-    c.note(v, '2009-11-19', 'Clinical note', 'Oral feeds now cover the planned volume. Counts and electrolytes reviewed before discharge.')
-    c.note(v, '2009-11-20', 'Treatment', 'The team arranged close checks of weight, feeding and oxygen levels until repair. The family practiced using the home scale and oximeter.')
-    vitals(c, v, '2009-11-20', 3.15, 84)
-
-
-def between_operations(c):
-    for d, kind, weight, sat, text in [
-        ('2009-11-23','Pediatrics',3.18,84,'The infant finished small bottles slowly. A weight check was booked before the weekend.'),
-        ('2009-11-27','Feeding team',3.23,83,'Feeds often took most of a waking period. The feeding team tried a different nipple and pacing.'),
-        ('2009-12-01','Surgery',3.31,85,'The wound was dry. Surgery arranged ongoing assessment of shunt flow with cardiology.'),
-        ('2009-12-04','Pediatrics',3.39,84,'At one month the family described fewer unfinished bottles and asked about the scale readings.'),
-        ('2009-12-09',CARD,3.48,86,'Echo showed flow through the shunt. The team reviewed the aspirin list and weight record.'),
-        ('2009-12-15','Nutrition',3.56,83,'Weight gain slowed again. The dietitian and family agreed on fortified feeds and a return visit.'),
-        ('2009-12-22','Nutrition',3.72,85,'Fortified feeds were tolerated. The family recorded more milk left at evening feeds.'),
-        ('2009-12-30',CARD,3.90,84,'The shunt murmur remained audible. Cardiology arranged a repeat echo before the repair conference.'),
-        ('2010-01-06','Pediatrics',4.03,84,'Two-month visit. Feeding breaks still took time. The pediatrician reviewed development and immunizations.'),
-        ('2010-01-12','Feeding team',4.14,83,'The infant paused early in the bottle. The therapist observed a feed and reviewed positioning with the family.'),
-        ('2010-01-22',CARD,4.26,83,'Breathing was easier after the respiratory admission. Echo still showed an open shunt.'),
-        ('2010-01-27','Nutrition',4.35,84,'Oral intake was approaching the earlier pattern. The team kept a short interval to the next weight check.'),
-        ('2010-02-03','Pediatrics',4.49,83,'The cough had settled and the feeding log showed fewer pauses. The weight trend went back to cardiology.'),
-        ('2010-02-10',CARD,4.64,82,'Echo showed small but growing branch arteries and continued severe outflow narrowing. Surgery reviewed the images.'),
-        ('2010-02-19','Nutrition',4.82,83,'Repeat weights confirmed gains on the current feeds. The dietitian discussed nutrition during the next admission.'),
-        ('2010-02-24','Surgery',4.93,81,'The team and family discussed repair in March, including the possible need for a patch across the valve.'),
-        ('2010-03-05','Pediatrics',5.09,82,'At four months the infant was reaching for toys. The family brought the feeding record to the preoperative review.'),
-        ('2010-03-12',CARD,5.24,81,'The preoperative echo confirmed the obstruction and a small pulmonary valve ring. The shunt still carried flow.')]:
-        v = c.visit(d, 'Clinic', text, kind, A, 'Feeding and shunt checks')
-        vitals(c, v, d, weight, sat)
-    v = c.visit('2010-01-15', 'Admission', 'Cough, faster breathing and a drop in oxygen levels prompted emergency assessment. The team admitted the infant for bronchiolitis with a working shunt.',
-                'Pediatrics', A, 'Breathing and feeding', '2010-01-19')
-    vitals(c, v, '2010-01-15', 4.16, 75)
-    labs(c, v, '2010-01-15', 'cbc diff bmp vgas lactate crp', '17:28', hb=14.4, mcv=91, plt=418, neut=38,
-         wbc=13.6, na=134, cr=.32, ph=7.31, pco2=51, co2=25, lactate=2.1, crp=9)
-    c.note(v, '2010-01-15', 'Treatment', 'Echo showed shunt flow. The team supplied oxygen and tube feeds while watching breathing and hydration.')
-    labs(c, v, '2010-01-16', 'bmp vgas', '04:32', na=136, cr=.30, ph=7.35, pco2=46, co2=25)
-    c.note(v, '2010-01-16', 'Clinical note', 'Repeat venous gas showed lower carbon dioxide. Breathing still took effort, so support continued.')
-    labs(c, v, '2010-01-17', 'bmp', '07:51', cr=.28)
-    c.note(v, '2010-01-17', 'Clinical note', 'Oral feeds resumed in small amounts as oxygen needs fell. The team reviewed fluid balance and electrolytes.')
-    vitals(c, v, '2010-01-19', 4.19, 83)
-    c.note(v, '2010-01-19', 'Clinical note', 'Feeding and saturation were close to the home pattern off oxygen. Cardiology arranged a check in three days.')
-
-
-def preop(c, v, d, hb, mcv, cr):
-    if d == '2023-11-10':
-        time, pt, inr, ptt, fib = '10:36', 12.3, 1.0, 29, 314
-    else:
-        time, pt, inr, ptt, fib = '13:40', 12.9, 1.1, 32, 292
-    labs(c, v, d, 'cbc diff cmp pt inr ptt fibrinogen', time, hb=hb, mcv=mcv, cr=cr,
-         pt=pt, inr=inr, ptt=ptt, fibrinogen=fib)
-    c.note(v, d, 'Clinical note', 'Anesthesia reviewed blood counts, organ function and clotting before bypass. The surgical team confirmed the planned procedure with the family.')
-
-
-def after_bypass(c, v, d):
-    if d == VALVE:
-        collections = [('14:51', 16.1, 1.3, 39, 189), ('05:42', 13.7, 1.1, 31, 263)]
-    else:
-        collections = [('15:26', 17.3, 1.5, 44, 169), ('06:12', 14.2, 1.2, 34, 221)]
-    for offset, (time, pt, inr, ptt, fib) in enumerate(collections):
-        day = (date.fromisoformat(d) + timedelta(days=offset)).isoformat()
-        labs(c, v, day, 'pt inr ptt fibrinogen', time, pt=pt, inr=inr, ptt=ptt, fibrinogen=fib)
-
-
-def repair(c):
-    v = c.visit('2010-03-15', 'Planned admission', 'Staged repair after the newborn shunt. Low output and fluid around the lungs prolonged intensive care. Feeding and fluid checks continued on the ward.',
-                'Cardiac surgery', A, INFANT, '2010-03-30')
-    preop(c, v, '2010-03-15', 14.8, 82, .28)
-    c.note(v, REPAIR, 'Treatment', 'The surgeon closed the hole between the ventricles, enlarged the narrowed outlet with a transannular patch and took down the shunt. Aspirin for the shunt ended.')
-    intensive(c, v, REPAIR, [
-        ('After bypass the right ventricle filled poorly. Low urine output and a lactate rise prompted a repeat echo and continued ventilation. The team followed chest drainage and clotting.',
-         (141,4.2,108,20,11,.34,162,2.0), (11.8,16.2,122,83,74),
-         '0752/43/1.4/14.8 0922/186/2.1/9.5 1037/216/2.8/9.3 1156/179/3.5/10.5 1314/136/4.2 1447/128/5.2 1635/119/4.9 1840/115/4.2 2109/113/3.9 2334/112/3.6'),
-        ('Echo showed restrictive right ventricular filling without a large residual hole. The team managed filling pressures carefully and checked circulation, kidneys and bleeding overnight.',
-         (139,4.4,106,21,19,.46,138,2.1), (11.6,18.5,109,84,76),
-         '0138/127/3.5 0409/116/3.2 0625/122/3.1 0943/108/2.7 1233/116/2.4 1539/112/2.5 1852/105/2.3 2217/101/2.2'),
-        ('Lactate declined and urine output picked up. Pleural fluid and swelling still limited ventilator weaning. Drain output remained under review.',
-         (138,4,104,23,22,.44,122,1.9), (11.4,15.8,125,84),
-         '0136/109/2.1 0525/113/1.9 0938/105/2 1310/110/1.8 1715/101/1.6 2237/104/1.7'),
-        ('Blood pressure was steadier. The ICU began removing excess fluid and watched kidney function and potassium as breathing support decreased.',
-         (137,3.7,102,24,19,.39,112,1.8), (11.2,14,149,84),
-         '0240/103/1.8 0650/97/1.6 1055/99/1.7 1416/104/1.5 1916/98/1.4 2329/103/1.6'),
-        ('A breathing trial ended early because of rapid breathing. Imaging still showed pleural fluid. The team continued drainage and reviewed low potassium.',
-         (136,3.3,99,26,18,.36,108,1.7), (10.9,12.7,171,84),
-         '0340/98/1.5 0852/91/1.4 1157/89/1.7 1619/104/1.3 2134/98/1.5'),
-        ('Less fluid drained overnight. Potassium was higher on the morning panel. The team reduced circulatory support and reassessed breathing.',
-         (137,3.9,100,26,17,.33,97,1.9), (10.7,11.6,202,84),
-         '0202/104/1.3 0750/98/1.6 1348/94/1.3 1959/99/1.5'),
-        ('The infant tolerated removal of the breathing tube. The ICU checked gases during the transition to nasal support.',
-         (138,3.8,101,26,16,.31,96,1.8), (10.6,None,None,None),
-         '0338/95/1.4 1025/93/1.6 1507/89/1.4 2105/95/1.3'),
-        ('Circulatory support ended. The team reduced nasal flow, continued diuresis and watched feeding tolerance.',
-         (137,3.7,100,27,16,.30,91,1.9), (10.5,10.3,253,83),
-         '0533/95/1.4 1409/90/1.3 2050/93/1.5'),
-        ('Breathing was comfortable off support. The team removed the arterial line, reviewed the final drain output and planned ward transfer.',
-         (138,4,102,26,15,.29,88,2), (10.5,None,None,None), '0618/92/1.3')])
-    after_bypass(c, v, REPAIR)
-    therapy(c, v, REPAIR, 'The unit used milrinone for low output after patch repair. Echo showed restricted filling and no major residual obstruction.',
-            'Milrinone', 'Support circulation in intensive care.', 'Blood pressure, urine output and arterial lactate.',
-            'Lactate fell over the next two days. Circulatory support ended on March 23.', INFANT)
-    therapy(c, v, '2010-03-19', 'The team started furosemide for persistent fluid around the lungs after perfusion improved.',
-            'Furosemide after repair', 'Reduce fluid accumulation.', 'Chest drainage, weight, creatinine and potassium.',
-            'A low potassium result prompted replacement. The outpatient team stopped the diuretic on April 16.', INFANT)
-    therapy(c, v, '2010-03-20', 'Potassium was 3.3 mmol/L during diuresis. The ICU recorded potassium replacement and repeat testing.',
-            'Potassium replacement', 'Replace potassium during fluid removal.', 'Repeat electrolytes and rhythm observation.',
-            'Serum potassium was 3.9 mmol/L the next morning. No outpatient course was documented.', INFANT)
-    for d, panels, k, text in [
-        ('2010-03-25','cbc bmp mg',3.8,'The pleural drain came out. The ward switched to oral diuretic and checked blood counts after prolonged drainage.'),
-        ('2010-03-27','bmp mg',3.7,'The team reviewed weight and electrolytes as oral feeds increased and tube feeds decreased.'),
-        ('2010-03-29','cbc bmp',4.1,'Echo showed pulmonary valve leakage after the patch and no sizable residual hole. Counts and kidney function were reviewed before discharge.')]:
-        counts = dict(hb=10.6 if d.endswith('25') else 10.8, plt=301 if d.endswith('25') else 349, mcv=83) if 'cbc' in panels else {}
-        labs(c, v, d, panels, k=k, cr=.28, **counts)
-        c.note(v, d, 'Clinical note', text)
-    vitals(c, v, '2010-03-30', 5.33, 97, 96)
-    c.note(v, '2010-03-30', 'Treatment', 'The family left with a feeding plan, a temporary diuretic and appointments for weight, electrolytes and an echo.')
-
-
-def childhood(c):
-    for d, role, kg, sat, text in [
-        ('2010-04-02','Pediatrics',5.39,97,'The infant tired midway through feeds. The pediatrician requested a feeding assessment and checked electrolytes on the diuretic.'),
-        ('2010-04-06','Feeding team',5.44,98,'The therapist observed coordinated swallowing with rest breaks and planned another feeding check.'),
-        ('2010-04-09','Surgery',5.51,98,'The incision was healing. The chest film showed no further fluid collection. The team reduced the diuretic.'),
-        ('2010-04-16',CARD,5.67,97,'The echo showed no recurrent fluid and ongoing pulmonary leakage. Cardiology stopped furosemide and arranged a weight check.'),
-        ('2010-04-22','Nutrition',5.77,98,'After stopping the diuretic, feeds still took time. The dietitian reviewed weight gain and the feeding diary.'),
-        ('2010-05-14','Feeding team',6.11,98,'The infant finished bottles with fewer rests. The family and therapist discussed introducing new textures.'),
-        ('2010-06-17','Development',6.75,98,'After two intensive care stays, the infant was slow to sit unsupported. The team arranged a motor assessment.'),
-        ('2010-06-30','Physical therapy',6.96,97,'The therapist observed rolling to one side and worked with the family on floor play.'),
-        ('2010-07-21','Physical therapy',7.30,98,'The infant rolled both ways and reached for toys while sitting with help. Therapy planned a return visit.'),
-        ('2010-08-20','Physical therapy',7.73,99,'The infant sat without support for brief stretches. A further assessment was arranged after the first birthday.'),
-        ('2010-09-23','Nutrition',8.04,98,'A broader range of solids was tolerated. The dietitian and pediatrician reviewed the need for fortified feeds.'),
-        ('2010-11-23','Development',8.59,98,'The infant pulled to stand at a low table. The team planned a check of walking at the next visit.'),
-        ('2011-05-17','Development',9.78,98,'The toddler walked between rooms independently. Ongoing developmental checks returned to primary care.')]:
-        v = c.visit(d, 'Follow-up', text, role, A, 'Recovery after repair')
-        vitals(c, v, d, kg, sat)
-        if d in ('2010-04-02', '2010-04-16'):
-            labs(c, v, d, 'bmp mg', cr=.27, k=3.8 if d.endswith('02') else 4.2)
-            c.note(v, d, 'Clinical note', 'Potassium and creatinine reviewed during the postoperative diuretic course.')
-        if d == '2010-04-16':
-            c.note(v, d, 'Treatment', 'The postoperative furosemide course ended today. A nutrition visit will check feeding and weight.')
-    for d, kg, cm, text in [
-        ('2010-05-05',5.96,62,'Six-month visit. Feeding remains slow. The family brought a list of medicines stopped after discharge.'),
-        ('2010-08-05',7.52,66.5,'Nine-month visit. Floor play and new food textures remain the main concerns.'),
-        ('2010-11-05',8.41,71.2,'One-year screening included hemoglobin. The family described shorter mealtimes.'),
-        ('2011-02-08',9.12,74.6,'The toddler cruises along furniture. The family asked about moving from bottles to cups.'),
-        ('2011-05-05',9.7,78.4,'At 18 months the toddler walks independently and sometimes rests after active play.'),
-        ('2011-11-08',10.9,83,'The family and clinician reviewed weight gain and the transition to daycare.'),
-        ('2012-05-08',12,88,'The family asked how to share the heart history with a new childcare team.'),
-        ('2012-11-06',13,93,'At three years the family described regular meals and outdoor play with frequent stops.'),
-        ('2013-11-08',14.9,100,'The preschool check included growth and a review of follow-up after repair.'),
-        ('2014-11-12',17,106,'The family brought the preschool activity form. The clinician requested the cardiology update.'),
-        ('2015-11-12',19.2,112,'School had started. The family described sitting out part of longer games.'),
-        ('2016-11-17',21.4,118,'The pediatrician reviewed the first MRI report and asked about participation at recess.'),
-        ('2017-11-16',23.5,123,'The family asked what the exercise test measured. The pediatrician requested the full report.'),
-        ('2018-11-27',26.4,129,'The pediatrician reviewed school participation and the recent cardiology tests.'),
-        ('2019-11-21',29.1,134,'The child preferred short games to distance running. The family planned to discuss stamina with cardiology.'),
-        ('2020-11-24',32.5,140,'A change in the school routine made it hard to compare this year’s activity with last year’s.'),
-        ('2021-12-02',36.8,147,'The family described more breaks at practice. The clinician checked for anemia and asked cardiology to review the change.'),
-        ('2022-12-05',42.8,154,'At the first check after transfer, the family named two centers and asked for help locating the earlier rhythm report.'),
-        ('2023-12-18',48.6,161,'The teen reported fatigue during the first days back at school. The pediatrician reviewed the recent readmission and school plan.'),
-        ('2024-11-22',55.1,167,'The teen described easier trips between classes but still needed breaks on longer runs.'),
-        ('2025-11-24',59.3,170,'The teen practiced summarizing the heart operations and explaining the difference between a resting ECG and a monitor.'),
-        ('2026-11-06',62.7,172,'The teen brought questions about transferring to adult care and which records would travel with them.')]:
-        v = c.visit(d, 'Well visit', text, 'Pediatrics', 'Primary care', 'Growth and daily life')
-        vitals(c, v, d, weight=kg, height=cm, source='Primary care')
-        if d == '2010-11-05':
-            labs(c, v, d, 'hb', hb=11.7)
-            c.note(v, d, 'Clinical note', 'The pediatrician recorded the screening hemoglobin and reviewed the transition to family meals.')
-        if d == '2021-12-02':
-            labs(c, v, d, 'cbc ferritin', hb=13.1, ferritin=38, mcv=84)
-            c.note(v, d, 'Clinical note', 'The clinician found no clear explanation for the breaks in the blood count or ferritin result. Cardiology review remained open.')
-
-
-def urgent(c):
-    d = '2012-02-14'
-    v = c.visit(d, 'Emergency', 'Vomiting, diarrhea and fewer wet diapers led to an emergency visit. Poor intake complicated the first attempt at oral fluids.',
-                'Emergency medicine', A, 'Dehydration')
-    labs(c, v, d, 'bmp', '10:12', na=135, cl=103, co2=(16,'L'), bun=23, cr=.46, glucose=70)
-    c.note(v, d, 'Treatment', 'The team gave intravenous fluids and repeated the chemistry panel after urine output improved.')
-    labs(c, v, d, 'bmp', '15:45', na=137, cl=104, co2=21, bun=17, cr=.37, glucose=88)
-    c.note(v, d, 'Clinical note', 'Total carbon dioxide rose on the second specimen. The child drank during observation and left with next-day follow-up.')
-    c.visit('2012-02-15','Follow-up','More wet diapers and no further vomiting overnight. The pediatrician reviewed intake with the family.', 'Pediatrics', 'Primary care', 'Dehydration')
-    d = '2015-02-09'
-    v = c.visit(d, 'Urgent', 'Fever, cough and fast breathing after several days of congestion prompted a same-day review.', 'Pediatrics', A, 'Fever and cough')
-    vitals(c, v, d, sat=95)
-    c.note(v, d, 'Treatment', 'Breathing slowed after fever relief. The pediatrician arranged reassessment because of the initial breathing effort.')
-    c.visit('2015-02-10','Follow-up','The child was drinking and breathing comfortably at rest. The cough persisted.', 'Pediatrics', A, 'Fever and cough')
-    d = '2019-05-23'
-    v = c.visit(d, 'Emergency', 'A pounding heartbeat and lightheadedness at recess prompted emergency assessment. The episode ended before arrival.',
-                'Emergency medicine', A, 'Pounding heartbeat')
-    vitals(c, v, d, sat=98, qrs=132)
-    labs(c, v, d, 'cbc bmp mg', '13:26', hb=12.8, cr=.50, k=4.1, mg=1.9)
-    c.note(v, d, 'Clinical note', 'ECG showed sinus rhythm. The team reviewed electrolytes and counts, observed the child and arranged cardiology follow-up. The rhythm during symptoms remains unknown.')
-    c.visit('2019-05-28','Follow-up','There had been no further episodes since recess. Cardiology asked the family to record timing and activity if symptoms returned.', CARD, A, 'Pounding heartbeat')
-
-
-def follow_up(c):
-    """Keep the measuring center even when a different center later reads a report."""
-    appointments = {}
-    for d, qrs, sat, text in [
-        ('2010-05-20',98,98,'Echo showed leakage through the patched outlet. The infant was feeding longer without breathing hard. Cardiology planned a summer review.'),
-        ('2010-08-12',100,97,'The small residual outflow gradient was similar. The team planned to follow leakage and the size of the right ventricle.'),
-        ('2010-11-16',98,98,'At a year, the family described good energy during play. The ECG showed a right bundle branch block pattern after repair.'),
-        ('2011-05-26',102,98,'Echo showed continued pulmonary regurgitation with preserved pumping function. The family asked about long-term imaging.'),
-        ('2011-11-15',104,98,'The toddler played in short bursts. Cardiology reviewed the valve leak with the family and planned another echo.'),
-        ('2012-08-16',104,97,'The right ventricle appeared mildly enlarged on echo. The family described no change in the pace of play.'),
-        ('2013-05-21',108,99,'The pulmonary valve leak remained visible. Cardiology continued observation of ventricular size and rhythm.'),
-        ('2014-05-13',110,98,'The family asked whether the child could keep up at preschool. The team reviewed observed activity alongside the echo.'),
-        ('2015-05-12',114,98,'The right ventricle looked larger on echo, with preserved contraction. The team planned a closer look before school started.'),
-        ('2015-10-22',116,98,'The school reported pauses in longer games. The team documented the report separately from the resting ECG.'),
-        ('2016-05-10',120,98,'The echo could not quantify right ventricular enlargement reliably. Cardiology requested an MRI to measure volume and leakage.'),
-        ('2016-11-09',122,98,'The first MRI gave the team a baseline for the valve leak and size of the right ventricle. The family asked about stamina at school.'),
-        ('2017-11-09',122,98,'The first exercise test followed reports of breaks at recess. The team planned repeat testing to track exercise capacity alongside increasing ventricular size.'),
-        ('2018-11-19',128,97,'The team reviewed the second MRI together with exercise performance and planned to track the increase in right ventricular size.'),
-        ('2019-11-14',130,98,'Exercise testing gave the same percent predicted as last year. The team reviewed the earlier episode of pounding at recess.'),
-        ('2020-11-10',138,98,'Imaging showed further enlargement. The family and team discussed differences between the exercise test and activity at home.'),
-        ('2021-11-19',142,98,'Peak oxygen uptake was lower on repeat testing. Cardiology reviewed practice breaks and arranged earlier symptom follow-up.'),
-        ('2022-05-17',146,98,'The child described brief pounding after activity. A resting trace could not capture those episodes. Cardiology requested ambulatory monitoring.'),
-        ('2022-09-07',148,97,'The latest MRI and exercise test prompted review at a second center. The family requested copies of both reports.'),
-        (TRANSFER,150,98,'The second center accepted care and reviewed prior imaging. The rhythm monitor order was visible but no matching final report came with it.'),
-        ('2023-02-14',150,98,'Echo showed substantial leakage and an enlarged right ventricle. Center B arranged its own scan and exercise test for comparison.'),
-        ('2023-06-13',152,98,'Center B obtained new measurements. The team reviewed exertional symptoms, the valve leak and right ventricular enlargement before requesting surgical consultation.'),
-        ('2023-10-03',154,97,'The family reported more breaks during field sports. The team reviewed valve options and the limits of predicting stamina after surgery.'),
-        ('2024-02-13',148,98,'The teen managed full days at school but rested during physical education. The cardiologist arranged testing six months after surgery.'),
-        ('2024-05-13',148,99,'The team compared tests from this center on either side of replacement. The ventricular volume fell and peak oxygen uptake differed by one percentage point.'),
-        ('2024-11-13',146,98,'A year after replacement the teen still struggled with running. The team asked about pace, breaks and recovery after activity.'),
-        ('2025-05-15',148,98,'Ongoing difficulty keeping up led to plans for repeat imaging and exercise testing. The teen brought a log of school activities.'),
-        ('2025-11-17',150,98,'The team reviewed the valve and exercise reports. Activity still varied between school days. The next review would also cover transfer to adult care.'),
-        ('2026-05-12',150,98,'The echo windows limited volume assessment. With ongoing rest breaks, the team requested another MRI and exercise test before transition planning.'),
-        ('2026-11-09',152,98,'At 17, the teen asked which findings to carry into adult congenital heart care. The team reviewed repeat imaging, remaining exercise limits and the missing monitor report.')]:
-        v = c.visit(d, 'Transfer' if d == TRANSFER else 'Cardiology visit', text, CARD, center(d), GAP if d in ('2022-05-17', TRANSFER) else RUN if d >= '2016-11-09' else 'After patch repair')
-        appointments[d] = v
-        vitals(c, v, d, sat=sat, qrs=qrs)
-    descriptions = {
-        'Right ventricle size': 'Indexed right ventricular end-diastolic volume. The contour method is unavailable.',
-        'Valve leakage': 'Pulmonary regurgitant fraction measured by cardiac MRI.',
-        'Right ventricle ejection fraction': 'Right ventricular ejection fraction by cardiac MRI.',
-        'Peak oxygen uptake': 'Percent of predicted peak oxygen uptake. Exercise protocol, effort criteria and prediction equation unavailable.'}
-    for row in c.anchors:
-        d, measure = row['Date'], row['Measure']
-        is_mri = row['Group'] == 'Cardiac MRI'
-        c.result(appointments[d], d, measure, row['Value'], row['Unit'], row['Source'],
-                 panel=row['Group'], time='09:15' if is_mri else '14:30', note=descriptions[measure])
-    kinds = {'History':'Clinical note', 'MRI report':'Report', 'Home note':'Family observation',
-             'Order':'Order', 'Recollection':'Family observation', 'Transfer':'Report',
-             'Missing':'Missing report', 'Exercise test':'Report', 'Follow-up':'Clinical note'}
-    for row in c.original_notes:
-        d, kind, text = row['Date'], row['Type'], row['Note']
-        if kind == 'Procedure':
-            continue  # Expanded operative record in replacement().
-        status = ''
-        if kind == 'History':
-            text = 'The surgical summary confirms the transannular patch in infancy. The MRI series starts at age seven.'
-        elif kind == 'Missing':
-            text = 'The rhythm report was absent at transfer. Center B requested confirmation of completion and a final report if available.'
-        elif kind == 'Recollection':
-            status = 'Recollection'
-        topic = GAP if kind in ('Order','Recollection','Missing') else RUN
-        if row['Source'] == 'Family':
-            c.note(None, d, kinds[kind], text, source='Family', status=status, topic=topic)
+    again = c.visit('2012-02-19', 'Admission', 'Fast breathing and shorter feeds at home. The chest film showed fluid around the right lung.',
+                    'Cardiology', 'Center A', 'Pleural fluid', '2012-02-27')
+    drain = c.note(again, '2012-02-19', 'Evidence', 'The procedure sheet records lidocaine at drain placement. The nursing sheet describes the insertion site.')
+    c.note(again, '2012-02-20', 'Treatment', 'Chest tube remained on drainage overnight.')
+    c.note(again, '2012-02-25', 'Report', 'The film after drain removal showed only a small rim of fluid.')
+    water = c.note(again, '2012-02-27', 'Evidence', 'Furosemide appears on the discharge list with weights and electrolyte checks in the clinic log.')
+    for i, crp in enumerate([(23, 'H'), (29, 'H'), (14, 'H'), 9, None, 4, None, 3]):
+        day = _day('2012-02-19', i)
+        if crp is None:
+            c.lab(again, day, 'bmp mg', '07:35', 'Center A laboratory', 'infant')
         else:
-            c.note(appointments[d], d, kinds[kind], text, topic=topic, status=status)
-    c.note(appointments['2023-06-13'], '2023-06-13', 'Clinical note',
-           'Today’s morning MRI was performed awake. The afternoon exercise result came from this center. The earlier center’s scan tracing and exercise prediction methods could not be matched.', topic=RUN)
-    c.note(appointments['2024-05-13'], '2024-05-13', 'Clinical note',
-           'An awake morning MRI and afternoon exercise test addressed different questions. Neither test explains how running feels at school.', topic=RUN)
-    c.note(appointments['2026-11-09'], '2026-11-09', 'Missing report',
-           'The May 2022 order still lacks confirmation of completion or a report. Later resting ECGs cannot establish the rhythm during those episodes.', topic=GAP)
-    c.note(None, '2026-11-09', 'Question', 'What should I record during a walk or a run so we can discuss why I still need breaks?', source='Family', topic=RUN)
-    return appointments
+            c.lab(again, day, 'cbc diff bmp mg crp', '07:35', 'Center A laboratory', 'infant',
+                  crp=crp)
+        if i < 3:
+            c.lab(again, day, 'vgas lactate', '11:18', 'Center A bedside', 'infant')
+    return sedation, drain, water
 
 
-def replacement(c):
-    v = c.visit('2023-11-10', 'Preoperative visit', 'Surgery and anesthesia reviewed bleeding history and the plan for replacement after multidisciplinary discussion.',
-                'Cardiac surgery', B, TEEN)
-    preop(c, v, '2023-11-10', 13.8, 86, .68)
-    v = c.visit(VALVE, 'Planned admission', 'Surgical pulmonary valve replacement after progressive enlargement and declining exercise measurements. The family understood that the effect on running was uncertain.',
-                'Cardiac surgery', B, TEEN, '2023-11-18')
-    c.note(v, VALVE, 'Treatment', 'The surgeon placed a tissue pulmonary valve. The operative record contains no same-day MRI result.', topic=TEEN)
-    intensive(c, v, VALVE, [
-        ('The team checked blood gases during bypass and early recovery. After surgery the ICU followed bleeding, ventilation and lactate during withdrawal of circulatory support.',
-         (139,4.1,107,21,14,.72,148,2.1), (10.9,15.6,149,86,77),
-         '0736/97/1.1/13.7 0918/223/1.8/9.3 1029/202/2.3/9.1 1142/171/2.7/10.2 1327/133/3.2 1552/124/2.8 1829/105/2.3 2146/98/1.9 2338/96/1.7'),
-        ('The breathing tube came out overnight. The team checked gas exchange on nasal oxygen and monitored drainage and fluid balance. The morning platelet count was lower.',
-         (138,3.8,104,24,16,.75,119,1.9), (10.5,13.8,128,86),
-         '0227/102/1.6 0521/96/1.4 0955/94/1.5 1510/98/1.3 2030/92/1.2'),
-        ('Breathing was comfortable on room air. The arterial line came out after a final check. Drain output declined and the team planned transfer to the ward.',
-         (137,3.7,101,26,15,.71,102,1.8), (10.2,10.9,150,86), '0553/94/1.1')])
-    after_bypass(c, v, VALVE)
-    c.note(v, '2023-11-14', 'Treatment', 'Surgery recorded temporary furosemide for fluid retention during early recovery.', topic=TEEN)
-    therapy(c, v, '2023-11-15', 'The ward started aspirin after valve surgery once bleeding settled. The discharge list described a limited course with review by cardiology.',
-            'Aspirin after valve surgery', 'Antiplatelet therapy after tissue valve placement.', 'Bleeding history and the medication list at follow-up.',
-            'The May 2024 cardiology note closed this course. The earlier infant indication had ended years before.', TEEN)
-    labs(c, v, '2023-11-16', 'bmp mg', k=3.8, cr=.69)
-    c.note(v, '2023-11-16', 'Clinical note', 'The team removed the remaining drain and checked potassium after the switch to oral diuretic.')
-    labs(c, v, '2023-11-17', 'cbc bmp', hb=10.6, mcv=86, plt=202, cr=.68)
-    c.note(v, '2023-11-17', 'Report', 'The predischarge echo showed a functioning valve and no significant collection around the heart. Platelets were higher than on the first postoperative morning.')
-    c.note(v, '2023-11-18', 'Treatment', 'The family left with a short-term fluid plan and an early wound and medication review.')
-    v = c.visit('2023-11-22', 'Follow-up', 'The wound was dry and swelling had subsided. The surgical team ended the diuretic and reviewed the next appointment.', 'Cardiac surgery', B, TEEN)
-    labs(c, v, '2023-11-22', 'bmp', k=4.1, cr=.67)
-    therapy(c, v, '2023-11-22', 'After reviewing the exam and electrolytes, surgery stopped furosemide.',
-            'Furosemide after valve surgery', 'End the course started November 14 for postoperative fluid retention.',
-            'The team reviewed swelling, potassium and kidney function.',
-            'The stop decision was documented at the surgical follow-up.', TEEN, state='inactive')
-    v = c.visit('2023-11-25', 'Admission', 'Fever and pain with deep breaths prompted urgent reassessment after valve surgery. Echo showed a new pericardial effusion without compression. The team investigated infection and postoperative inflammation.',
-                CARD, B, PPS, '2023-11-28')
-    for d, time, panels, values, text in [
-        ('2023-11-25','18:27','cbc diff cmp crp',dict(wbc=14.7,neut=77,hb=10.9,mcv=86,plt=463,cr=.70,crp=(83,'H',0,5)),
-         'The team collected blood cultures, reviewed the wound and started empiric antibiotics while assessing infection. The echo showed no visible vegetation. Serial assessment continued.'),
-        ('2023-11-26','06:34','cbc diff bmp crp',dict(wbc=12.3,neut=70,hb=10.6,mcv=86,plt=451,cr=.72,crp=(76,'H',0,5)),
-         'The fluid collection was similar on repeat echo. The team considered postpericardiotomy syndrome and recorded anti-inflammatory treatment during observation.'),
-        ('2023-11-27','07:06','bmp crp',dict(cr=.69,crp=(51,'H',0,5)),
-         'Pain improved. Cultures had no growth so far. After infectious disease review the team stopped empiric antibiotics and continued echo surveillance.'),
-        ('2023-11-28','07:36','cbc bmp crp',dict(wbc=9.9,hb=11,mcv=86,plt=468,cr=.66,crp=(32,'H',0,5)),
-         'Fever had settled and the collection was smaller. The team favored postoperative inflammation, arranged early reassessment and kept the final culture review open.')]:
-        labs(c, v, d, panels, time, **values)
-        c.note(v, d, 'Clinical note', text)
-    c.note(None, '2023-11-30', 'Report', 'The final report on the blood cultures collected November 25 recorded no growth.', source=B, specialty='Microbiology', topic=PPS)
-    event = v
-    v = c.visit('2023-12-01', 'Follow-up', 'Chest pain was less frequent. A small collection remained. The team reviewed the culture report and continued short-term follow-up.', CARD, B, PPS)
-    labs(c, v, '2023-12-01', 'crp cr', crp=(14,'H',0,5), cr=.67)
-    c.note(v, '2023-12-01', 'Clinical note', 'The inflammation marker was still above this laboratory’s interval. The team planned a further echo and blood check.')
-    v = c.visit('2023-12-12', 'Follow-up', 'There was no significant residual collection on echo. The team documented the end of the anti-inflammatory course.', CARD, B, PPS)
-    labs(c, v, '2023-12-12', 'cbc crp cr', crp=3, cr=.68, hb=11.9, mcv=86, plt=349)
-    c.note(v, '2023-12-12', 'Clinical note', 'C-reactive protein had fallen to 3 mg/L. Hemoglobin was higher than at discharge. The team asked about fatigue with the return to school.')
-    return event
+def _early_clinic(c):
+    for day, weight, sat, text in [
+        ('2011-09-06', 3.39, 85, 'Family brought the feeding diary from the first weekend home.'),
+        ('2011-09-12', 3.51, 84, 'Closed incision at surgical follow-up.'),
+        ('2011-09-21', 3.68, 83, 'Longer pauses toward the end of evening bottles.'),
+        ('2011-10-03', 3.92, 85, 'The echo report describes flow through the shunt.'),
+        ('2011-10-21', 4.38, 84, 'Morning feeds are easier with a different bottle.'),
+        ('2011-11-09', 4.71, 84, 'A cold interrupted feeds for two days. Back to the previous pattern.'),
+        ('2011-12-02', 5.15, 82, 'Family asked how long the next hospital stay might be.'),
+        ('2011-12-29', 5.66, 83, 'Surgery conference reviewed the newer echo.'),
+        ('2012-01-18', 5.87, 82, 'Family met the team for the upcoming repair.'),
+        ('2012-02-16', 6.13, 97, 'First wound check after repair. Family notes restless sleep.'),
+        ('2012-03-02', 6.24, 98, 'Breathing quieter since the second discharge.'),
+        ('2012-03-15', 6.51, 97, 'No new fluid visible on the repeat film.'),
+        ('2012-04-09', 6.89, 98, 'Family no longer needs the bottle log to track intake.'),
+        ('2012-05-18', 7.41, 98, 'Sitting through meals and reaching for the spoon.'),
+        ('2012-07-11', 8.06, 99, 'Crawling between rooms without stopping.'),
+    ]:
+        v = c.visit(day, 'Follow-up', text, 'Cardiology', 'Center A')
+        _observation(c, v, 'Weight', weight, 'kg', 'Center A')
+        _observation(c, v, 'Oxygen saturation', sat, '%', 'Center A')
+        if day in {'2011-10-03', '2011-12-29', '2012-02-16', '2012-03-02', '2012-03-15'}:
+            c.lab(v, day, 'bmp mg', '10:16', 'Center A laboratory', 'infant')
 
 
-def transitions(c, appointments):
-    # Separate nurse contacts between in-person feeding checks. Values are parent reports.
-    for d, kg, sat, issue in [
-        ('2009-11-25',3.20,83,'The family reported long bottles. The nurse confirmed the feeding appointment.'),
-        ('2009-12-07',3.45,85,'The family asked about variation between the home and office scales. The nurse recorded the source of this weight.'),
-        ('2009-12-18',3.63,84,'The nurse checked how the new feeding plan was going. The family described less milk left over.'),
-        ('2009-12-28',3.86,85,'The nurse reviewed two shorter evening feeds and arranged to show the diary to cardiology.'),
-        ('2010-01-08',4.06,83,'The family still described pauses while feeding. The nurse confirmed the next observed feed.'),
-        ('2010-01-25',4.31,84,'The family described intake since the respiratory admission and asked about the change in weight.'),
-        ('2010-02-15',4.75,83,'The nurse compared the home log with the last clinic weight and passed the trend to nutrition.'),
-        ('2010-03-01',5.01,82,'The family reviewed the date of the final shunt check with the nurse and brought up the aspirin plan.')]:
-        v = c.visit(d, 'Telephone', issue, 'Cardiac nursing', A, 'Home checks between surgeries')
-        c.note(v, d, 'Family observation', f'The family reported a home weight of {kg:.2f} kg and a pulse oximeter reading of {sat}%.',
-               source='Family', topic='Home checks between surgeries')
-    for d, role, text in [
-        ('2016-10-25','Child life','The child tried the mock scanner and practiced holding still before the first cardiac MRI.'),
-        ('2022-10-11','Care coordination','The family reviewed the transfer packet. Copies of the MRI and exercise reports were ready. A monitor result could not be found.'),
-        ('2022-12-14','Cardiac nursing','The family and nurse compared the order date and the recollection of returning a monitor. Neither document confirmed that a recording was made.'),
-        ('2023-07-18','Cardiac surgery','The consultation covered a tissue pulmonary valve, the possibility of future procedures and the uncertainty about return to running.'),
-        ('2023-09-12','Cardiac surgery','After reviewing the outlet anatomy and available options, the family and team chose surgical replacement. The scheduler reserved a November date.'),
-        ('2024-01-09','Cardiac surgery','The incision had healed. The teen still took more breaks on school days. The surgeon returned follow-up to cardiology.'),
-        ('2024-05-28','Rehabilitation','Cardiology referred the teen for supervised sessions after reviewing the exercise test. The teen wanted to manage the walk from school and join friends at practice.'),
-        ('2025-09-17','Transition clinic','The teen practiced explaining the valve replacement and identified the missing rhythm report as a question for the next visit.'),
-        ('2026-08-19','Transition clinic','The teen assembled the two operative summaries from infancy and the valve report for future adult care. No handoff date was recorded.')]:
-        c.visit(d, 'Consultation', text, role, center(d), GAP if d.startswith('2022') else 'Care planning')
-    for d, text in [
-        ('2024-06-04','The teen chose a level walking route for the first supervised session. A hill on the trip home remained the main concern.'),
-        ('2024-06-11','The teen completed the level walk with a break and found the cycle easier on the legs.'),
-        ('2024-06-18','The therapist observed two pauses on the incline. The teen described feeling rushed when walking with friends.'),
-        ('2024-06-25','The teen chose the bike after a tiring morning. The therapist recorded the difference between cycling and walking.'),
-        ('2024-07-09','After a break in sessions, the teen requested a slower start on the incline and paused once.'),
-        ('2024-07-16','The teen managed the level route but stopped during a short jog. The therapist sent the observation to cardiology.'),
-        ('2024-07-23','The teen alternated between walking and cycling. Recovery felt longer after the walking segment.'),
-        ('2024-07-30','At the final session the teen still needed breaks on the incline. The family planned to bring a log to the fall visit.')]:
-        c.visit(d, 'Therapy', text, 'Cardiac rehabilitation', B, RUN)
-    c.note(appointments['2024-05-13'], '2024-05-13', 'Treatment',
-           'Cardiology closed the postoperative aspirin course and referred the teen for supervised rehabilitation.', topic=TEEN)
-    therapy(c, appointments['2026-11-09'], '2026-11-09',
-            'The carried-forward medication list still showed aspirin, although the May 2024 plan ended it. The teen was unsure whether a later prescription existed. The team requested a pharmacy check.',
-            'Aspirin', 'Reconcile the old list with the dated stop plan. Current use is unknown.',
-            'The transition team requested an updated list and dispensing history.',
-            'No pharmacy reply is available in this example.', 'Medication review', state='unclear',
-            priority='first', question='Which list reflects the latest plan for aspirin?',
-            teenQuestion='Which medicines belong on the list I bring to my next visit?')
+def _primary_care(c):
+    for day, kg, cm, text in [
+        ('2011-10-13', 4.16, 55, 'The family log has separate columns for feeds and naps.'),
+        ('2011-12-15', 5.38, 60, 'Reaching for toys during tummy time.'),
+        ('2012-03-08', 6.4, 65, 'The baby is trying purées between bottles.'),
+        ('2012-05-24', 7.5, 69, 'Checks in with a smile before reaching for toys.'),
+        ('2012-08-22', 8.7, 73, 'Pulling up at the coffee table.'),
+        ('2012-11-16', 9.3, 77, 'Taking a few steps without a hand.'),
+        ('2013-02-22', 9.9, 80, 'Climbs the play steps to the slide.'),
+        ('2013-08-28', 11.2, 85, 'Asks to walk on the way back from the park.'),
+        ('2014-02-12', 12.1, 90, 'Family asked about a preschool health form.'),
+        ('2014-09-03', 13.8, 95, 'Learning to pedal a tricycle.'),
+        ('2015-08-25', 15.6, 101, 'Preschool reports long stretches of outdoor play.'),
+        ('2016-08-17', 17.7, 109, 'Practicing the walk to school.'),
+        ('2017-08-23', 19.8, 114, 'The family brought in a new school activity form.'),
+        ('2018-09-05', 22.6, 120, 'Often picks a turn at keeping score after running.'),
+        ('2019-08-30', 25.5, 126, 'Enjoys short races in the playground.'),
+        ('2020-09-15', 28.8, 131, 'More time on the bicycle since the pool closed.'),
+        ('2021-08-20', 31.9, 137, 'Finishes the walk to school. Long games feel harder.'),
+        ('2022-08-31', 35.7, 143, 'Brings a notebook to track laps with classmates.'),
+        ('2023-08-28', 40.6, 150, 'Stops after short runs but enjoys the whole walk home.'),
+        ('2024-09-04', 46.3, 157, 'Prefers the relay to the mile run.'),
+        ('2025-09-16', 51.2, 163, 'Joined the relay group as the timekeeper.'),
+        ('2026-08-24', 55.5, 167, 'Wants to try running the last leg this fall.'),
+    ]:
+        v = c.visit(day, 'Well visit', text, 'Primary care', 'Community clinic')
+        _observation(c, v, 'Weight', kg, 'kg', 'Community clinic')
+        _observation(c, v, 'Height' if day >= '2013-08-28' else 'Length', cm, 'cm', 'Community clinic')
+        if day in {'2012-08-22', '2013-08-28'}:
+            c.lab(v, day, 'hb', '09:40', 'Community laboratory')
+
+    for day, kind, complaint, text in [
+        ('2012-10-02', 'Clinic', 'Ear pain', 'Waking at night and rubbing one ear.'),
+        ('2013-01-08', 'Urgent', 'Cough', 'A barking cough woke the household overnight.'),
+        ('2013-05-03', 'Clinic', 'Skin', 'Rough patches on both cheeks after outdoor play.'),
+        ('2014-04-29', 'Clinic', 'Hearing', 'Preschool requested another hearing screen after an ear infection.'),
+        ('2014-05-23', 'Follow-up', 'Hearing', 'The repeat screen was complete in both ears.'),
+        ('2015-02-11', 'Urgent', 'Wheezing', 'Wheeze with a cold. The family saw how the spacer worked.'),
+        ('2015-02-17', 'Follow-up', 'Wheezing', 'Back at preschool with a lingering cough.'),
+        ('2015-06-23', 'Clinic', 'Skin', 'Itching in the elbow creases after a week at the pool.'),
+        ('2016-04-05', 'Clinic', 'Allergies', 'Itchy eyes appeared with the spring pollen.'),
+        ('2017-03-28', 'Clinic', 'Allergies', 'The school nurse noticed frequent sneezing on the playground.'),
+        ('2018-01-18', 'Emergency', 'Wrist injury', 'Fall onto an outstretched hand. Films showed no fracture.'),
+        ('2018-01-25', 'Follow-up', 'Wrist injury', 'Using the hand for writing again.'),
+        ('2019-05-09', 'Clinic', 'Allergies', 'Red eyes and nasal congestion returned during outdoor games.'),
+        ('2019-10-17', 'Urgent', 'Wheezing', 'A cold brought a wheeze and a visit after school.'),
+        ('2020-03-25', 'Telehealth', 'Sleep', 'A later bedtime has made mornings harder.'),
+        ('2021-05-21', 'Clinic', 'Allergies', 'Nasal symptoms interrupt sleep on windy days.'),
+        ('2021-11-16', 'Clinic', 'Fatigue', 'Family asked about tiredness after long games.'),
+        ('2022-05-03', 'Clinic', 'Cough', 'Cough during the last part of a lap in gym.'),
+        ('2022-05-26', 'Follow-up', 'Cough', 'Fewer coughing fits. Still walking the second lap.'),
+        ('2023-03-02', 'Clinic', 'Fatigue', 'Fell asleep on the ride back from a class trip.'),
+        ('2023-12-04', 'Telehealth', 'School', 'Family and teacher compared notes on pauses during running.'),
+        ('2024-05-22', 'Clinic', 'Allergies', 'Eyes itch on the playing field. No symptoms at indoor practice.'),
+        ('2024-11-08', 'Urgent', 'Ankle injury', 'Twisted an ankle stepping down from the bleachers.'),
+        ('2024-11-21', 'Follow-up', 'Ankle injury', 'Walking to school without a limp.'),
+        ('2025-07-08', 'Clinic', 'Sleep', 'Back to sleeping through the night after spring illness.'),
+        ('2025-10-09', 'Clinic', 'Fatigue', 'Tired in the afternoon even on days without practice.'),
+        ('2026-03-13', 'Clinic', 'Allergies', 'School sent an updated list of medicines kept in the office.'),
+        ('2026-11-18', 'Clinic', 'Allergies', 'Family brought the home medication list for comparison with the school copy.'),
+    ]:
+        v = c.visit(day, kind, text, 'Primary care', 'Community clinic', complaint)
+        if complaint == 'Fatigue':
+            c.lab(v, day, 'cbc diff cmp ferritin', '11:17', 'Community laboratory',
+                  'teen' if day >= '2025' else 'child')
+        if day == '2015-06-23':
+            skin = c.note(v, day, 'Evidence', 'The skin visit listed hydrocortisone cream for the elbow folds. The family logged days with itching.')
+        elif day == '2026-03-13':
+            inhaler = c.note(v, day, 'Evidence', 'The school nurse shared a form that still lists an albuterol inhaler. The family could not find it on the home list or recall the last use.')
+        elif day == '2026-11-18':
+            allergy = c.note(v, day, 'Evidence', 'The teenager reported still using cetirizine during allergy flares and logging days with sneezing or sleepiness.')
+    return skin, inhaler, allergy
+
+
+def _rhythm(c):
+    for day, qrs, pulse, text in [
+        ('2012-08-09', 92, 119, 'Clinic ECG with the first annual review of the repair.'),
+        ('2013-01-22', 94, 113, 'Echo shows leakage at the pulmonary valve.'),
+        ('2013-06-11', 93, 109, 'Family sees no pauses when playing on the floor.'),
+        ('2013-12-17', 96, 107, 'Running to keep up with the stroller.'),
+        ('2014-07-16', 99, 103, 'The echo team reviewed the patch with the family.'),
+        ('2015-03-04', 101, 98, 'The wheeze from February has settled.'),
+        ('2015-12-08', 100, 94, 'Preschool teacher has no concerns during playtime.'),
+        ('2016-07-28', 104, 96, 'Family asked what the ECG measures.'),
+        ('2017-02-15', 109, 92, 'The echo report describes a larger right ventricle.'),
+        ('2017-11-03', 111, 91, 'The family brought pictures from the first MRI.'),
+        ('2018-06-12', 114, 86, 'A short break midway through the playground circuit helps.'),
+        ('2019-03-25', 116, 90, 'Running feels harder than riding a bike.'),
+        ('2019-11-07', 115, 87, 'The cough has faded since the urgent visit.'),
+        ('2020-07-13', 120, 83, 'Family described shorter bicycle rides.'),
+        ('2021-03-18', 124, 84, 'Starts recess chasing friends, finishes on the swings.'),
+        ('2021-12-01', 128, 86, 'The family asked for copies of the scans for a transfer.'),
+        ('2022-04-14', 129, 81, 'First visit at the new center. The team reviewed the infant operations.'),
+        ('2022-10-19', 132, 83, 'The family brought a lap notebook and the first cycle test report.'),
+        ('2023-04-27', 137, 79, 'The family asked whether the school could share its running log.'),
+        ('2023-11-17', 143, 84, 'Joint review of the ECG, recent MRI and fall exercise test.'),
+        ('2024-03-11', 139, 77, 'Catheter site healed. The family asked about the spring sports calendar.'),
+        ('2024-07-22', 136, 80, 'The echo report describes little leakage around the new valve.'),
+        ('2025-02-11', 137, 74, 'Review of the first MRI since valve placement.'),
+        ('2025-06-03', 135, 78, 'No further fever reported since the April admission.'),
+        ('2025-12-03', 137, 73, 'The teenager hopes to exchange the stopwatch for a relay baton.'),
+        ('2026-06-18', 138, 75, 'The team compared school concerns with the last exercise test.'),
+        ('2026-10-06', 136, 72, 'The teenager brought the latest scan and the school lap sheet.'),
+    ]:
+        center = 'Center A' if day < '2022' else 'Center B'
+        v = c.visit(day, 'Clinic', text, 'Cardiology', center, 'Rhythm check')
+        _observation(c, v, 'QRS duration', qrs, 'ms', center, 'ECG')
+        _observation(c, v, 'Resting heart rate', pulse, 'beats/min', center, 'ECG')
+        if day == '2023-11-17':
+            conference = v
+            c.note(v, day, 'Clinical note', 'The team discussed the rise in right ventricle size and valve leakage on the two Center B scans. The family asked about a catheter procedure.')
+            c.note(v, day, 'Question', 'Does the change on the ECG tell us anything about stopping during a run?')
+    return conference
+
+
+def _imaging(c):
+    for day, time, center, size, leak, ef, text in [
+        ('2017-05-22', '08:20', 'Center A', 105, 22, 56, 'First MRI in the record. The family saved a picture of the heart.'),
+        ('2019-05-31', '10:45', 'Center A', 113, 26, 55, 'The report compares the right ventricle with the first scan.'),
+        ('2020-10-16', '09:34', 'Center A', 121, 28, 55, 'The imaging team measured flow through the pulmonary valve again.'),
+        ('2021-09-20', '12:28', 'Center A', 133, 33, 52, 'Last scan before the transfer to a new cardiac center.'),
+        ('2022-07-18', '08:41', 'Center B', 142, 34, 51, 'The new center recorded its first set of measurements.'),
+        ('2023-11-03', '15:26', 'Center B', 164, 43, 48, 'The second scan here shows more leakage and a larger right ventricle.'),
+        ('2025-01-27', '11:22', 'Center B', 122, 7, 53, 'First scan after the valve procedure. Both measurements fell.'),
+        ('2026-09-09', '09:53', 'Center B', 119, 8, 54, 'The teenager wanted to see the pictures alongside the earlier scans.'),
+    ]:
+        v = c.visit(day, 'Imaging', text, 'Cardiology', center, 'Cardiac MRI')
+        _observation(c, v, 'Right ventricle size', size, 'mL/m²', center, 'Cardiac MRI',
+                     f'Indexed right ventricular end-diastolic volume. {center} measured {size} mL/m² on this scan.', time=time)
+        _observation(c, v, 'Valve leakage', leak, '%', center, 'Cardiac MRI',
+                     f'Pulmonary regurgitant fraction measured by cardiac MRI. {center} reported {leak}% on this scan.', time=time)
+        _observation(c, v, 'Right ventricle ejection fraction', ef, '%', center, 'Cardiac MRI', time=time)
+        c.note(v, day, 'Report', f'Right ventricle size measured {size} mL/m². Pulmonary valve leakage measured {leak}%.')
+        if day == '2026-09-09':
+            latest = v
+            c.note(v, day, 'Question', 'My scan looks better than it did before the new valve. Why do I still need to walk part of a lap?')
+    return latest
+
+
+def _exercise(c):
+    for day, peak, text, observation in [
+        ('2022-09-23', 79, 'First cycle test at the new center.', 'I ran to the second bend before slowing to a walk.'),
+        ('2023-10-12', 68, 'Stopped pedaling because of tired legs.', 'I keep handing the baton off early.'),
+        ('2024-10-01', 72, 'First cycle test since valve placement.', 'I am back at practice but I still walk the straight section.'),
+        ('2026-10-20', 71, 'Repeat cycle test after the fall scan.', 'I can sprint from the start. I want to finish the last bend with my team.'),
+    ]:
+        v = c.visit(day, 'Exercise test', text, 'Exercise physiology', 'Center B')
+        _observation(c, v, 'Peak oxygen uptake', peak, '% predicted', 'Center B',
+                     'Cycle exercise test', 'Percentage of predicted peak oxygen uptake printed on the exercise report.')
+        c.note(v, day, 'Family observation', observation, source='Relay notebook', author='Student')
+        if day == '2026-10-20':
+            latest = v
+            c.note(v, day, 'Question', 'Could we compare the last two bike tests with the lap sheets from school?')
+    for day, distance, text in [
+        ('2022-11-02', 508, 'Walked the school corridor with a partner.'),
+        ('2023-05-10', 493, 'Chose to walk during the second half of gym.'),
+        ('2023-12-12', 474, 'Left the running group before the last lap.'),
+        ('2024-06-12', 490, 'Back in gym after the valve procedure.'),
+        ('2024-10-24', 517, 'Asked to practice passing the baton at a walk.'),
+        ('2025-05-27', 456, 'Returned as timekeeper after missing practice in April.'),
+        ('2025-09-24', 512, 'Kept pace on the walk. Sat out the final sprint.'),
+        ('2026-04-23', 522, 'Walked with the relay group during warmup.'),
+        ('2026-09-28', 514, 'Two tries at the last leg. Walked the final bend both times.'),
+    ]:
+        v = c.visit(day, 'Therapy', 'Six minute walk on the indoor corridor course.', 'School therapy', 'School team')
+        _observation(c, v, 'Six minute walk distance', distance, 'm', 'School team')
+        c.note(v, day, 'Family observation', text, source='Relay notebook', author='Family')
+    return latest
+
+
+def _valve(c):
+    v = c.visit('2024-02-27', 'Planned admission', 'Catheter procedure to place a pulmonary valve.',
+                'Interventional cardiology', 'Center B', 'Pulmonary valve', '2024-02-29')
+    c.note(v, '2024-02-28', 'Treatment', 'The team placed a new pulmonary valve through a catheter.')
+    prevention = c.note(v, '2024-02-28', 'Evidence', 'The procedure log lists cefazolin around valve placement. The handoff includes a check for rash.')
+    anticoagulant = c.note(v, '2024-02-29', 'Evidence', 'The catheter log marks heparin complete. Clotting checks appear on the same procedure sheet.')
+    c.note(v, '2024-02-29', 'Report', 'The discharge echo describes a seated valve with a small amount of backward flow.')
+    for day, time, hb, plt in [
+        ('2024-02-27', '14:35', 13.2, 281),
+        ('2024-02-28', '17:12', 12.3, 221),
+        ('2024-02-29', '06:47', 12.5, 233),
+    ]:
+        c.lab(v, day, 'cbc bmp mg', time, 'Center B laboratory', hb=hb, plt=plt)
+    return prevention, anticoagulant
+
+
+def _pneumonia(c):
+    start = '2025-04-21'
+    v = c.visit(start, 'Admission', 'Fever, cough and a low oxygen reading brought the teenager to the hospital. A chest film showed pneumonia.',
+                'Pediatrics', 'Center B', 'Pneumonia', '2025-04-24')
+    c.note(v, start, 'Treatment', 'Nasal oxygen started in the emergency department.')
+    c.note(v, start, 'Treatment', 'IV antibiotics given after blood cultures were drawn.')
+    c.note(v, start, 'Treatment', 'IV fluids given while drinking was difficult.')
+    c.note(v, '2025-04-24', 'Clinical note', 'Breathing room air and eating again. The discharge letter lists oral amoxicillin and a visit after the course.')
+    c.note(v, '2025-04-27', 'Report', 'Final report for blood cultures drawn April 21. No growth recorded.')
+    _observation(c, v, 'Oxygen saturation', 89, '%', 'Center B')
+    # Flags are printed by this fictional source. Three numeric exceptions
+    # to the intake package's printed intervals deliberately have no flag.
+    for day, time, crp, wbc, neut, plt, glucose, na in [
+        (start,        '15:51', 79, (17.8, 'H'), 79, 373, 163, (132, 'L')),
+        ('2025-04-22', '07:27', 103, (16.2, 'H'), 77, 391, 119, (134, 'L')),
+        ('2025-04-23', '07:49', 58, 12.6, 70, 432, 98, 136),
+        ('2025-04-24', '08:14', 27, 9.1, 62, 487, 95, 139),
+    ]:
+        c.lab(v, day, 'cbc diff cmp crp', time, 'Center B laboratory', 'teen',
+              crp=(crp, 'H'), wbc=wbc, neut=neut, plt=plt, glucose=glucose, na=na)
+    later = c.visit('2025-05-02', 'Follow-up', 'No further fever. Cough fading, still tired on stairs.',
+                    'Pediatrics', 'Center B', 'Recovery after pneumonia')
+    c.lab(later, '2025-05-02', 'cbc diff bmp crp', '10:29', 'Center B laboratory', 'teen', crp=4, plt=508)
+    antibiotic = c.note(later, '2025-05-02', 'Evidence', 'Family confirmed the amoxicillin course was finished. The visit log records the last fever and remaining cough.')
+    return v, antibiotic
+
+
+def _reviews(c, aspirin, sedation, drain, water, skin, inhaler, allergy, prevention, anticoagulant, antibiotic):
+    c.review(aspirin, 'Aspirin', 'historical', 'The shunt discharge letter lists aspirin.',
+             'The nurse recorded the family’s questions about bruising.', group='Infant surgery', reviewed='2011-09-06')
+    c.review(sedation, 'Morphine', 'historical', 'The ward handoff closed the ICU infusion.',
+             'The ICU team recorded comfort scores.', group='Infant surgery', reviewed='2012-02-16')
+    c.review(drain, 'Lidocaine', 'historical', 'The procedure record links this entry to the chest drain.',
+             'The nursing sheet describes the drain site.', group='Infant surgery', reviewed='2012-03-02')
+    c.review(water, 'Furosemide', 'historical', 'The discharge list included this medicine after the second stay.',
+             'The clinic log contains weights and electrolyte results.', group='Infant surgery', reviewed='2012-03-15')
+    c.review(skin, 'Hydrocortisone cream', 'historical', 'The earlier skin visit lists cream for the elbow folds.',
+             'The family counted days with itching.', group='Childhood visits', reviewed='2015-08-25')
+    c.review(prevention, 'Cefazolin', 'historical', 'The team recorded this antibiotic with the valve procedure.',
+             'The handoff mentions a rash check.', group='Valve procedure', reviewed='2024-03-11')
+    c.review(anticoagulant, 'Heparin', 'inactive', 'The catheter team marked the procedure entry complete.',
+             'The procedure sheet includes clotting checks.', reviewed='2024-03-11')
+    c.review(antibiotic, 'Amoxicillin', 'inactive', 'The family reported finishing the course after pneumonia.',
+             'The team recorded fever and cough at follow-up.', reviewed='2025-06-03')
+    c.review(inhaler, 'Albuterol inhaler', 'unclear', 'The school form and the home list disagree.',
+             'The family could not recall the last use.', 'The school nurse has a copy of the form.',
+             'Can we check whether the inhaler still belongs on the school list?',
+             'Why is the inhaler on my school form if it is missing from my list?', priority='first', reviewed='2026-12-08')
+    c.review(allergy, 'Cetirizine', 'active', 'The teenager reported using it during allergy flares.',
+             'The home log includes sneezing and sleepiness.', 'The family brought the log to the review.',
+             'Could we compare the allergy log with the days practice felt hardest?',
+             'Do the days I feel sleepy match the days I wrote down allergy symptoms?', priority='next', reviewed='2026-12-08')
 
 
 def build(c):
-    newborn(c)
-    between_operations(c)
-    repair(c)
-    childhood(c)
-    urgent(c)
-    visits = follow_up(c)
-    setback = replacement(c)
-    transitions(c, visits)
+    aspirin = _newborn(c)
+    sedation, drain, water = _repair(c)
+    _early_clinic(c)
+    skin, inhaler, allergy = _primary_care(c)
+    conference = _rhythm(c)
+    scan = _imaging(c)
+    run = _exercise(c)
+    prevention, anticoagulant = _valve(c)
+    illness, antibiotic = _pneumonia(c)
+    v = c.visit('2026-12-08', 'Follow-up', 'Family brought the allergy log and both medicine lists to the year-end visit.',
+                'Primary care', 'Community clinic', 'School health form')
+    c.note(v, '2026-12-08', 'Question', 'Can we put the last scan, bike test and lap sheet on one page before the next team meeting?')
+    _reviews(c, aspirin, sedation, drain, water, skin, inhaler, allergy, prevention, anticoagulant, antibiotic)
     c.focus = ['Right ventricle size', 'Valve leakage', 'Peak oxygen uptake']
     c.stories = [
-        dict(visitId=visits['2024-05-13'], title='Why is running still hard?',
-             detail='Center B’s MRI showed a smaller right ventricle and less valve leakage after surgery. Peak oxygen uptake changed from 70% to 71% of predicted, leaving the family’s question about running open.'),
-        dict(visitId=visits[TRANSFER], title='One report is still missing',
-             detail='Two reports came with the transfer. The family remembers returning a monitor, but the order and recollection cannot confirm the test was completed.'),
-        dict(visitId=setback, title='A return to the hospital',
-             detail='Fever and chest pain led to an echo that showed fluid around the heart. The team checked for infection, treated inflammation and repeated the echo.'),
-        dict(visitId=visits['2026-11-09'], title='Preparing for adult care',
-             detail='Walks felt easier, though the teen still took breaks. The team requested a medication check because an older aspirin entry conflicted with the stop plan.')]
+        dict(visitId=conference, title='Before the new valve',
+             detail='Read the family’s question about running alongside the ECG and the first two Center B scans.'),
+        dict(visitId=illness, title='Four days with pneumonia',
+             detail='Follow the daily C-reactive protein results. The blood culture report came back after discharge.'),
+        dict(visitId=scan, title='A smaller right ventricle',
+             detail='Compare the latest Center B scan with the last one before valve placement. What changed in both measurements?'),
+        dict(visitId=run, title='The last bend of the relay',
+             detail='Compare the two bike tests since valve placement with the school notes. The teenager still walks part of the last lap.'),
+    ]

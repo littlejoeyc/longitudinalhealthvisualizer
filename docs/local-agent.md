@@ -16,7 +16,7 @@ From the extracted source directory containing the gallery tables, use Python 3.
 python3 -B scripts/agent.py --demo gut --out ../../fiction-agent.json
 ```
 
-Open that file through the same EHR import screen in a separate practice record. The example has 2,652 results including non-lab measurements. A missing result can have a navigation label and still have no value. Check a reported result and its label, then [save and verify](privacy.md#save-a-copy-you-can-reopen) with a disposable practice password. Reopen the encrypted file. Keep practice and personal files separate.
+Open that file through the same EHR import screen in a separate practice record. The example has 3,080 results including non-lab measurements. A missing result can have a navigation label and still have no value. Check a reported result and its label, then [save and verify](privacy.md#save-a-copy-you-can-reopen) with a disposable practice password. Reopen the encrypted file. Keep practice and personal files separate.
 
 ## Check mixed exports in one pass
 
@@ -39,7 +39,7 @@ Without `--out`, the command writes no handoffs. It prints a JSON report with `o
 | `needs-source` | Verify the issuing system against the original and supply `--source N ISSUER` for that file number. Repeat for other files as needed. |
 | `chart-conflict` | Stop. One system has inconsistent spelling or chart references, or identical file contents were assigned different issuers. Check the original charts separately. Never edit source IDs to force a match. |
 | `keep-package-source` | Remove the override. An ordinary intake package already has its own issuer. |
-| `open-separately` | Keep existing handoffs, practice files and prepared combinations out of the batch. Follow the [import instructions](imports.md). Open saved dashboards and `.lhv` files with **Open encrypted file** in a trusted viewer, even if a helper reports an unsupported format. |
+| `open-separately` | Keep existing handoffs, practice files and prepared combinations out of the batch. Follow the [import instructions](imports.md). Open saved dashboards and `.lhv` files with **Open a saved dashboard** in a trusted viewer, even if a helper reports an unsupported format. |
 | `check-original` or `unsupported` | Review the original privately for an unreadable file, unsupported structure or missing evidence. Obtain a supported export if needed. |
 | `check-file-size-or-path`, `size-limit` or `source-limit` | Check access, file sizes, links and the number of providers. Prepare smaller approved batches where applicable. |
 
@@ -82,7 +82,7 @@ The [FHIR](fhir.md) and [document](documents.md) readers retain their own limits
 
 ## Hand control back for the password
 
-Give the [private verification instructions](agent-workflow.md#help-the-person-save-privately), then pause screen access and control. The person stores the password separately and verifies the new file. Ask only whether **File verified** appeared. Keep access paused until the person explicitly agrees to resume. For an existing connected file, back up before importing and wait for the saved time and **No new changes** afterward. See [recovery](privacy.md#reopen-change-a-password-or-fix-a-failed-save) if a check fails.
+Give the [private verification instructions](agent-workflow.md#help-the-person-save-privately), then pause screen access and control. The person stores the password separately and verifies the new file. Ask only whether verification succeeded. Keep access paused until the person explicitly agrees to resume. For an existing connected file, back up before importing and wait for the saved time and **No new changes** afterward. See [recovery](privacy.md#reopen-change-a-password-or-fix-a-failed-save) if a check fails.
 
 ## Optional offline language model
 

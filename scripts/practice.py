@@ -11,16 +11,18 @@ NAME = 'Practice-Gallery.html'
 
 
 def profiles():
-    # Ask the independent gallery generator for editorial material only.
+    # Bind every embedded table to fresh output from the fictional generator.
     # No personal inputs, paths or import capabilities are exposed by this screen.
     program = """
-from build import Course,NAMES,importlib,profile,dump
+from build import Course,NAMES,importlib,profile,dump,data_files
+from hashlib import sha256
 profiles=[]
 for k in NAMES:
     c=Course(k)
     importlib.import_module('generator.'+k).build(c)
     source=profile(c)
-    profiles.append({name:source[name] for name in ('key','title','question','summary','stats','stories','focus')})
+    fingerprints = {n:sha256(b).hexdigest() for n,b in data_files(c).items()}
+    profiles.append({'fingerprints':fingerprints, **{name:source[name] for name in ('key','title','question','summary','stats','stories','focus')}})
 print(dump(profiles))
 """
     raw = subprocess.check_output([sys.executable, '-B', '-c', program], cwd=ROOT/'gallery')
@@ -29,7 +31,8 @@ print(dump(profiles))
         raise ValueError('Unexpected gallery inventory')
     for p in output:
         key = p['key']
-        data = fixture(key)
+        expected = p.pop('fingerprints')
+        data = fixture(key, expected=expected)
         observations = data.pop('results')
         names = list(observations[0]['row'])
         p['stats'] = {field:p['stats'][field] for field in ('first','last','labs','dates')}
@@ -44,7 +47,7 @@ print(dump(profiles))
             extras.append(variants.setdefault(json.dumps(extra, sort_keys=True), len(variants)))
         prior = None
         if key == 'gut':
-            earlier = fixture(key, before=True)
+            earlier = fixture(key, before=True, expected=expected)
             prior, = (a for a, b in zip(earlier['results'], observations) if a != b)
         p['intake'] = dict(data, columns=names, values=list(dictionary), items=items, prior=prior,
                            extras=extras, extraValues=[json.loads(k) for k in variants])

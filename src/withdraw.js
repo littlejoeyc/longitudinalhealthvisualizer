@@ -70,7 +70,15 @@ const Withdraw = (() => {
           ['kind','date','text','id','revision','source','status','updated'].includes(field)));
       return key(note.id,note.source);
     }
-    return {notice,resource,position:meta=>key(meta.id,meta.locator)};
+    // Only an imported grouping-only panel can share its source with a
+    // later withdrawal. Its separately issued members remain independent.
+    function panel(note) {
+      if (note?.kind==='Clinical note' && note.topic==='Observation panel' &&
+          ['final','amended','corrected'].includes(note.status) &&
+          fhirId.test(original(note.id)) && note.source && locator.exec(note.source)?.[1]===note.source)
+        return key(note.id,note.source);
+    }
+    return {notice,resource,panel,position:meta=>key(meta.id,meta.locator)};
   }
 
   function notices(ledger,notes,notice) {
@@ -115,13 +123,13 @@ const Withdraw = (() => {
   }
 
   function validate(ledger,data) {
-    const {notice,resource} = namespace(ledger.origins);
+    const {notice,resource,panel} = namespace(ledger.origins);
     const saved = notices(ledger,data.notes,notice);
     const byId = new Map(data.notes.map(n => [n.id,n]));
     for (const {note} of ledger.priorNotes) {
       const current = byId.get(note.id);
       if (note.kind === 'Withdrawal' || current?.kind === 'Withdrawal')
-        check(notice(note) === notice(current));
+        check((notice(note) || panel(note)) === notice(current));
     }
     heldResources(ledger,resource);
     const current = new Set(ledger.held);
@@ -141,9 +149,11 @@ const Withdraw = (() => {
   }
 
   function preview(data,entries,roster) {
-    const {notice,resource,position} = namespace(roster);
+    const {notice,resource,panel,position} = namespace(roster);
     const saved = notices(data.ledger,data.notes,notice);
     const incoming = new Map(), positions = new Set();
+    const panels = new Set(data.notes.map(panel).filter(Boolean));
+    const changedForm = 'A grouping panel and a measured result share a source identifier. Check their revisions before importing.';
     for (const entry of entries) {
       if (entry.type === 'result') {
         // Distinct components may reorder between revisions. Within one
@@ -159,12 +169,23 @@ const Withdraw = (() => {
         continue;
       }
       const path = notice(entry.row);
+      const grouping=panel(entry.row);
+      if (grouping && entry.prior?.kind==='Withdrawal') {
+        check(grouping===notice(entry.prior));
+        entry.kind='stale';
+        continue;
+      }
+      if (grouping) panels.add(grouping);
       if (entry.prior && (path || entry.prior.kind === 'Withdrawal'))
-        check(path === notice(entry.prior));
+        check(path === (notice(entry.prior) || panel(entry.prior)));
       if (!path) continue;
       check(!incoming.has(path) && (!saved.has(path) || saved.get(path).id === entry.row.id));
       entry.withdrawn = [];
       incoming.set(path,entry);
+    }
+    if (panels.size) {
+      for (const {meta} of data.ledger?.results || []) check(!panels.has(resource(meta)),changedForm);
+      for (const entry of entries) if (entry.type==='result') check(!panels.has(resource(entry.meta)),changedForm);
     }
     if (!incoming.size && !data.ledger) return;
     const pending = heldResources(data.ledger,resource);

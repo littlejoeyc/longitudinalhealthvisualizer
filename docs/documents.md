@@ -1,6 +1,26 @@
 # Prepare a clinical document on your device
 
-For **v0.2.0-preview.14**, a fully local helper can prepare supported structured documents. A text-only summary or scan may need a new structured export. The reader can miss results found only in narrative text.
+For **v1.0.0-rc.4**, start with the [MyChart folder and ZIP instructions](imports.md#import-a-mychart-download). The browser reads supported UTF-8 [CDA documents](https://hl7.org/cda/us/ccda/) and checks available [XDM metadata](https://profiles.ihe.net/ITI/TF/Volume2/ITI-32.html) locally. No separate program is required for this route.
+
+## Browser coverage
+
+The reader checks source identifiers and available birth dates. A missing or differently scoped identifier in the index may prevent a cross-check. Always verify the person yourself. Results and vitals need supported dated entries. An unsupported quantity may remain text only. Uncertain reference ranges stay off charts. A document issue date does not establish a correction. Conflicting readings with a shared identity are held for review. Separate identifiers can represent separate draws. Entries without a stable ID can repeat across documents.
+
+Supported encounter, medication, problem, allergy, immunization, procedure and social history entries retain source context. An intent or statement does not establish that a person took a medicine. The viewer indexes supported narrative text separately, including some sections without structured support. A name in a narrative does not create a diagnosis, a genetic result or a measurement. Keep original files for formatting, attachments, unsupported sections and detailed interpretation. Clinical XML support is a subset and does not replace specialist review.
+
+## What the XML reader can preserve
+
+The viewer uses the clinical document header for the person and matches available index identifiers only under the same recognized assigning authority. Conflicting values under one authority stop the selection. An apparent match still requires a personal check. A different authority is an incomplete check.
+
+An ambiguous panel ID does not establish a shared draw. Supported child measurements with their own evidence can still appear. A nested answer without an independent identity stays attached to its parent. The viewer preserves an explicit comparison sign and withholds ambiguous numerical limits. Plain range text may confirm structured endpoints when both numbers and any trailing unit agree exactly. A quantity with no reported unit stays text only. Explicitly missing values never become zeros.
+
+Clinical source text can include supported reasons for visits, history passages, plans and care team references. A note about a planned appointment does not create a completed visit. The reader resolves only supported local text references and leaves unsafe or ambiguous content out. A coded molecular observation is classified using the available terminology. A matching word alone is insufficient.
+
+See [the XML review](imports.md#read-the-xml-review) for counting rules. Technical labels and category totals reflect different stages of the reader.
+
+## Optional local preparation
+
+Use one route consistently. XML imported directly and XML prepared with the separate converter can use different result keys. Importing both copies may duplicate measurements. A fully local helper can prepare supported structured documents. A text-only summary or scan may need a new structured export. The reader can miss results found only in narrative text.
 
 ## Stop on an ORU deletion or wrong-result notice
 
@@ -22,7 +42,7 @@ python3 -B scripts/agent.py --document ../../private-copy/export.xml --issuer lo
 
 The agent produces a labeled handoff. `scripts/prepare.py` can produce an ordinary package with the same arguments. Both outputs are **unencrypted**. Keep them away from online services and public examples. The helper should use a stable issuer for each system and a private index of document labels.
 
-Choose **Import medical records** → **EHR files** or open the latest verified encrypted record and choose **Add data** → **EHR files**. Select the prepared JSON and wait for the automatic check. At **Confirm source charts**, check each original chart and the open record. If they belong together, tick the box and choose **Import records**. The viewer handles source revisions and [unresolved results](intake.md#reconciliation-and-limits). If anything changed, follow **Protect your record** to [save and verify the new copy](privacy.md#save-a-copy-you-can-reopen).
+Choose **Import medical records** → **EHR files** or open the latest verified encrypted record and choose **Add data** → **EHR files**. Select the prepared JSON and wait for the automatic check. At **Confirm source charts**, check each original chart and the open record. If they belong together, tick the box and choose **Import records**. The viewer handles source revisions and [unresolved results](intake.md#reconciliation-and-limits). If anything changed, follow the save prompt to [save and verify the new copy](privacy.md#save-a-copy-you-can-reopen).
 
 ## What this reader recognizes
 

@@ -7,14 +7,20 @@ import sys
 import guide
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = '0.2.0-preview.14'
+VERSION = '1.0.0-rc.4'
 ARTIFACT = f'LongitudinalHealthVisualizer-v{VERSION}.html'
 MODULES = ('import.js', 'fhir.js', 'vault.js', 'chart.js', 'catalog.js', 'agent.js',
            'plot.js', 'analysis.js', 'trends.js', 'notebook.js', 'care.js', 'journey.js',
-           'dimensions.js', 'ledger.js', 'withdraw.js', 'combine.js', 'package.js', 'metrics.js', 'episodes.js',
-           'estimates.js', 'treatments.js', 'localmap.js', 'insights.js', 'mobile.js', 'brief.js', 'protect.js', 'portable.js', 'saving.js', 'onboarding.js', 'app.js')
+           'dimensions.js', 'ledger.js', 'withdraw.js', 'combine.js', 'xdm.js', 'cda-notes.js', 'cda-results.js', 'cda.js', 'package.js', 'metrics.js', 'episodes.js',
+           'estimates.js', 'treatments.js', 'localmap.js', 'insights.js', 'mobile.js', 'brief.js', 'protect.js', 'portable.js', 'saving.js', 'onboarding.js', 'enrich.js', 'clinical.js', 'app.js')
 STYLES = ('style.css', 'plot.css', 'analysis.css', 'trends.css', 'notebook.css', 'care.css', 'journey.css',
           'episodes.css', 'insights.css', 'intake.css', 'mobile.css')
+
+
+CLINICAL_SHA = '8db02e149b551cf45ae5f3ad9d11558bc75f4fe2c785dbbf9ef9bfd99c240f68'
+DX_SHA = '5a3342e1c5028a94705726370936005a402e505b4589a6d5f7095d5d99dbd1c4'
+LAB_SHA = '5562d7662c845eeb8c743b8b822e24faa28a3ca5e15c8cd47ef58c7609c0dcc3'
+RX_SHA = 'cbbfe991a8ada995abb1844ed602acf560fac2f3333a463a76ccc98821f9482d'
 
 
 def text(name):
@@ -28,6 +34,22 @@ def render(gallery=False):
     html = text('index.html')
     script = "\n(function () {\n'use strict';\n" + '\n;\n'.join(
         text(f) for f in MODULES) + "\n})();\n"
+    clinical = (ROOT/'resources/clinical.json').read_bytes()
+    if hashlib.sha256(clinical).hexdigest() != CLINICAL_SHA:
+        raise ValueError('Unexpected clinical reference')
+    script = script.replace('/*@@CLINICAL@@*/ null','null' if gallery else clinical.decode('ascii'))
+    conditions = (ROOT/'resources/conditions.b64').read_bytes()
+    if hashlib.sha256(conditions).hexdigest() != DX_SHA:
+        raise ValueError('Unexpected condition reference')
+    script = script.replace('@@DXDATA@@','' if gallery else conditions.decode('ascii'))
+    labs = (ROOT/'resources/labs.b64').read_bytes()
+    if hashlib.sha256(labs).hexdigest() != LAB_SHA:
+        raise ValueError('Check the pinned laboratory index')
+    script = script.replace('@@LABDATA@@','' if gallery else labs.decode('ascii'))
+    names = (ROOT/'resources/rxnames.b64').read_bytes()
+    if hashlib.sha256(names).hexdigest() != RX_SHA:
+        raise ValueError('Check the pinned medication index')
+    script = script.replace('@@RXNAMES@@', '' if gallery else names.decode('ascii'))
     if not gallery:
         # Expose fixed module factories to the local worker without duplicating
         # the reader code or executing text taken from an import.
@@ -122,7 +144,7 @@ if __name__ == '__main__':
         (ROOT/'gallery/shared/PROMPT.txt').write_text(prompt, encoding='utf-8')
         for name in ('README.md', 'START-HERE.md', 'docs/quick-start.md'):
             original = guide.source(name)
-            updated = re.sub(r'LongitudinalHealthVisualizer-v[0-9.]+-preview[.][0-9]+[.]html', ARTIFACT, original)
+            updated = re.sub(r'LongitudinalHealthVisualizer-v[0-9]+[.][0-9]+[.][0-9]+(?:-(?:preview|rc)[.][0-9]+)?[.]html', ARTIFACT, original)
             if name == 'START-HERE.md':
                 updated = re.sub(r'```text\n.*?```', lambda _: '```text\n' + prompt + '```', updated, flags=re.S)
             if original != updated:

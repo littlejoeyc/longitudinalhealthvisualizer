@@ -206,7 +206,7 @@ function gallery() {
     .replace('/*@@CASES@@*/ []','fixtureProfiles');
   const {Care,Ledger,Practice,Episodes} = vm.runInNewContext(modules + '\n;({Care,Ledger,Practice,Episodes})',
     {fixtureProfiles:profiles,crypto:require('node:crypto').webcrypto,TextEncoder,TextDecoder,btoa,atob});
-  const counts = {gut:[1,0,4,7],move:[1,1,3,8],heart:[0,1,1,7]};
+  const counts = {gut:[2,2,2,4],move:[3,2,2,3],heart:[1,1,2,6]};
   let prompts = 0, comparisons = 0, pending = 0;
   for (const p of profiles) {
     const record = Practice.open(p);
@@ -241,7 +241,7 @@ function gallery() {
       assert.equal(x.drafts.size,0);
       // A changed source or review cannot keep the label even under the same ID and revision.
       assert.ok(Care.checkReview(n,[n,{...checked.source,text:'Changed'}]).issue);
-      assert.ok(Care.checkReview({...n,date:'2026-11-30'},notes).issue);
+      assert.ok(Care.checkReview({...n,date:'2027-02-15'},notes).issue);
     }
     assert.equal(JSON.stringify(notes),before);
     const {format,patient,issuer,practice,encounters,warnings} = p.intake;
@@ -256,20 +256,22 @@ function gallery() {
       assert.equal(n.review.reviewedRevision,'');
     }
     if (p.key === 'heart') {
-      assert.match(screen.textContent,/Source date 2023-11-15 · Review date 2024-05-13/);
-      const linked = notes.filter(n => n.visitId === 'heart-182');
+      assert.match(screen.textContent,/Source date 2026-11-18 · Review date 2026-12-08/);
+      const stay = notes.find(n => n.kind === 'Episode' && n.date === '2025-04-21');
+      assert.equal(stay.id,'heart-166');
+      assert.equal(stay.through,'2025-04-24');
+      const linked = notes.filter(n => n.visitId === stay.id);
       assert.deepEqual(Array.from(linked,n => n.kind),['Treatment','Treatment','Treatment','Clinical note','Report']);
-      assert.equal(linked[4].date,'2023-11-30');
-      assert.match(linked[4].text,/cultures collected November 25/);
-      assert.equal(notes.find(n => n.id === 'heart-182').through,'2023-11-28');
-      const treatments = Episodes.care(notes).get('heart-182');
+      assert.equal(linked[4].date,'2025-04-27');
+      assert.match(linked[4].text,/cultures drawn April 21/);
+      const treatments = Episodes.care(notes).get(stay.id);
       assert.deepEqual(Array.from(treatments.filter(item => item.note.kind === 'Treatment'),item => item.note.id),
-        ['heart-183','heart-184','heart-185']);
+        ['heart-167','heart-168','heart-169']);
     }
     assert.equal(notes.filter(n => n.review && Care.checkReview(n,notes).source.date < n.date).length,
-      {gut:0,move:11,heart:7}[p.key]);
+      {gut:10,move:5,heart:10}[p.key]);
   }
-  assert.deepEqual([comparisons,pending,prompts],[34,12,10]);
+  assert.deepEqual([comparisons,pending,prompts],[30,17,26]);
 }
 gallery();
 

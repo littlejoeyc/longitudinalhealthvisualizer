@@ -236,7 +236,7 @@ const Insights = (() => {
     const header=new Set(text.slice(0,4096).split(/[\r\n]/,1)[0].split(',')
       .map(name=>name.trim().replace(/^"(\w+)"$/,'$1')));
     if(['patient','result_kind','source_id','calculation_version','prior_90d_median'].every(k=>header.has(k)))
-      throw Error('This analysis CSV from Export all results cannot be imported. Nothing changed. Choose Open encrypted file for your .lhv. For basic results, use Changes → Export for re-import in the original record. If you only have this CSV, check the original reports or use the original package. Do not delete columns to force an import.');
+      throw Error('This analysis CSV from Export all results cannot be imported. Nothing changed. Choose Open a saved dashboard for your .lhv. For basic results, use Changes → Export for re-import in the original record. If you only have this CSV, check the original reports or use the original package. Do not delete columns to force an import.');
   }
 
   // A package result can look exactly like a basic row. Consult the ledger
@@ -279,7 +279,7 @@ const Insights = (() => {
     },x.line('This unencrypted CSV includes '+x.count(included,'current basic result')+' across all dates, including the alias, sources, codes and result comments. Keep the download in a private folder outside the project.','notice'),
     excluded>0 && x.line('Excluded '+x.count(excluded,'package result')+' to protect source IDs. Use EHR files for updates.','notice'),
     x.line('Includes manual, CSV and basic FHIR results only. Standalone notes, visit links, history, focus, mappings and calculations stay out. Use Save to keep the full record.'),
-    x.line('Choose Import medical records or Add data. Select the unedited CSV on its own. Avoid spreadsheets, which can change dates and IDs. Limit of 1,000,000 results and 256 MiB. Formula-like text stops the export.'),
+    x.line('Choose Import medical records or Add data. Open Other files and select the unedited CSV on its own. Avoid spreadsheets, which can change dates and IDs. Limit of 1,000,000 results and 256 MiB. Formula-like text stops the export.'),
     x.destinationWarning(),
     x.check('I want an unencrypted copy of these basic results.',confirm)));
   }
@@ -367,5 +367,5 @@ const Insights = (() => {
     controls.append(body);
     return controls;
   }
-  return Object.freeze({metrics,flat,materialize,csv,resultsCsv,checkCsvHeader,view,stories,details});
+  return Object.freeze({metrics,flat,csv,resultsCsv,checkCsvHeader,view,stories,details});
 })();

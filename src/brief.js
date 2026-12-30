@@ -24,6 +24,9 @@ const Brief = (() => {
     const options = new Map(wanted.map(key => [key, []]));
     for (const r of data.rows) {
       if (dates && (r.date < dates[0] || r.date > dates[1])) continue;
+      const meta=Ledger.meta(data,r);
+      const identity=Dimensions.coding(r,meta);
+      if(meta.categoryCode==='social-history'||identity.molecular||identity.domain==='Social screening')continue;
       options.get(r._gapKey || Ledger.series(data,r))?.push(r);
     }
     const choices = [];
@@ -121,7 +124,7 @@ footer { padding-top:7px; border-top:1px solid #90aaa7 }
   function result(r, i, revised, meta) {
     const small = t => t ? '<small>'+esc(t)+'</small>' : '';
     const qual = Ledger.qualitative(r);
-    const reading = qual || r.value || 'Missing';
+    const reading = qual || r.value || meta.absent || 'Missing';
     const status = qual ? 'Qualitative' : r.status;
     const issue = Dimensions.coding(r,meta).issue;
     const detail = join([r.specimen,r.code,r.panel,meta.method,meta.bodySite,meta.collected && meta.collected!==meta.effective && ("Specimen collected "+meta.collected)]);

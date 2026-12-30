@@ -52,8 +52,9 @@ for (const code of ['2823-3','2345-7','1988-5','718-7','777-3'])
   assert.throws(()=>Estimates.calculate({...serum,na:coded(code)}),/eligible Sodium/);
 assert.throws(()=>Estimates.calculate({...serum,na:{...na,code:'2823-3',_meta:{system:'LN'}}}));
 assert.throws(()=>Estimates.calculate({...serum,cl:{...cl,code:'LOINC|2951-2'}}));
-for (const test of [coded('2951-2'),coded('2823-3','Local'),coded('unrecognized'),{...na,code:'2823-3'}])
-  assert.equal(Estimates.calculate({...serum,na:test}).value,12);
+assert.equal(Estimates.calculate({...serum,na:coded('2951-2')}).value,12);
+for (const test of [coded('2823-3','Local'),coded('unrecognized'),{...na,code:'2823-3'}])
+  assert.throws(()=>Estimates.calculate({...serum,na:test}),/eligible Sodium/);
 for (const field of ['bodySite','collected','effective']) {
   assert.throws(()=>Estimates.calculate(serum,r=>({[field]:r===cl?'A':'B'})));
   assert.throws(()=>Estimates.calculate(serum,r=>r===cl?{[field]:'A'}:{}));
@@ -69,6 +70,7 @@ for (const patch of [{test:'Total CO2'},{specimen:'Arterial blood'},{time:'12:37
   {unit:'mEq/L'},{panel:'Different'},{_meta:{accession:'different'}},{_meta:{issuer:'other'}}]) {
   assert.throws(()=>Estimates.calculate({...serum,bicarb:{...bicarb,...patch}}));
 }
+assert.throws(()=>Estimates.calculate(serum,()=>({accession:'unresolved-demo'})),/serum collection/);
 assert.equal(Estimates.calculate({...serum,cl:{...cl,panel:'Alternate'}},()=>({accession:'One'})).value,12);
 
 // The view requires explicit choices. Editing anything invalidates the output.

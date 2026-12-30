@@ -127,6 +127,8 @@ class Classifier:
 
     def classify(self, test, sample, choose=None, *, unit=''):
         term = key(test)
+        if term == 'egfr' and unit != 'filtration':
+            return None
         if term == 'pt' and (sample != 'plasma' or unit not in SECOND_UNITS):
             return None
         supported = self.evidence.get(term, set())
@@ -271,6 +273,8 @@ def _note(note):
 
 
 def _pt_unit(test, unit):
+    if key(test) == 'egfr' and re.fullmatch(r'ml/min/(?:1\.73\s?m(?:2|²|\^2)|\{1\.73_m2\})', unit, re.I):
+        return 'filtration'
     return 's' if key(test) == 'pt' and unit in SECOND_UNITS else ''
 
 
@@ -381,7 +385,7 @@ def _check_chart(package, charts):
     patient = combine.label(package['patient'], 80)
     key = unicodedata.normalize('NFKC', issuer).upper().lower().rstrip('/')
     alias = unicodedata.normalize('NFKC', patient).lower()
-    if (not key or key.startswith('combined:') or key in ('fiction-gut', 'fiction-move', 'fiction-heart')
+    if (not key or key.startswith('combined:') or key.removesuffix('-v2') in ('fiction-gut', 'fiction-move', 'fiction-heart')
             or alias.startswith(('patient/fiction-', 'patient/demo', 'local/'))):
         raise _Stop('open-separately')
     if key in charts and charts[key] != (issuer, patient):

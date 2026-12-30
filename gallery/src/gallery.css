@@ -37,20 +37,10 @@
   line-height: 1.04;
   text-wrap: balance;
 }
-.gallery-intro em { display: block; color: var(--teal); font-weight: 400; }
 .gallery-start { text-wrap: pretty; }
 .gallery-start p:first-child { font-size: clamp(1rem, 1.38vw, 1.09rem); line-height: 1.45; }
 .gallery-start .row { margin: .95rem 0 .65rem; }
-.gallery-start .btn, .gallery-step .btn { min-height: 2.8rem; }
-.gallery-jump {
-  display: inline-flex;
-  align-items: center;
-  gap: .35rem;
-  padding-inline: .45rem;
-  min-height: 2.8rem;
-  font-size: .92rem;
-  font-weight: 620;
-}
+.gallery-start .btn { min-height: 2.8rem; }
 .gallery-intro a:hover { color: var(--deep); text-decoration-thickness: 2px; }
 .gallery-prompt {
   white-space: pre-wrap;
@@ -165,21 +155,6 @@
   font-size: .875rem;
   text-wrap: pretty;
 }
-.gallery-guide {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--gallery-gap);
-  border-block: 1px solid var(--line);
-  padding-block: clamp(1.4rem, 2.5vw, 2rem);
-  margin-bottom: .85rem;
-  scroll-margin-top: 1rem;
-}
-.gallery-step { display: flex; flex-direction: column; align-items: start; gap: .55rem; }
-.gallery-step h2 { font-size: 1.12rem; letter-spacing: -.02em; }
-.gallery-step p { max-width: 40em; color: var(--muted); font-size: .93rem; text-wrap: pretty; }
-.gallery-step:has(.btn) p { margin-bottom: .45rem; }
-.gallery-step .btn { margin-top: auto; }
-.gallery-step .rehearse { padding-inline: 1rem; font-size: .93rem; border-radius: .7rem; }
 @media (min-width: 60rem) and (max-height: 49rem) {
   .gallery-intro { padding-block: 1rem; }
   .gallery-start .row { margin: .65rem 0 .45rem; }
@@ -196,9 +171,7 @@
   .gallery-start .row { margin: .85rem 0 .5rem; }
   .gallery-lead { display: block; }
   .gallery-lead h2 { margin-bottom: .3rem; }
-  .gallery-grid, .gallery-guide { grid-template-columns: minmax(0, 1fr); }
-  .gallery-guide { gap: 1.6rem; }
-  .gallery-step { gap: .4rem; }
+  .gallery-grid { grid-template-columns: minmax(0, 1fr); }
 }
 @media (min-width: 39rem) and (max-width: 59.99rem) {
   .case-gallery { --card-pad: clamp(1.15rem, 2.65vw, 1.5rem); }
@@ -231,7 +204,6 @@
   .gallery-intro h1 { font-size: clamp(1.8rem, 9.15vw, 2.85rem); }
   .gallery-start .row { gap: .2rem .5rem; }
   .gallery-start .btn { padding-inline: .75rem; }
-  .gallery-jump { padding-inline: 0; }
   .gallery-lead { padding-block: 1rem; }
   .gallery-copy h3 { font-size: clamp(1.49rem, 6.65vw, 1.8rem); }
 }

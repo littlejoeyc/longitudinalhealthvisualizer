@@ -54,7 +54,7 @@ const collect=()=>global.gc?.();
 async function domTrial(entries) {
  const {screen}=require(process.cwd()+'/qa/workflow.cjs');
  const {execFileSync}=require('node:child_process');
- const html=execFileSync('python3',['-B','-c','import sys;sys.path.insert(0,"scripts");import build;sys.stdout.buffer.write(build.render())'],{encoding:'utf8',maxBuffer:20e6});
+ const html=execFileSync('python3',['-B','-c','import sys;sys.path.insert(0,"scripts");import build;sys.stdout.buffer.write(build.render())'],{encoding:'utf8',maxBuffer:100e6});
  const {pathToFileURL}=require('node:url');
  const v=screen(html,pathToFileURL('demo-viewer.html').href,1366);
  const {dom,errors,requests,dialog,dash,one,click,checkFiles,importRecords,downloadRecord,verifyAndLock,tab}=v;
@@ -65,7 +65,7 @@ async function domTrial(entries) {
  }
  try{
    phase='guided import';
-   click('Guide me step by step');one('.guide-choice',dialog).click();click('Continue without a profile',dialog);click('I already have files',dialog);
+   click('Get started');one('.guide-choice',dialog).click();click('Help me get my records',dialog);click('I already have files',dialog);
    const sourceFile=file(entries);
    entries.length=0;
    collect();log('dom-generated',{bytes:sourceFile.size});
@@ -80,12 +80,13 @@ async function domTrial(entries) {
    await verifyAndLock(copy,key);
    collect();log('dom-verified',{bytes:copy.blob.size});
    phase='unlock and update';
-   click('Guide me step by step');click('Update an existing dashboard',dialog);
+   click('Get started');click('Update an existing dashboard',dialog);
    v.setFile(new File([copy.blob],copy.name));
    one('input[type=password]',dialog).value=key;
    await v.submit('Unlock',()=>!dialog.open);
+   tab('Record review');assert(dash.textContent.includes('Source coverage'));log('dom-review',{nodes:dash.querySelectorAll('*').length});
    tab('Results');log('dom-results',{nodes:dash.querySelectorAll('*').length});
-   click('Add data');click('Guide me step by step',dialog);one('.guide-choice',dialog).click();
+   click('Add data');click('Help me get my records',dialog);
    assert.match(one('.guide-next',dialog).textContent,/2025-12-01/);
    click('I already have files',dialog);
    await checkFiles(file([panel(panels-1,true),panel(panels)]));

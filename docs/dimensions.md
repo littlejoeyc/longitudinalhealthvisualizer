@@ -10,11 +10,13 @@
 | --- | --- | --- |
 | How was it reported? | Original test name, supplied code, unit, source, specimen and available method | The source fields stay intact. A blank code stays blank. |
 | Where can I find it? | [Catalog](../clinical/groups.md) match, broad specialty, related specialties, body system, subgroup and search topics | Navigation only. An unrecognized or conflicting sample can leave a result under **Other**. |
-| What does the code mean? | The supplied system and identifier, or the original local token | A recognized system name identifies its vocabulary. The viewer has no installed vocabulary edition to certify the entry. |
+| What does the code mean? | The supplied system and identifier, or the original local token | A recognized system name identifies its vocabulary. The viewer can search selected fixed editions. Check the original code and version. |
 | Can I follow a trend? | Exact label, unit, source, specimen and code for one chart. Local packages also carry method, issuing system and any separate coding system. | Keep a different observation body site, method, source or unit in a separate series. Unknowns require review. Panel, name or code alone cannot establish equivalence. |
 | Was a value missing? | An explicit absence in a report | A unitless absence can mark a gap in a single matching series. If two units could fit, keep the absence separate. Never supply a unit or value. |
 
 For example, the catalog suggests **Hemoglobin** for **Hgb**. That helps readers find both labels. The chart still keeps the reported labels separate. If an assay changed under the same label and the method is absent from the export, the viewer cannot detect that change. Compare the originals before interpreting a trend. A display category does not identify the ordering clinician, establish a diagnosis or recommend care.
+
+**Find coded tests.** The viewer checks 71 additional LOINC identifiers against the [embedded laboratory reference](../THIRD_PARTY_NOTICES.md#loinc) for browsing. For example, ALT (1742-6) can appear under **Liver & proteins** and BUN (3094-0) under **Kidney function**. A supplied label, specimen, method, unit or edition that the viewer cannot verify can leave a result under **Other**. A valid unit can fall outside the reference examples. Read the original before drawing conclusions. These groups never fill in missing fields, merge measurements or qualify a result for a calculator.
 
 Choose **Has text results** in Trends to find qualitative entries. On the timeline, choose a **T** to read the source text. A separate **×** marks an explicitly missing result. Neither supplies a number, and each interrupts a line in its own series. Text results can carry an explicit report flag. A flagged entry is a reason to read the report and cannot establish clinical urgency.
 
@@ -46,7 +48,7 @@ A family can use the viewer without installing terminology. For additional verif
 
 ## Local developer interface
 
-[Dimensions](../src/dimensions.js) operates on validated observations and optional metadata. It makes no requests. The viewer starts with the catalog. A person can [review a local mapping file](localmap.md) for the open session. The following developer interface uses the same rules in memory. Never execute code from a clinical document.
+[Dimensions](../src/dimensions.js) operates on validated observations and optional metadata. It makes no requests. The viewer checks supported identifiers before proposing a catalog label. A person can [review a local mapping file](localmap.md) for the open session. The following developer interface uses the same rules in memory. Never execute code from a clinical document.
 
 - `Dimensions.describe(row, meta)` returns the original label, preferred navigation label, group, specialty, secondary specialties, system, subgroup, topics, supplied coding, basis, review concerns and searchable terms. The field `system` is a browsing category. The separate `codingSystem` identifies the supplied terminology.
 - `Dimensions.key(row, meta)` returns an exact chart key within one record. Record identity and observation revision matching are independent. `Dimensions.gaps(rows, getMeta)` partitions unitless absences into linked, ambiguous and unmatched entries using original row references.
@@ -80,4 +82,4 @@ The result is a separate copy with `<12000`, limits `8500` and `20000`, unit `mg
 
 Only reviewed rules with an issuer, method, specimen and a matching source unit code allow rescaling. Supported scales within a single quantity family are `g/dL`, `g/L`, `mg/dL`, `mg/L`, `ug/L`, `ng/mL` for mass concentration and `mol/L`, `mmol/L`, `umol/L` for amount concentration. The helper moves the decimal point and retains the inequality. It excludes mass-to-molar conversion, arbitrary units, missing and qualitative results. It does not implement a general UCUM parser. A failed match returns no copy. The rule's review flag records a caller's decision and cannot verify its accuracy.
 
-Run `node tests/dimensions.cjs` and `node tests/localmap.cjs` to check navigation, method changes, missing measurements and conversion boundaries using only invented records.
+Run `node tests/lab-reference.cjs`, `node tests/dimensions.cjs` and `node tests/localmap.cjs` to check navigation, method changes, missing measurements and conversion boundaries using only invented records.

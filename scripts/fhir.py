@@ -150,7 +150,10 @@ def _reading(item, row, meta, warn):
     _require(len(choices) == 1, 'Review an ambiguous observation value.')
     field = choices[0]
     value = item[field]
-    if field == 'valueQuantity':
+    if field == 'valueInteger':
+        _require(isinstance(value, Decimal) and value.as_tuple().exponent == 0 and -2147483648 <= value <= 2147483647)
+        row['value'], row['unit'], meta['representation'] = str(value), '1', 'Integer'
+    elif field == 'valueQuantity':
         row['value'], row['unit'], meta['unitCode'] = _quantity(value)
         ranges = _many(item, 'referenceRange')
         if len(ranges) == 1 and set(ranges[0]) <= {'low', 'high'}:
@@ -167,15 +170,22 @@ def _reading(item, row, meta, warn):
     else:
         row['status'] = 'missing'
         if field == 'dataAbsentReason':
-            message = 'Data absent. ' + _concept(value)[0]
+            label, code, _ = _concept(value)
+            meta['absent'] = _text(label + (' [' + code + ']' if code else ''), 512)
+            message = 'Data absent. ' + label
         else:
             if field == 'valueCodeableConcept':
-                label, code, _ = _concept(value)
+                label, code, system = _concept(value)
+                if system:
+                    meta['answerCode'] = code
+                if value.get('coding') and value['coding'][0].get('version'):
+                    meta['answerVersion'] = _text(value['coding'][0]['version'])
                 value = label + (' [' + code + ']' if code else '')
             elif field == 'valueBoolean' and isinstance(value, bool):
                 value = str(value).lower()
             elif field != 'valueString':
                 raise ValueError('Unsupported observation value type. Review the original locally.')
+            meta['representation'] = field[5:]
             meta['qualitative'] = _text(value, 512)
             message = 'Qualitative result. ' + meta['qualitative']
         row['note'] = '\n'.join(filter(None, [message, row['note']]))
@@ -338,7 +348,7 @@ def _visit(resource):
     kind = names[0] if len(names) == 1 else original
     broad = 'Other'
     if category.get('system') == 'http://terminology.hl7.org/CodeSystem/v3-ActCode':
-        broad = {'EMER': 'Emergency', 'IMP': 'Admission', 'VR': 'Telehealth', 'AMB': 'Clinic'}.get(code, 'Other')
+        broad = {'EMER': 'Emergency', 'IMP': 'Admission', 'ACUTE': 'Admission', 'NONAC': 'Admission', 'VR': 'Telehealth', 'AMB': 'Clinic'}.get(code, 'Other')
     detail = ' · '.join([original, resource['status']] + names + [start] + ([end] if end else []))
     return kind, broad, start, end, detail
 
@@ -366,6 +376,21 @@ def _episode(index, resource):
             label = _text(label)
         parts.append('Managing organization ' + label)
     return start[:10], '\n'.join(parts)
+
+
+def _observation_term(obj):
+    codes = _many(obj, 'coding')
+    if len(codes) < 2:
+        return (*_concept(obj), '', codes[0].get('version') if codes else '')
+    primary = [c for c in codes if c.get('system') in ('http://loinc.org', 'https://loinc.org', 'urn:oid:2.16.840.1.113883.6.1')]
+    _require(len(codes) <= 16 and len(primary) == 1, 'Review competing observation identifiers in the source.')
+    translations = []
+    for c in codes:
+        label, code, system = _concept({'coding': [c]})
+        _require(system and code)
+        translations.append([code, _text(c['version']) if c.get('version') else '', label])
+    return (*_concept(dict(obj, coding=primary)),
+            _text(json.dumps(translations, ensure_ascii=False, separators=(',', ':')), 8192), primary[0].get('version'))
 
 
 def _observations(index, path, source, document, issuer, visit_id, warn):
@@ -439,7 +464,7 @@ def _observations(index, path, source, document, issuer, visit_id, warn):
               for category in _many(source, 'category') for code in _many(category, 'coding'))
     if not source.get('category'):
         warn('Uncategorized observations are not counted as confirmed laboratory results.')
-    parent = _concept(source.get('code'))[0]
+    parent = _observation_term(source.get('code'))[0]
     components = _many(source, 'component')
     readings = [(part, '/component/' + str(i)) for i, part in enumerate(components)]
     if any(k.startswith('value') or k == 'dataAbsentReason' for k in source):
@@ -454,7 +479,7 @@ def _observations(index, path, source, document, issuer, visit_id, warn):
     if comment:
         _text(comment, 2000)
     for part, suffix in readings:
-        label, code, system = _concept(part.get('code'))
+        label, code, system, translations, version = _observation_term(part.get('code'))
         identity = ('main',)
         if suffix:
             if 'id' in part:
@@ -472,6 +497,13 @@ def _observations(index, path, source, document, issuer, visit_id, warn):
                     qualitative='', system=system, unitCode='', locator=path + suffix,
                     visitId=visit_id, lab=lab)
         meta['sourceStatus'] = status
+        if version:
+            meta['codeVersion'] = _text(version)
+        if translations:
+            meta['translations'] = translations
+        if any(c.get('code') == 'social-history' and c.get('system') == 'http://terminology.hl7.org/CodeSystem/observation-category'
+               for group in source.get('category', []) for c in group.get('coding', [])):
+            meta['categoryCode'] = 'social-history'
         if body_site:
             meta['bodySite'] = body_site
         if collected:

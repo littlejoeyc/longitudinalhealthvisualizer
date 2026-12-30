@@ -27,9 +27,9 @@ _REPORTS = {
 # These dates delimit the older-child reports in the three scripts. They do
 # not imply an age calculation from the first observed encounter.
 _WINDOWS = {
-    'gut': (date(2016, 3, 18), date(2026, 4, 8)),
-    'move': (date(2022, 2, 25), date(2022, 5, 23)),
-    'heart': (date(2023, 11, 10), date(2023, 12, 12)),
+    'gut': (date(2015, 9, 9), date(2026, 11, 13)),
+    'move': (date(2023, 1, 23), date(2026, 10, 26)),
+    'heart': (date(2024, 2, 27), date(2025, 5, 2)),
 }
 _LIMITS = {
     'Sodium': ('135', '145'), 'Potassium': ('3.6', '5.2'),
@@ -40,8 +40,8 @@ _LIMITS = {
 def transform(key, data):
     """Supply report fields only inside the three synthetic intake packages."""
     if (key not in _SOURCES or data.get('practice') is not True
-            or data.get('issuer') != 'fiction-' + key
-            or data.get('patient') != 'Patient/Fiction-' + key
+            or data.get('issuer') != 'fiction-' + key + '-v2'
+            or data.get('patient') != 'Patient/Fiction-' + key + '-v2'
             or any(item['row']['patient'] != data['patient']
                    or item['meta']['document'] != 'Fictional ' + key + ' results'
                    for item in data['results'])):
@@ -59,7 +59,7 @@ def transform(key, data):
             # This exercise withholds an inconsistent reading from a known
             # assay. Keep its identity stable when the correction arrives.
             if (key, r['test'], r['source'], r['date']) != (
-                    'gut', 'Hemoglobin', 'Clinic lab', '2023-07-10'):
+                    'gut', 'Hemoglobin', 'Clinic lab', '2022-09-21'):
                 continue
         elif r['status'] not in ('final', 'corrected') or not r['value']:
             continue

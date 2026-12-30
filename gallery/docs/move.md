@@ -1,57 +1,22 @@
-# Getting to class with friends
+# Getting to radio club with friends
 
-This fictional student has bilateral spastic cerebral palsy. On a busy afternoon the wheelchair can make it easier to stay with friends. The student also likes using a walker between classes. At age 14, a new detour to the science room still poses a problem.
+A student with spastic cerebral palsy wants to reach the school radio studio in time for sound check. The student uses a walker and chooses a wheelchair for some trips. A short walking test, a trip through school and a week of leg pain each tell a different part of the story.
 
-## What the school, therapist and family saw
+## Explore the record
 
-The school counted rests on a 50 m route between two fixed doors. The therapist timed a separate short indoor walk with a walker. The family logged days with leg pain over seven days. Reading the three observations together can help explain why a return to school and a return to a familiar walking speed felt different.
+- **In time for sound check** opens the school meeting on 19 November 2026. The student took one break and arrived with friends. On 15 October the student walked the whole route without stopping. That zero is a measured count. The wheelchair trips on 3 October 2024 and 6 May 2025 have no walker count.
+- **A short walk in therapy** opens the 14 September 2026 test. The therapist recorded 68 cm/s with a walker. Only the 16 April 2025 test documents hands-on help. Its 37 cm/s reading appears separately. The amount of help during the other 16 tests is unknown.
+- **Blood counts after leg surgery** opens the planned stay that began on 10 February 2025. It includes three blood counts. The student also had equipment changes, time in therapy and a later sound check. These records cannot isolate the effect of surgery on walking or participation.
+- **Four days with pneumonia** opens a separate admission on 23 January 2023. Follow C-reactive protein from 39.6 to 78.2, 43.7 and 19.4 mg/L. The next reading, 2.3 mg/L on 9 February, belongs to a follow-up. The hospital reports also contain eight dates with hemoglobin and platelets collected together across the two stays and follow-up.
 
-| Date | School route | Short test | Leg pain days out of 7 |
-| --- | --- | --- | --- |
-| Feb 8, 2022, before surgery | 3 rests | 56 cm/s | 5 |
-| Jun 8, 2022 | Wheelchair trip | 29 cm/s with hands-on help | 5 |
-| Sep 8, 2022 | Wheelchair trip | 41 cm/s | 4 |
-| Dec 8, 2022 | 5 rests | 49 cm/s | 3 |
-| Mar 8, 2023, one year after surgery | 3 rests | 57 cm/s | 2 |
-| Mar 8, 2024, two years after surgery | 1 rest | 73 cm/s | 1 |
-| Mar 10, 2025 | 2 rests | 74 cm/s | 2 |
-| Sep 9, 2025 | 1 rest | 77 cm/s | 1 |
+In the family log, each point counts days with leg pain over the preceding week, including the day shown. The 20 weekly summaries have no encounter link, even when a therapy session falls on the same day.
 
-School staff did not record the amount of help in the hall. Only the June 2022 therapy test specifies hands-on help, so it has its own series. The other tests leave assistance unknown. Both wheelchair trips have blank walking counts. The first comes from the therapy team and the second from the school. A source filter can show just one of these gaps. All 70 earlier measurement entries retain their dates, sources, units and values.
+In Medications, compare the two reviews dated 7 December 2026. The family confirmed baclofen on 3 December. The same day, they could identify an old form listing ibuprofen but could not confirm current use. Both reviews link to their own dated evidence.
 
-The September 2021 recollection has no exact day. Of eight weekly therapy appointments in February and March 2023, the child attended seven. The missed February 15 appointment has a note and no measurements. The records from March 8 include a school review, a separate therapy visit and a family observation. A shared date alone creates no links. Standalone school observations and home logs remain separate from visits.
+## Origin and checks
 
-## Why the record has so many laboratory results
+The story, dates, clinic and school contacts, measurements, medication histories and narrative were invented for this example. The generator uses the shared fictional panel renderer for lab components. The examples use no patient records or shifted timelines. The flags and limits belong only to the fictional reports.
 
-**Most of the testing took place in newborn intensive care, before the cerebral palsy diagnosis.** This example deliberately follows an intensive course after birth at 25 weeks and one day. Its volume of testing would be misleading as an example of routine rehabilitation care.
+The course spans 21 April 2014 through 7 December 2026. It has 109 encounters, 10 medication reviews and 2,071 lab components on 79 dates. One newborn intensive care stay accounts for 1,757 components. The school-age reports run from 23 January 2023 through 26 October 2026. The example intake adds codes to 57 results across six tests and supplies paired limits on 41 of them. Nursery reports stay uncoded. There are no corrected versions in this case.
 
-| Period | Clinical context | Numeric lab components |
-| --- | --- | ---: |
-| Sep 8, 2011 to Jan 5, 2012 | One newborn admission for breathing support, IV nutrition, anemia and a bowel illness | 1,958 |
-| Feb and Sep 2012 | Two infant blood count and iron follow-ups | 22 |
-| May 17–23, 2012 | Admission for pneumonia, dehydration and feeding concerns | 107 |
-| Feb 25 to May 23, 2022 | Preparation for multilevel leg surgery, an elective admission and follow-up for anemia | 108 |
-| **Entire record** | **79 days with tests and 244 distinct date and time pairs** | **2,195** |
-
-Each component is one numeric value, including indices the lab reports by calculation. A blood gas and related chemistry results can share one small specimen. Collection times do not tell us the number of needle sticks or the volume of blood taken. The newborn admission accounts for 224 distinct times, including 150 gases. Of these, 103 also have a set of bedside chemistry values. The code keeps arterial and capillary samples distinct. After the early weeks, the frequency and number of components fall. The fixture contains no lab results from 2013 through 2021 or after May 2022. The record covers selected events, so a gap cannot establish that no other care occurred.
-
-The team's response to the bowel illness is visible around October 2, 2011. A film showed gas in the bowel wall. The team paused milk feeds, treated the infant with antibiotics and followed the abdominal exams, blood gases and platelet count. Feeding resumed gradually. During the later pneumonia admission a swallow study showed liquid entering the airway. The study could not establish what caused the pneumonia. In December 2012, neurology documented the diagnosis from the child's pattern of movement, muscle tone and development. Earlier scans alone could not predict that outcome.
-
-## Decisions and uncertainty
-
-In 2020 the family reported fewer night spasms during a baclofen trial. Morning sleepiness interfered with school. The clinician and family agreed to a supervised taper and reviewed alertness and pain again in December. In March 2022 nausea, dizziness and anemia complicated recovery from surgery. Hemoglobin was back within the fictional lab's interval in May, while the child still needed substantial support in June. The medicine summaries look back at dated decisions. The latest family report identifies occasional acetaminophen use. An old school form leaves ibuprofen use unresolved.
-
-This is one invented course with a favorable change in some walking measures and continuing access needs. It cannot predict another child's progress or isolate the effects of surgery, therapy, growth, equipment or changes at school. All values, dates, flags and intervals are illustrative. Blank flags carry no clinical interpretation. The example supplies no testing schedule, doses or treatment recommendations.
-
-## Evidence and limits
-
-These sources informed the kinds of events and the uncertainty shown. The authors chose the dates, numbers, course and family priorities independently. The studies used different populations and counting methods. Later publications provide context for the story and do not reconstruct any hospital's practices in 2011.
-
-- [Puia-Dumitrescu and colleagues, 2019](https://pubmed.ncbi.nlm.nih.gov/31582812/) describe frequent early blood sampling and transfusions in a selected single-center cohort of extremely small infants. [Kitsommart and colleagues, 2023](https://pubmed.ncbi.nlm.nih.gov/37724088/) report variation across units. Neither study provides an expected component count for this example.
-- The [University of Washington laboratory test guide](https://testguide.labmed.uw.edu/view/AG8?tabs=no) illustrates how one specimen can yield several blood gas and chemistry results. The original panel generator uses no laboratory codes, vendor files or imported reference tables. The prepared example includes 51 coded results.
-- [NICE NG124 on preterm respiratory care](https://www.nice.org.uk/guidance/ng124/chapter/recommendations) and [NICE NG154 on nutrition by vein](https://www.nice.org.uk/guidance/ng154/chapter/recommendations) provide context for respiratory support and monitoring during changing feeds. [NICHD on necrotizing enterocolitis](https://www.nichd.nih.gov/health/topics/nec/conditioninfo/treatments) describes the bowel findings and medical care that can precede a return to feeds.
-- [NICE NG62 on cerebral palsy in children and young people](https://www.nice.org.uk/guidance/ng62/chapter/Recommendations) discusses early developmental assessment, white matter injury, feeding difficulties and family goals. [NICE CG145 on spasticity](https://www.nice.org.uk/guidance/cg145/chapter/Recommendations) discusses orthoses, treatment reviews and sleepiness during oral treatment.
-- [A study of blood loss during major orthopedic surgery](https://pubmed.ncbi.nlm.nih.gov/32893430/) supports including perioperative anemia in a case involving bone procedures. It cannot predict an individual need for transfusion.
-- [Harvey and colleagues, 2007](https://pubmed.ncbi.nlm.nih.gov/17635206/) describe mobility at several intervals after multilevel surgery. [Their 2012 study](https://pubmed.ncbi.nlm.nih.gov/22266600/) tracks changes in mobility aids. [Amirmudin and colleagues, 2019](https://pubmed.ncbi.nlm.nih.gov/30918016/) found no clear long-term average increase in walking speed. The school rest count is an invented observation. No published clinical scale or scoring rules are included.
-
-Original text and fictional data are dedicated under CC0-1.0 to the extent the project controls the rights. The generator and tests use 0BSD. External publications retain their own terms.
+Run `python3 -B gallery/build.py --check move` from the project root to check the generated course, date links, paired readings, review evidence and missing values without writing data files.

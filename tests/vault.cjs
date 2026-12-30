@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const { randomBytes, webcrypto, createCipheriv, pbkdf2Sync } = require('node:crypto');
 
-const source = ['import','vault','ledger','withdraw','metrics','insights','catalog','dimensions','care','episodes','treatments']
+const source = ['enrich','import','vault','ledger','withdraw','metrics','insights','catalog','dimensions','care','episodes','treatments']
   .map(name => fs.readFileSync('src/'+name+'.js','utf8')).join('\n;\n');
 const run = crypto => vm.runInNewContext("'use strict';\n" + source + '\n({Intake,Vault});',
   {crypto, TextEncoder, TextDecoder, atob, btoa, CompressionStream, DecompressionStream}, {codeGeneration: {strings:false, wasm:false}});

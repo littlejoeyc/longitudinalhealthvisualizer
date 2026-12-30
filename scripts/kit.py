@@ -83,7 +83,7 @@ def package(dest):
         raise ValueError('Choose a new ZIP outside the source folder.')
     files=verify.verify(True)
     run(sys.executable,'-B','gallery/pack.py','--verify')
-    for case in ('workflow','review','correction','family','full-record','mobile'):
+    for case in ('workflow','review','correction','family','full-record','clinical','mobile','xdm','cda-notes','cda-results','cda-batch','cda-reconciliation','cda'):
         run('node','qa/'+case+'.cjs')
     kit=assemble(files)
     verify.require(kit==assemble(files), 'non-reproducible kit')

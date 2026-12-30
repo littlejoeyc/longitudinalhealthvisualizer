@@ -5,6 +5,9 @@ const Catalog = (() => {
   // inputs in estimates.js. Agent suggestions and local mappings do not.
   const sections = {
     'Kidney function': [
+      ['Creatinine clearance', 'Creatinine clearance measured'],
+      ['Urea', 'Serum urea'],
+      ['Beta-2 microglobulin'],
       ['Creatinine', 'Serum creatinine', 'Creatinine serum', 'SCr', 'Blood creatinine'],
       ['Cystatin C', 'Serum cystatin C', 'CysC'],
       ['Blood urea nitrogen', 'BUN', 'Urea nitrogen'],
@@ -16,6 +19,8 @@ const Catalog = (() => {
       ['Uric acid', 'Serum uric acid']
     ],
     'Electrolytes': [
+      ['Calculated osmolality', 'Osmolality calculated'],
+      ['Osmolal gap', 'Osmolar gap'],
       ['Potassium', 'Serum potassium', 'K', 'K+'],
       ['Sodium', 'Serum sodium', 'Na', 'Na+'],
       ['Chloride', 'Serum chloride', 'Cl', 'Cl-'],
@@ -42,6 +47,10 @@ const Catalog = (() => {
       ['Urine white blood cells', 'Urine WBC', 'WBC urine']
     ],
     'Blood counts & iron': [
+      ['Reticulocyte hemoglobin equivalent', 'Ret-He'],
+      ['Immature reticulocyte fraction'],
+      ['Immature platelet fraction'],
+      ['Soluble transferrin receptor'],
       ['Mean platelet volume','MPV'],['Monocytes %'],['Eosinophils %'],['Basophils %'],
       ['Absolute monocyte count'],['Absolute basophil count'],['Hemoglobin (arterial)'],
       ['Hemoglobin', 'Hgb', 'Hb', 'Haemoglobin'],
@@ -98,6 +107,7 @@ const Catalog = (() => {
       ['Tissue transglutaminase IgG', 'tTG IgG']
     ],
     'Inflammation & immunity': [
+      ['Anti-nuclear antibody', 'Antinuclear antibody screen'],
       ['C-reactive protein', 'CRP'],
       ['High sensitivity C-reactive protein', 'hs-CRP', 'hsCRP'],
       ['Erythrocyte sedimentation rate', 'ESR', 'Sed rate'],
@@ -152,6 +162,7 @@ const Catalog = (() => {
       ['Bowel movements per day', 'Stools per day']
     ],
     'Glucose & hormones': [
+      ['Thyroid peroxidase antibody'],
       ['Glucose', 'Blood glucose', 'Serum glucose', 'Plasma glucose', 'Blood sugar'],
       ['Fasting glucose', 'Fasting blood glucose', 'Fasting plasma glucose'],
       ['Hemoglobin A1c', 'A1c', 'HbA1c', 'Glycated hemoglobin', 'Haemoglobin A1c'],
@@ -187,6 +198,12 @@ const Catalog = (() => {
       ['Triglycerides', 'Serum triglycerides']
     ],
     'Medication levels': [
+      ['Levetiracetam level'],
+      ['Lithium level'],
+      ['Digoxin level'],
+      ['Lamotrigine level'],
+      ['Valproic acid level'],
+      ['Gentamicin trough'],
       ['Infliximab trough'], ['Adalimumab trough']
     ],
     'Blood gases & bedside tests': [
@@ -281,6 +298,17 @@ const Catalog = (() => {
   const noSample = new Set(['Growth & pressure', 'Mobility & therapy', 'Symptom logs']);
   const heartLabs = new Set(['B-type natriuretic peptide', 'NT-proBNP', 'High-sensitivity troponin I', 'Troponin I', 'Troponin T']);
   function lookup(row) {
+    // Ambiguous labels cannot decide the domain. Catalog training uses bare canonical labels.
+    if (row.code || row._meta?.system) {
+      const parts=(row.code||'').split('|'), system=parts.length===2?parts[0]:row._meta?.system;
+      if(parts.length>2 || (system && row._meta?.system && row._meta.system!==system))return;
+      if(['http://loinc.org','https://loinc.org','LOINC','LN','urn:oid:2.16.840.1.113883.6.1','2.16.840.1.113883.6.1'].includes(system)){
+        const id=parts.at(-1);
+        if(!['2951-2','2823-3','2345-7','1988-5','718-7','777-3','2160-0','33863-2','8302-2','2075-0','1963-8','98979-8','33914-3'].includes(id))return;
+      }
+    }
+    if(key(row.test)==='egfr'
+       && !/^ml\/min\/(?:1\.73\s?m(?:2|²|\^2)|\{1\.73_m2\})$/i.test(row.unit||''))return;
     const test = key(row.test);
     const entry = byName.get(test);
     const specimen = key(row.specimen);

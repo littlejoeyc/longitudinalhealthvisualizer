@@ -32,6 +32,37 @@ const first = {
   warnings:['A supplemental report needs separate review.']
 };
 const fresh = () => Ledger.apply(empty(), copy(first));
+
+// The same local observation and visit IDs can occur in any chart. Reusing
+// a case label across editions must never turn a new story into an update.
+{
+  const packages = ['gut','move','heart'].flatMap(key => ['', '-v2'].map(suffix => {
+    const pkg = {...copy(first), patient:'Patient/Fiction-'+key+suffix,
+      issuer:'fiction-'+key+suffix, practice:true};
+    for (const item of pkg.results) item.row.patient = pkg.patient;
+    return pkg;
+  }));
+  const ordinary = fresh();
+  for (const pkg of packages) {
+    assert.equal(Ledger.practiceAlias(pkg.patient),true);
+    const saved = Vault.record(Ledger.apply(empty(),pkg));
+    assert.equal(Ledger.practice(saved),true);
+    assert.equal(Ledger.apply(saved,pkg),saved);
+    assert.throws(()=>Ledger.preview(empty(),{...pkg,practice:false}));
+    assert.throws(()=>Ledger.preview(empty(),{...first,issuer:pkg.issuer}));
+    assert.throws(()=>Ledger.preview(empty(),{...pkg,issuer:first.issuer}));
+    assert.throws(()=>Ledger.apply(saved,first));
+    assert.throws(()=>Ledger.apply(ordinary,pkg));
+    assert.throws(()=>Vault.record({...empty(),patient:pkg.patient}));
+    for (const other of packages) {
+      if (pkg===other) continue;
+      assert.throws(()=>Ledger.apply(saved,other));
+      assert.throws(()=>Ledger.preview(empty(),{...pkg,issuer:other.issuer}));
+      assert.throws(()=>Vault.record({...saved,ledger:{...saved.ledger,issuer:other.issuer}}));
+    }
+  }
+}
+
 function checkInput() {
   const text = JSON.stringify(first);
   assert.deepEqual(copy(Ledger.parse(' \n'+text+'\n')), first);

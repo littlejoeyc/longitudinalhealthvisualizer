@@ -244,7 +244,7 @@ if (fs.existsSync('gallery')) {
     'import sys,json;sys.path.insert(0,"scripts");import practice;print(json.dumps(practice.profiles()))'
   ], {encoding:'utf8',maxBuffer:8_000_000}));
   const read = n => fs.readFileSync('src/'+n+'.js','utf8');
-  const modules = ['import','vault','catalog','care','ledger','withdraw','metrics','insights','dimensions','analysis','episodes','practice','trends']
+  const modules = ['import','enrich','vault','catalog','care','ledger','withdraw','metrics','insights','dimensions','analysis','episodes','practice','trends']
     .map(read).join('\n;\n').replace('/*@@CASES@@*/ []','fixtureProfiles');
   const app = read('app').split("  for (const node of document.querySelectorAll('[data-action]'))")[0];
   const stub = {addEventListener(){}, replaceChildren(){}}, main=el('main');
@@ -258,12 +258,12 @@ if (fs.existsSync('gallery')) {
   check.equal(walk(main).filter(n=>n.name==='a' && n.attrs.rel==='noreferrer').length,3);
   check.match(main.text,/Terms of use · LOINC notice/);
   const expect = {
-    gut:['+6',61,'Stool calprotectin','Clinic lab'],
-    move:['-38',6,'School route breaks','School team'],
-    heart:['-51',4,'Peak oxygen uptake','Center B']
+    gut:['+5',74,'Stool calprotectin','Clinic lab',76],
+    move:['-20.2',8,'School route breaks','School team',36],
+    heart:['-52',4,'Peak oxygen uptake','Center B',0]
   };
   for (const p of profiles) {
-    const [delta,n,test,source] = expect[p.key];
+    const [delta,n,test,source,recentLabs] = expect[p.key];
     const record = api.Practice.open(p);
     api.start(record,true,p);
     const {data,state,groupRows,when} = api.context();
@@ -272,6 +272,8 @@ if (fs.existsSync('gallery')) {
     check.equal(defaults.changes.rows.at(-1).source,source);
     check.equal(api.Analysis.example({...data,ledger:{...data.ledger,practice:false}},all),null);
     check.equal(api.Analysis.example({...data,patient:'Other'},all),null);
+    check.equal(api.Analysis.example({...data,patient:'Patient/Fiction-'+p.key,
+      ledger:{...data.ledger,issuer:'fiction-'+p.key}},all),null);
     for (const story of p.stories)
       check.ok(defaults.stories[story.visitId].rows.some(r=>r._visit===story.visitId),story.visitId);
     const view = {...x,data,state,groupRows,when,dayRange:null,check:(name,ctrl)=>div('',name,ctrl)};
@@ -284,11 +286,14 @@ if (fs.existsSync('gallery')) {
     check.equal(state.episodes.test,defaults.changes.key);
     root = api.Trends.view(view);
     const original = [...state.trendKeys];
-    check.ok(root.text.includes(p.key==='gut' ? '43 reported lab results in this window' : 'No results marked as labs in this window'));
+    check.ok(root.text.includes(recentLabs ? recentLabs+' reported lab results in this window' :
+      'No results marked as labs in this window'));
     if (p.key==='move') {
       check.ok(original.includes(defaults.assisted.key));
-      check.match(root.text,/29 cm\/s/);
-      check.equal(walk(root).filter(node=>node.name==='button' && node.text.includes('No walker count')).length,2);
+      check.match(root.text,/37 cm\/s/);
+      check.match(root.text,/2025-04-16/);
+      const gaps = walk(root).filter(node=>node.name==='button' && node.text.includes('No walker count'));
+      same(gaps.map(node=>node.text.slice(0,10)).sort(),['2024-10-03','2025-05-06']);
       check.ok(defaults.focus.every(g=>g.rows.some(r=>r.status!=='missing')));
     }
     change('chart','scatter');

@@ -91,6 +91,7 @@ const Onboarding = (() => {
     return div('guide-plan stack',
       el('strong',{},'Plan your next downloads'),
       line('Use each source’s own dates. Start 30 days before its last requested end date to catch late reports, or adjust the overlap below.'),
+      line('Use the same export format. With overlapping XML summaries, check for duplicates and held changes before relying on trends.'),
       suggestions.length>0 && field('Days before the last end date',overlap),status,cards,
       line('These are requested dates only. Missing categories and older corrections can fall outside this plan. Recheck all dates periodically. For a new provider, start with all available history.'));
   }
@@ -119,13 +120,9 @@ const Onboarding = (() => {
   }
   function start(x, updating, reopen, rehearse, setup, owner) {
     const {el,div,line,button,modal,field,select,addData} = x;
-    let helping = false, route = '';
+    let helping = false, portalOpened = false, route = '';
     function header(step) {
-      const stages = ['Person','Portal','Files','Review','Save'];
-      return div('guide-progress',
-        line('Step '+step+' of 5 · '+stages[step-1],'eyebrow'),
-        el('ol',{'aria-label':'Dashboard setup'},stages.map((name,i)=>
-          el('li',{'aria-current':i===step-1?'step':null,class:i<step?'reached':''},name))));
+      return line(['Person','Get records','Choose records','Review'][step-1],'eyebrow');
     }
     function choice(label, hint, act) {
       return el('button',{type:'button',class:'guide-choice',onclick:act},
@@ -135,9 +132,9 @@ const Onboarding = (() => {
       modal(updating ? 'Update your medical history' : 'Whose records are you adding?',
         div('stack guide-flow',header(1),
           line(updating ? 'Use only records for the person in this dashboard. Add recent records from each organization, or request all dates from a new one.'
-            : 'First save a dashboard for one person. Then request all available dates from each provider.'),
+            : 'Choose one person. You can add records now and save your dashboard afterward.'),
           line('Stop remote control and screen sharing before using private records. Keep portal sign-in and passwords private.','notice'),
-          choice(updating?'My open record':'Myself','I’ll check my chart before downloading.',()=>{helping=false;begin();}),
+          choice(updating?'My open record':'Myself','I’m adding my own records.',()=>{helping=false;begin();}),
           choice('Someone I help','I have permission to use this person’s records.',()=>{helping=true;begin();}),
           !updating && div('row',button('Update an existing dashboard',reopen,'small'),
             button('Practice a protected save',rehearse,'quiet small')),
@@ -147,13 +144,14 @@ const Onboarding = (() => {
       const message = el('textarea',{readonly:true,rows:7,'aria-label':'Sample records request',spellcheck:'false'},
         'Please provide a downloadable, computer-readable copy of the selected person’s medical record for '+
         (updating ? '[start date] through [end date], including any corrections to older records' : 'all available dates, from the earliest record through today')+
-        '. Please include all available categories, including laboratory results with collection times, units and ranges, diagnoses, visits, procedures, notes, imaging reports, pathology, medications, vital signs, allergies, immunizations and corrections. If available, please provide single-person FHIR R4 JSON collection, document or searchset bundles with source identifiers and issuing system, split into files under 512 MiB. Please list any excluded dates or categories.');
+        '. Please include all available categories, including laboratory results with collection times, units and ranges, diagnoses, visits, procedures, notes, imaging reports, pathology, medications, vital signs, allergies, immunizations and corrections. If available, please provide single-person FHIR R4 JSON collection, document or searchset bundles with source identifiers and issuing system, split into files under 512 MiB. If JSON is unavailable, please include the structured clinical summaries in CDA XML. Please list any excluded dates or categories.');
       return el('details',{class:'guide-request'},el('summary',{},'What can I ask the records office for?'),
         line('Select and copy this example. Adapt the dates and person in the provider’s secure message center. Nothing is sent from this viewer.'),
         message,button('Select request text',()=>{message.focus();message.select();},'small'),
         line('Save original reports for reference. Some categories, attachments and formats cannot be imported. Changing a file extension won’t convert the contents.'));
     }
     function portal() {
+      portalOpened=true;
       const info=div('guide-directions stack');
       const chooser=select('Patient portal',[['','I’m not sure / another portal'],...routes.map((r,i)=>[String(i+1),(i+1)+'. '+r.name])],route,()=>{
         route=chooser.value; draw();
@@ -172,6 +170,7 @@ const Onboarding = (() => {
             el('li',{},'Download every part. Check the date range and categories. A summary or a single test may omit years of care.')),
           line(r ? 'Example downloads · '+r.formats.join(' · ') : 'Download options vary.'),
           r && line(r.expected),
+          r?.name==='Epic MyChart' && line('Choose Check my files, then Choose MyChart folder for an unpacked download or Choose ZIP or XML files. Select only one person’s export from one organization.'),
           line(r ? r.stop : 'Stop at a recipient, payment or sharing screen. Check with the records office if unsure.','notice'),
           el('details',{},el('summary',{},'Using an app or waiting for records?'),
             line(r ? r.app : 'Try the organization’s website in a desktop browser.'),
@@ -184,10 +183,10 @@ const Onboarding = (() => {
         updating && plan(x),
         line('Use the official portal separately. Stop screen sharing and remote control before signing in. This guide never connects to your account.'),
         field('Choose the portal shown by the clinic',chooser),info,
-        line('Look for FHIR R4 JSON. A plain ZIP containing supported JSON files can also work. For PDFs, scans or an incompatible export, request structured records. Supported XML needs separate local preparation.'),
+        line('Choose FHIR R4 JSON or supported clinical summaries (CDA XML). Keep the original files. Review skipped records and check the person, provider and dates before importing. For PDFs or scans, request structured records.'),
         request(),
         el('details',{},el('summary',{},'Large download or several providers?'),
-          line('Ask for smaller date ranges if needed. Select up to 5,000 files and 2 GiB total including expanded contents. JSON files can be up to 512 MiB each. Choose a compatible results CSV alone, up to 256 MiB.'),
+          line('Ask for smaller date ranges if needed. For JSON, select up to 5,000 files and 2 GiB total including expanded contents. JSON files can be up to 512 MiB each. Choose a compatible results CSV alone, up to 256 MiB.'),
           line('Available memory and the total saved record limit can stop an import sooner. Keep every original. Verify your saved dashboard before adding the next batch with Add data.'),
           line('Repeat for each provider. Check for missed years and categories, including tests, visits, notes, medications and reports.')),
         line('Keep downloads in a private folder for one person. Check sync and backup settings. Return to this viewer offline.'),
@@ -195,11 +194,11 @@ const Onboarding = (() => {
         div('actions',button('Back',person,'quiet'),button('Check my files',files,'primary'))),true);
     }
     function files() {
-      addData('package',{header,portal,request,updating,reopen});
+      addData('package',{header,portal,request,updating,reopen,helping,portalOpened,
+        profileSetup:!updating && setup ? ()=>setup(helping,files) : null});
     }
     function begin() {
-      if (!updating && setup) setup(helping,portal);
-      else portal();
+      files();
     }
     if (typeof owner==='boolean') { helping=owner; portal(); }
     else person();

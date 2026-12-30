@@ -1,8 +1,8 @@
 # Origins and reference sources
 
-The original gallery artwork and selected measurements in the six anchor tables come from the earlier fictional family examples. The gallery now uses the current viewer modules. The archived V4 build used an adapted copy of the earlier viewer. [License scope](LICENSE) and the [0BSD](LICENSES/0BSD.txt) and [CC0-1.0](LICENSES/CC0-1.0.txt) texts accompany this copy. No personal history, private dashboard, proprietary clinical mappings, third-party component library, remote font, external chart code, analytic service or portal connection is required.
+The three fictional cases in this edition are original, procedural examples. The [reproduction guide](README.md#reproduce-the-examples) lists their inputs and verification steps. The source includes no earlier case tables. The illustrations are original vector drawings made for these stories. See [license scope](LICENSE), [0BSD](LICENSES/0BSD.txt) and [CC0-1.0](LICENSES/CC0-1.0.txt).
 
-The [Crohn’s disease](docs/gut.md), [cerebral palsy](docs/move.md) and [repaired tetralogy of Fallot](docs/heart.md) guides give background sources and explain choices. The [earlier reading list](docs/earlier-sources.md) documents the original examples. Original plots, synthetic values and narrative are authored for the examples. No clinical table, article text, patient file, source image or official terminology database is bundled. Sources, product names and standards retain their own terms. No endorsement is implied.
+The [digestive](docs/gut.md), [mobility](docs/move.md) and [heart](docs/heart.md) guides explain the scenarios. The [reading list](docs/earlier-sources.md) provides background. It supplies no observations, patient charts or quotations to the generator. Sources and product names retain their own terms. No endorsement is implied.
 
 The following links provide background for the synthetic panel code. They do not prescribe the invented values or intervals.
 

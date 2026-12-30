@@ -40,7 +40,7 @@ const Notebook = (() => {
       if (state.period === 'uncertain' && exact(n)) return false;
       if (facets.some(([k]) => state.fields[k] && option(n[k]) !== state.fields[k])) return false;
       if (!terms.length) return true;
-      const text = [n.text, n.date, ...facets.map(([k]) => n[k])].join(' ').toLowerCase();
+      const text = [n.text, n._terms, n.date, ...facets.map(([k]) => n[k])].join(' ').toLowerCase();
       return terms.every(t => text.includes(t));
     });
     if (state.sort === 'added') return found;

@@ -57,17 +57,21 @@ const Gallery = (() => {
     return el('section', {class:'gallery-intro', 'aria-labelledby':'welcome-title'},
       div('gallery-heading',
         div('gallery-source', repository(el, 'View on GitHub')),
-        el('h1', {id:'welcome-title'}, privateActions ? 'Create your dashboard' : 'Graph your health data over time')),
+        el('h1', {id:'welcome-title'}, privateActions
+          ? 'Import your health data into a longitudinal health data visualizer.'
+          : 'Graph your health data over time')),
       div('gallery-start',
-        el('p', {}, 'Track lab results and other measurements over time. Compare values with the reference ranges on your reports. See when visits and treatments occurred.'),
-        el('p', {}, 'Start with a blank HTML template. Export your records from each provider’s electronic health record (EHR) system through its patient portal. Import the supported files into your dashboard. When you save, the dashboard encrypts the imported data with your password and writes it to a new HTML file. If AutoSave is on, later changes update that file. The viewer and the encrypted data share one HTML file that opens offline on your computer.'),
-        el('p', {}, privateActions ? 'Choose Guide me step by step to save a dashboard for one person before importing records. Returning? Open your latest verified file.' : 'On a laptop or desktop, follow the link below to download the blank viewer from GitHub. Select Download raw file [the down arrow near the upper right of the file panel]. Choose a folder or check your browser’s Downloads. Open the saved HTML file in a desktop browser and select Guide me step by step near the top. This site shows fictional examples only.'),
-        div('row', privateActions?.guide || el('a', {href:'https://github.com/littlejoeyc/longitudinalhealthvisualizer/blob/main/offline/LongitudinalHealthVisualizer-v0.2.0-preview.14.html', rel:'noreferrer',
+        el('p', {}, 'See how your lab results changed over time and when visits and treatments happened.'),
+        privateActions
+          ? el('p', {}, 'Have a MyChart download? Choose the whole export folder, a ZIP or XML files. You can also get help finding your records.')
+          : el('p', {}, 'Explore fictional examples here. To use your own records, download the blank viewer on a computer. On GitHub, select Download raw file [the down arrow near the upper right of the file panel]. Open the downloaded HTML in your browser and choose Get started.'),
+        div('row', privateActions?.guide || el('a', {href:'https://github.com/littlejoeyc/longitudinalhealthvisualizer/blob/main/offline/LongitudinalHealthVisualizer-v1.0.0-rc.4.html', rel:'noreferrer',
             class:'btn primary', target:'_blank'}, 'Download the blank viewer on GitHub ↗'),
-          !privateActions && el('a', {href:'https://github.com/littlejoeyc/longitudinalhealthvisualizer/blob/main/START-HERE.md', rel:'noreferrer',
-            class:'btn', target:'_blank', 'aria-label':'Read the V16 guide on GitHub (opens in a new tab)'}, 'Read the V16 guide ↗'),
-          privateActions?.import, privateActions?.open),
-        el('p', {class:'muted'}, 'Check where you save the file. Synced folders and automatic backups may create extra copies. Protect every copy, including original exports. Keep the password separately. There is no password reset.'),
+          privateActions?.open || el('a', {href:'https://github.com/littlejoeyc/longitudinalhealthvisualizer/blob/main/START-HERE.md', rel:'noreferrer',
+            class:'btn', target:'_blank', 'aria-label':'Read the Version 1 guide on GitHub (opens in a new tab)'}, 'Read the Version 1 guide ↗'),
+          privateActions?.import),
+        !privateActions && el('p', {class:'muted'}, 'Check that both the guide and the viewer say v1.0.0-rc.4. This gallery is read-only.'),
+        privateActions && el('p', {class:'muted'}, 'Each dashboard is for one person. Save it in a private folder and keep the password separately. There is no password reset.'),
         el('details',{},el('summary',{},'Optional help and practice'),
           el('p',{},'Use online AI for directions only. Keep records and passwords out of chat.'),
           div('row',copy, button('View prompt', () => showPrompt(x, prompt)), privateActions?.protect))));
@@ -110,5 +114,5 @@ const Gallery = (() => {
         el('p', {class:'gallery-caption'},
           'These children’s stories show unusually frequent care and cannot predict outcomes. One blood draw can yield many results. Each test in a panel counts separately.')));
   }
-  return { view, privacy, showPrompt };
+  return { view, privacy };
 })();

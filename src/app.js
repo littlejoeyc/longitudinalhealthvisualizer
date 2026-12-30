@@ -23,6 +23,7 @@ const Client = (() => {
   const draftCount = () => drafts.size + pendingDrafts.size;
   let state = {}, dayRange = null;
   const noteKinds = ['Question', 'Missing report', 'Family observation', 'Medication', 'Visit', 'Episode', 'Clinical note', 'Evidence', 'Order', 'Report', 'Treatment', 'Symptom', 'Other'];
+  let book=Enrich.empty();
   let profile = null, data = blank(), active = false, demo = false, dirty = false, view = 'trends';
   let picked = new Set(), busy = false, timer;
   let generation = 0, verifiedCopy = false;
@@ -34,11 +35,10 @@ const Client = (() => {
     const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(sealed));
     return Array.from(new Uint8Array(digest,0,6), n=>n.toString(16).padStart(2,'0')).join('');
   }
-  function rememberCopy(name, backup) {
+  function rememberCopy(backup) {
     if (!savedPage) return;
     newerCopy = 'This is the earlier copy. For your latest verified changes, ' +
-      (backup ? 'open the data-only download in the viewer.' : 'open the new dashboard where you saved it.') +
-      ' Look for ' + name + ' or the name you chose.';
+      (backup ? 'open the data-only download in the viewer.' : 'open the new dashboard where you saved it.');
     const panel = welcome.querySelector('.locked-home');
     panel.querySelector('h1').textContent = 'You’re viewing an earlier copy';
     const notice = panel.querySelector('h1 + p');
@@ -113,7 +113,7 @@ const Client = (() => {
     return patient;
   }
   const when = row => [row.date, row.time].filter(Boolean).join(' ');
-  const valueOf = row => row._meta?.qualitative || (row.status === 'missing' ? 'Missing' : row.value + ' ' + row.unit);
+  const valueOf = row => row._meta?.qualitative || row._meta?.absent || (row._meta?.representation==='Integer'?row.value:'') || (row.status === 'missing' ? 'Missing' : row.value + ' ' + row.unit);
   const sourced = n => !!data.ledger && Ledger.imported(data,n);
   const sourceInfo = r => data.ledger ? Ledger.meta(data,r) : {};
   const protectedMessage = 'This is source evidence. Import a revised package or add a separate note.';
@@ -148,10 +148,11 @@ const Client = (() => {
     if (document.hidden) maskInputs();
   });
   let suspended=false;
+  const canDismissBusy = () => !!privateControls || !!dialog.querySelector('.intake-picker');
   function dismiss() {
-    if (busy && !privateControls) return;
+    if (busy && !canDismissBusy()) return;
     // The underlying file or crypto operation may still finish. An invalidated
-    // form cannot act on it after a private dialog is closed.
+    // form cannot act on it after the dialog is closed.
     busy = false;
     generation++;
     forgetInputs();
@@ -203,7 +204,7 @@ const Client = (() => {
       error.hidden = true;
       const controls = [...dialog.querySelectorAll('button, input, textarea, select')].filter(x => !x.disabled);
       for (const c of controls) {
-        if (privateControls && c.matches('.form-cancel,.dialog-head .icon-only')) continue;
+        if (canDismissBusy() && c.matches('.form-cancel,.dialog-head .icon-only')) continue;
         c.disabled = true;
       }
       const idleCaption = submit.textContent;
@@ -313,6 +314,7 @@ const Client = (() => {
   function complete(handle, sealed, id, at) {
     destination=handle;
     snapshot=sealed;
+    verifiedName='';
     copyId=id;
     if (attachedOriginal) latestEmbedded=sealed;
     savedAt=new Date().toLocaleTimeString();
@@ -388,12 +390,19 @@ const Client = (() => {
     clearTimeout(saveTimer);
     saveFile('',false,true);
   }
-  function reset() {
+  let verifiedName='';
+  function reset(opening=false) {
+    if (opening !== true) {
+      Dimensions.clearLookups?.();
+      if (typeof Clinical!=='undefined') Clinical.clearLookups?.();
+    }
+    verifiedName='';
     forgetSave();
     busy = false;
     dismiss();
     notify('');
     profile = null;
+    book=Enrich.empty();
     data = blank();
     copyId = '';
     byId('verified')?.querySelector?.('.copy-id')?.remove();
@@ -478,6 +487,7 @@ const Client = (() => {
   function recordForSave() {
     const record = {...data,patient:alias() || (profile ? 'Local-profile' : '')}, choices = {};
     if (profile) record.profile=profile;
+    if (book.batches.length||book.labels.length||book.facts.length) record.enrichment=book;
     if (picked.size) choices.brief = {
       rows:data.rows.filter(r => picked.has(r)).map(r => Vault.rowRef(data,r)),
       notes:data.notes.filter(n => picked.has(n)).map(Vault.noteRef)
@@ -522,9 +532,10 @@ const Client = (() => {
   }
 
   function start(record, isDemo, practice=null, id = '') {
-    reset();
+    reset(true);
     copyId = id;
-    const {choices,profile:identity,...clinical} = record;
+    const {choices,profile:identity,enrichment,...clinical} = record;
+    book=enrichment||Enrich.empty();
     profile=identity || null;
     // Add random link targets only after authenticating the original version.
     data = { ...clinical, patient: record.patient || record.rows[0]?.patient, notes: record.notes.map(n => ({
@@ -615,12 +626,20 @@ const Client = (() => {
         const record = await Vault.open(text, entry.pass.value, fn=>{seal=fn;});
         if (!current()) return;
         checkAlias(record.patient || record.rows[0]?.patient, Ledger.practice(record));
+        await Dimensions.loadLabs(record.rows);
+        let references;
+        if(record.enrichment){
+          await Enrich.loadConditions(record.enrichment);
+          if(current() && typeof Clinical!=='undefined' && Clinical.prepare)
+            references=await Clinical.prepare(record.enrichment,record);
+        }
         const id = await identifyCopy(text);
         if (current()) return () => {
           start(record,false,null,id);
           encryptSession=seal;
           snapshot=text;
           if (profile) render(); else renderHeader();
+          if(references?.unavailable)notify('Some offline references could not be read. Check Record review and the original reports.');
         };
       } finally {
         entry.clear();
@@ -688,7 +707,7 @@ const Client = (() => {
       }
       return () => verifyDownload(contents, filename.textContent, backup);
     }, separate && line('Save As uses a new file and password. AutoSave pauses until verification. Cancel resumes your previous save mode.','notice'),
-    guided && line('Step 5 of 5 · Protect and verify your dashboard','eyebrow'),
+    guided && line('Protect and verify your dashboard','eyebrow'),
     div('protection-step', icon('shield'), '1 of 2 · Save a private copy'),
     typeof importMessage === 'string' && importMessage && line(importMessage, 'notice'),
     line('Pause screen sharing and remote control. This viewer encrypts your record on your device.'),
@@ -730,7 +749,7 @@ const Client = (() => {
         if (!current()) return;
         await Saving.compare(handle,await Portable.wrap(sealed));
         return () => {
-          rememberCopy(handle.name,false);
+          rememberCopy(false);
           attachedOriginal=false;
           encryptSession=seal;
           complete(handle,sealed,id,at);
@@ -756,7 +775,7 @@ const Client = (() => {
     }
     // Verification reads the download the person actually picked. No password
     // or key is carried forward from the creation step.
-    const file = encryptedPicker(backup ? 'Downloaded file (.lhv)' : 'Downloaded dashboard (.html)');
+    const file = encryptedPicker(backup ? 'Downloaded file (.lhv)' : 'Choose the file that you just downloaded.');
     const size = new Blob([contents]).size;
     const entry = passwordEntry();
     const filename = el('strong', {}, name);
@@ -774,7 +793,8 @@ const Client = (() => {
       }
     };
     const acknowledge=input('checkbox',{required:true});
-    const verify = form('Verify and lock', async current => {
+    const verify = form(backup ? 'Verify and lock' : 'Verify and view my results', async (current,submitter) => {
+      const keepOpen=!backup && submitter?.classList.contains('primary');
       try {
         entry.mask();
         if (draftCount() && !acknowledge.checked) throw Error('Cancel and keep your questions in notes or confirm discarding them.');
@@ -787,20 +807,51 @@ const Client = (() => {
         const text = await readFile(file,770);
         if (!current()) return;
         if (text !== contents) throw Error(mismatch);
+        let record, seal;
+        const sealed=Portable.extract(text);
         try {
-          await Vault.open(Portable.extract(text), entry.pass.value);
+          record=await Vault.open(sealed, entry.pass.value,fn=>{seal=fn;});
         } catch {
           throw Error('That password didn’t open this copy. Try the password you saved, including any hyphens. Your record is still open. Choose Start over to make a new copy.');
         }
-        const id = await identifyCopy(Portable.extract(text));
+        if (!current()) return;
+        const id = await identifyCopy(sealed);
+        let references;
+        if (keepOpen && current()) {
+          await Dimensions.loadLabs(record.rows);
+          if (record.enrichment && current()) {
+            await Enrich.loadConditions(record.enrichment);
+            if(current() && typeof Clinical!=='undefined' && Clinical.prepare)
+              references=await Clinical.prepare(record.enrichment,record);
+          }
+        }
         if (!current()) return;
         return () => {
-          rememberCopy(actual,backup);
-            reset();
-            const receipt = byId('verified');
-            receipt.append(line('Close this tab. '+(backup ? 'Open the viewer and load ' : 'From now on, open ')+actual+' to continue. Copy ID '+id+' · Record this ID with the actual filename in your separate password manager. Verification cannot tell which copy is newest.', 'copy-id'));
-            receipt.hidden = false;
-            receipt.focus();
+          rememberCopy(backup);
+          if (keepOpen) {
+            start(record,false,null,id);
+            encryptSession=seal;
+            snapshot=sealed;
+            verifiedCopy=true;
+            verifiedName=actual;
+            render();
+            if (references?.unavailable) notify('Some offline references could not be read. Check Record review and the original reports.');
+            Mobile.focus(dashboard);
+            return;
+          }
+          reset();
+          const receipt = byId('verified');
+          welcome.before(receipt);
+          welcome.hidden=true;
+          receipt.append(div('stack copy-id',
+            line(backup ? 'File verified. Open the viewer and load this data-only file next time.' : 'File verified. Open this file next time.'),
+            el('strong',{},actual),
+            line('Copy ID '+id+' · Keep this filename and ID with your password. Check which copy is newest. Keep this screen, synced copies and backups private.'),
+            line('You can close this tab now. If it stays open, close it in your browser.'),
+            div('row',button('Close this tab',()=>window.close(),'primary'),
+              button('Return to start',()=>{reset();welcome.querySelector('button:not([hidden])')?.focus();},'quiet'))));
+          receipt.hidden = false;
+          receipt.focus();
         };
       } finally {
         entry.clear();
@@ -819,7 +870,9 @@ const Client = (() => {
         status.textContent += ' Same password, new filename. Update the name where you saved it.';
       }, 'small', 'download'),
       button('Start over', () => saveFile('Choose a new password for a new copy. The earlier download will not change.',false,!!destination), 'small quiet'))),
-    line('Verification locks this record and clears temporary visit questions. Wait for File verified before closing this tab. Cancel to keep editing.'));
+    line(backup ? 'Verification locks this record. Cancel to keep editing.' :
+      'View keeps the verified record open in this tab. Lock ends your session. Both clear temporary visit questions.'));
+    if (!backup) verify.lastElementChild.append(el('button',{type:'submit',class:'btn'},'Verify and lock'));
 
     modal('Check your download', verify);
     privateControls = {mask:entry.mask, clear:() => { entry.clear(); file.reset(); }};
@@ -856,6 +909,20 @@ const Client = (() => {
       _gapKey: {configurable:true,value:gaps.links.get(row)},
       _uncertainGap: {configurable:true,value:gaps.ambiguous.has(row) || gaps.unmatched.has(row)}
     });
+    const privateLabels=new Map(book.labels.map(r=>[r[0],r[1]]));
+    const byKey=new Map(book.facts.map(f=>[f[0],f]));
+    if(book.labels.length||book.facts.length){
+      for(const r of data.rows){
+        const label=privateLabels.size&&privateLabels.get(Enrich.labKey(r,r._meta));
+        const people=r._meta?.locator&&byKey.get(Enrich.resultKey(data,r))?.[6];
+        Object.defineProperty(r,'_terms',{configurable:true,value:join([label,...(people||[]).flat()])});
+      }
+    }else for(const r of data.rows)delete r._terms;
+    for(const n of data.notes){
+      const f=byKey.get(Enrich.noteKey(data,n));
+      const code=f&&Enrich.conceptKey(f[1],f[3],f[4]);
+      Object.defineProperty(n,'_terms',{configurable:true,value:join([f?.[5],...(f?.[6]||[]).flat(),code&&privateLabels.get(code)])});
+    }
     rowGroups.delete(data.rows);
     state.journey = null;
   }
@@ -874,7 +941,7 @@ const Client = (() => {
     const panel = input('checkbox');
     const same = data.rows.filter(r=>!r._meta?.visitId &&
       r._meta?.issuer===row._meta?.issuer &&
-      (!row._meta?.id || (row._meta.accession && r._meta?.accession===row._meta.accession)) &&
+      (!row._meta?.id || (row._meta.accession && !/^unresolved-/.test(row._meta.accession) && r._meta?.accession===row._meta.accession)) &&
       row.panel && row.time && r.date===row.date && r.time===row.time &&
       r.panel===row.panel && r.source===row.source && r.specimen===row.specimen);
     modal('Link to a visit', form('Apply link',()=>{
@@ -1081,7 +1148,7 @@ const Client = (() => {
       ? data.ledger.encounters.filter(e=>Ledger.episodeNote(data,e.episodeId)===n)
         .map(e=>data.notes.find(item=>item.id===e.id)).filter(Boolean).sort((a,b)=>a.date.localeCompare(b.date)) : [];
     modal(n.kind, div('stack', line(join([n.date || 'Date unclear', n.status, n.topic])),
-      line(n.text,'pre'), line(join([n.source, n.author, n.specialty]) || 'No source details recorded.'),
+      line(n.text,'pre'), n._terms&&line('Additional source text and navigation labels','eyebrow'), n._terms&&line(n._terms,'pre'), line(join([n.source, n.author, n.specialty]) || 'No source details recorded.'),
       data.ledger?.origins && sourced(n) && line(join([Ledger.origin(data,n.id)?.issuer, Ledger.origin(data,n.id)?.originalId])),
       n.visitId && (visit ? button('Open linked ' + visit.kind.toLowerCase(), () => noteDetail(visit)) : line('Linked visit unavailable.')),
       linkedEpisode && button('Open episode of care',()=>noteDetail(linkedEpisode),'small'),
@@ -1266,7 +1333,7 @@ const Client = (() => {
         }
         let pkg;
         try {
-          pkg=await Fhir.parse(raw,{issuer,profile,document:label.value.trim()||'FHIR export'});
+          pkg=await Fhir.parse(raw,{issuer,profile,enrich:true,document:label.value.trim()||'FHIR export'});
         } catch (err) {
           if (!current()) return;
           if (/issuer|system label|server base|namespace/i.test(err.message)) source.open=true;
@@ -1292,7 +1359,7 @@ const Client = (() => {
     fhir && line('Different providers may use the same patient ID for different people. Check the source and person before importing.', 'notice'),
     alias() && line('The ' + (fhir ? 'subject reference' : 'patient column') + ' must match ' + alias() + '.', 'notice'),
     field(fhir ? 'FHIR file (.json)' : 'Results file (.csv)', file),
-    line(fhir ? 'One person per file. Full records can be up to 512 MiB, with at most 1,000,000 current results and 100,000 clinical entries per FHIR file. Use JSON, not a ZIP.'
+    line(fhir ? 'One person per file. Full records can be up to 512 MiB, with at most 1,000,000 current results and 100,000 clinical entries per FHIR file. For ZIP files, choose EHR files.'
       : 'One person per record. UTF-8 files up to 256 MiB and 1,000,000 results, subject to memory and saved record size. The viewer skips uncertain matches.'));
   }
   async function stageFlatFile(text, fhir, guide) {
@@ -1348,12 +1415,16 @@ const Client = (() => {
       line(totals),
       line('These results lack stable source IDs for tracking corrections. Check the person and source against the original report.'),
       skipped>0 && line('Uncertain or conflicting entries were skipped. Saved values stay unchanged. Use the full EHR export to check revisions.','notice'));
-    const content = additions.length ? form('Import results',()=>{
+    const content = additions.length ? form('Import results',async ()=>{
       if (!confirm.checked) throw Error('Confirm these results belong to the same person.');
       const next = {...data,rows:[...data.rows,...additions],patient};
+      await Dimensions.loadLabs(next.rows);
       validateSize(next);
       Vault.record(next);
-      return () => saveFile(commit(next,'trends',totals+'.',additions[0]),!!guide);
+      const batch=[new Date().toISOString()+' · '+(fhir?'Basic FHIR':'CSV'),totals,period||'Check the source dates.','Results only. No separate notes or visits.'];
+      const updated=Enrich.validate({...book,batches:Enrich.prependReceipt(book,batch)});
+      validateSize({...next,enrichment:updated});
+      return () => {book=updated;saveFile(commit(next,'trends',totals+'. Open Record review to check coverage.',additions[0]),!!guide);};
     },summary,check('I checked that the results and any open record belong to the same person.',confirm))
       : div('stack',summary,line('The current record is unchanged.'),button('Done',dismiss,'primary'));
     modal('Confirm results file',content,true);
@@ -1361,43 +1432,146 @@ const Client = (() => {
 
   function setupProfile(helping,skip) {
     const name=input('text',{required:true,maxlength:100}), birthDate=input('date'), aliasOnly=input('checkbox');
-    modal('Create your dashboard',form('Continue to password',()=>{
+    const setup=form('Continue to records',(_,submitter)=>{
       if (!name.value.trim()) throw Error('Enter a name or alias.');
       if (birthDate.validity.badInput || (birthDate.value && (!Intake.calendar(birthDate.value) || new Date(birthDate.value)>new Date())))
         throw Error('Check the birth date or leave it blank.');
       const identity={name:name.value.trim(),birthDate:birthDate.value,helping,aliasOnly:aliasOnly.checked};
       const record=Vault.record({...blank(),patient:'Local-profile',profile:identity});
-      return ()=>{start(record,false);markDirty();saveFile();};
-    },line('Save a private dashboard before you import any records. Stop screen sharing now.'),
+      const empty=submitter?.classList.contains('save-empty');
+      return ()=>{start(record,false);markDirty();if (empty) saveFile(); else skip();};
+    },line('These details stay in this tab until you save. Stop screen sharing now.'),
     field('Name or alias',name),check('I’m using an alias. Skip name comparisons.',aliasOnly),
     field('Birth date (optional)',birthDate),
-    line('Where available, the FHIR reader compares names and full birth dates. Always check the person yourself.'),
-    button('Continue without a profile',skip,'quiet')));
+    line('When available, the MyChart XML and FHIR readers compare names and full birth dates. Always check the person yourself.'),
+    button('Continue without a profile',skip,'quiet'));
+    setup.lastElementChild.append(el('button',{type:'submit',class:'btn save-empty'},'Save an empty dashboard'));
+    modal('Create your dashboard',setup);
   }
   function guidedImport() {
     if (demo || galleryOnly || remoteCopy || (!active && savedPage) || !encryptionAvailable()) return;
     const empty=profile && !data.rows.length && !data.notes.length && !data.ledger;
     Onboarding.start(context(),active && !empty,openFile,actions.rehearsal,setupProfile,empty ? profile.helping : undefined);
   }
+  // These totals describe this selection before comparison with the open dashboard.
+  // Keep the longer receipt and conflict evidence available in small pages.
+  function cdaPreview(doc,receipt,omitted,references) {
+    const {categories,totals,issues,conflicts,identity,summary}=doc.review;
+    const number=n=>n.toLocaleString('en-US');
+    const fields=[['found','Found'],['repeated','Repeats'],['ready','Ready'],['held','Held'],['skipped','Skipped']];
+    const counts=r=>join(fields.filter(([key])=>r[key]).map(([key,label])=>number(r[key])+' '+(key==='repeated'&&r[key]===1?'repeat':label.toLowerCase())));
+    const pages=(label,rows,renderRow)=>{
+      if(!rows.length)return null;
+      const list=el('ul',{class:'cda-review-list',tabindex:'-1','aria-label':label});
+      const box=div('cda-pages');
+      function draw(page){
+        const start=page*12;
+        list.replaceChildren(...rows.slice(start,start+12).map((item,i)=>el('li',{},renderRow(item,start+i))));
+        box.replaceChildren(list);
+        if(rows.length>12)box.append(pager(page,rows.length,12,n=>{draw(n);list.focus();}));
+      }
+      draw(0);
+      return box;
+    };
+    const section=(label,...body)=>el('details',{},el('summary',{},label),div('stack',body));
+    const date=summary.first&&summary.last&&summary.first!==summary.last
+      ?summary.first+' to '+summary.last:summary.first||summary.last;
+    const unverified=doc.documents-identity.matched;
+    const exclusions=issues.filter(i=>i.skipped);
+    const notices=issues.filter(i=>!i.skipped);
+    const issue=i=>[el('strong',{},i.domain+' · '+number(i.count)),line(i.reason),
+      i.examples?.length?el('details',{},el('summary',{},'Source examples'),pages('Source examples',i.examples,v=>v)):null];
+    return div('cda-review stack',
+      title('What the viewer found','h3'),
+      date && line('Dated entries ready for comparison · '+date),
+      doc.checkNames && line('The names differ across these documents or from the dashboard. Stop and confirm the correct person. A matching birth date alone is insufficient.','notice'),
+      line(count(doc.documents,'clinical document')+' in this selection. Repeats count each extra copy.'),
+      el('dl',{class:'cda-figures'},fields.map(([key,label])=>div(key,
+        el('dt',{},label),el('dd',{},number(totals[key]))))),
+      line('Ready entries have no conflicting versions within these files. Compare them with your dashboard below.'),
+      summary.components>0&&line('Result details stay with their observations. They count here without adding separate chart points.'),
+      unverified>0 && line('Check the person on every original. The index could not confirm the patient identifier for '+
+        count(unverified,'document')+'. Only continue if all belong to this person.','notice'),
+      totals.held>0 && line('Held entries need review. They cannot supply a current result. Check earlier copies in your dashboard against the originals.','notice'),
+      (totals.skipped>0||omitted.length>0||notices.length>0) && line('Some information needs review. Check exclusions and keep the original files.','notice'),
+      references?.unavailable>0 && line('Some offline references could not be read. Check the original reports.','notice'),
+      section('Review imported information',
+        line('Ready for comparison · '+join([number(summary.observations)+(summary.observations===1?' observation':' observations'),number(summary.clinical)+(summary.clinical===1?' clinical entry':' clinical entries'),
+          number(summary.components)+(summary.components===1?' result detail':' result details'),!date&&'No dated entries'])),
+        summary.observations>0 && line('Measurements · '+number(summary.numeric)+' numeric ('+number(summary.withRange)+' with a reference range), '+
+          number(summary.textOnly)+' text only ('+number(summary.unitless)+' quantities without units), '+number(summary.missing)+' missing.'),
+        pages('Entries by category',categories,r=>[el('strong',{},r.domain),line(counts(r))])),
+      section('View excluded information',
+        line('A skipped entry stays out of the structured record. Its wording may still appear in searchable section text.'),
+        !omitted.length&&!issues.length&&!totals.held&&!totals.skipped && line('No exclusions were reported. Check for missing records against the original export.'),
+        pages('File coverage',omitted,v=>v),
+        exclusions.length>0&&title('Skipped entries','h4'),pages('Reasons for skipping entries',exclusions,issue),
+        notices.length>0&&title('Other coverage notices','h4'),
+        notices.length>0&&line('These counts can overlap other categories. Do not add them to the skipped total.'),
+        pages('Other coverage notices',notices,issue),
+        conflicts.length>0&&title('Held for review','h4'),
+        pages('Conflicting entries',conflicts,(parts,i)=>el('details',{},el('summary',{},'Conflicting entry '+(i+1)),pages('Conflicting versions',parts,v=>v)))),
+      section('Show technical details',
+        line('Patient identifiers compared between the XDM index and the clinical document headers.'),
+        line(join(Object.entries(identity).map(([name,n])=>name+' · '+number(n)))),
+        line(receipt[0]),line(receipt[1]),pages('Import and enrichment report',Enrich.receiptLines(receipt),v=>v)));
+  }
   function addData(initial = 'package', guide = null) {
     if (demo) return;
     const drafts = new Map();
     function show(mode) {
       const back = () => show(mode);
-      const packageContext={...context(),profile,readFile,backgroundDecode,pager,checkAlias,validateSize,guide,
+      const packageContext={...context(),profile,backgroundDecode,checkAlias,validateSize,guide,helping:!!guide?.helping,
           stageFlatFile:(raw,basic)=>stageFlatFile(raw,basic,guide),
           enrich: (next,wrappers) => {
             const prior = next.agentLabels || [];
-            const labels = Agent.prune(next,[...wrappers.flatMap(w=>Agent.verify(w)),...prior,...Agent.suggest(next)]);
+            const retained=Agent.prune(next,[...wrappers.flatMap(w=>Agent.verify(w)),...prior]);
+            const labels = Agent.prune(next,[...retained,...Agent.suggest(next,retained)]);
             if (!labels.length || JSON.stringify(labels) === JSON.stringify(prior)) return next;
             return Vault.record({...next,agentLabels:labels});
           },
-          accept: (next,stats) => {
+          report:async (plan,evidence)=>{
+            await Dimensions.loadLabs(plan.next.rows);
+            const updated=await Enrich.automatic(Enrich.merge(book,plan,evidence));
+            const references=typeof Clinical!=='undefined' && Clinical.prepare
+              ? await Clinical.prepare(updated,plan.next) : null;
+            const b=updated.batches[0];
+            // Keep the accepted coverage receipt, never rejected filenames or reference indexes.
+            const notice=evidence.some(doc=>doc.format==='CDA')?'Coverage notice · ':'File skipped · ';
+            const omitted=(plan.omissions||[]).map(item=>notice+item);
+            const lookups=[];
+            if(references?.checked)lookups.push('Whole dashboard · '+count(references.checked,'distinct offline lookup')+' attempted. A lookup can return no match.');
+            if(references?.unavailable)lookups.push('Offline lookups unavailable · '+references.unavailable+'. Check original reports.');
+            b.splice(2,0,...omitted,...lookups);
+            Enrich.validate(updated);
+            validateSize({...plan.next,enrichment:updated,...(profile?{profile}:{})});
+            if(plan.next===data && (plan.retainReview||JSON.stringify(book.facts)!==JSON.stringify(updated.facts)||
+              JSON.stringify(book.conflicts)!==JSON.stringify(updated.conflicts)))plan.next={...data};
+            const cda=evidence.find(doc=>doc.format==='CDA'&&doc.review);
+            if(cda)return {book:updated,preview:cdaPreview(cda,b,omitted,references)};
+            const coverage=new Map();
+            for(const doc of evidence)for(const [key,n] of doc.counts){
+              if(doc.format==='CDA'||/^(Document bodies |Report attachments |Report conclusions |Observation panels |References )/.test(key))
+                coverage.set(key,(coverage.get(key)||0)+n);
+            }
+            return {book:updated,preview:div('stack',
+              (coverage.size || references?.unavailable) ? div('stack intake-charts',
+                title('Check import coverage','h3'),
+                ...[...coverage].map(([key,n])=>line(key+' · '+n,/skipped|missing|outside|excluded|unsupported|without|absent|lacking/i.test(key)&&n?'notice':'muted')),
+                references?.unavailable ? line(lookups.at(-1),'notice') : null,
+                line('These counts describe the incoming files, including repeats. Keep the originals.')) : null,
+              el('details',{},el('summary',{},'Import and enrichment report'),
+                line(b[0]),line(b[1]),line('Check each source and date range. After saving, open Record review for vocabulary, medication histories and omissions.'),
+                ...b.slice(2).map(s=>line(s))))};
+          },
+          accept: (next,stats,updated,newProfile) => {
             if (next === data) {dismiss(); notify('The current record is unchanged.'); return;}
+            if (!profile && newProfile) profile=newProfile;
+            if(updated)book=updated;
             const lost = (data.focus?.keys.length||0) - (next.focus?.keys.length||0);
             resetViews(); dayRange = null;
-            const message = commit(next,next.rows.length ? 'changes' : 'notes',
-              'Records imported. ' + join([count(stats.files,'file'),stats.added+' new',stats.updated+' updated',
+            const message = commit(next,next.rows.length ? (data.rows.length ? 'changes' : 'trends') : 'notes',
+              'Added to this tab. Save to keep these changes. Open Record review to check coverage. ' + join([count(stats.files,'file'),stats.added+' new',stats.updated+' updated',
                 stats.unchanged+' unchanged',stats.older+' older or blocked',stats.held+' held',
                 count(stats.withdrawn,'withdrawal'),count(stats.warnings,'source notice')]) +
               '. Counts describe import activity across files. Check the original reports for omissions.' +
@@ -1425,10 +1599,13 @@ const Client = (() => {
           main && snapshot && div('row',button('Create Backup',backupCopy,'small'),
             line('Before importing, keep a dated backup of the last save. Unsaved edits are excluded. Check Downloads.')),
           main && guide && guide.header(3),
-          main && !guide && !Ledger.labeled(data) && button('Guide me step by step',guidedImport,'small'),
+
           !main && methods,
           !active && !main && available && line('Keep a separate dashboard for each person. Save an encrypted copy before leaving. Check the AutoSave status before closing.', 'notice'),
-          draft), true);
+          draft,
+          main && !Ledger.labeled(data) && div('row',
+            !active && guide?.profileSetup && button('Enter a name or alias',guide.profileSetup,'small'),
+            button('Help me get my records',guide?.portal || (()=>Onboarding.start(context(),active,openFile,actions.rehearsal,setupProfile,!!profile?.helping)),'small quiet'))), true);
     }
     show(initial);
   }
@@ -1688,6 +1865,7 @@ const Client = (() => {
   function detail(row, previous = false) {
     modal(previous ? 'Prior result' : 'Result details', div('stack',
       summaryOf(row),
+      !demo&&Dimensions.labCard(context(),Dimensions.laboratory(row)),
       Insights.details(context(),row,previous),
       !previous && visitLinkButton(row, data.notes.some(isEncounter)),
       !previous && !!row._visit && button('Open linked encounter',()=>noteDetail(data.notes.find(n=>n.id===row._visit)),'small'),
@@ -1812,12 +1990,16 @@ const Client = (() => {
     for (const group of all) {
       const classification=describeRow(group.rows.find(r=>!r._gapKey)||group.rows[0]);
       group.group=classification.group;
-      group.specialties=[classification.specialty,...classification.secondary].filter(Boolean);
+      const lab=Dimensions.laboratory(group.rows.find(r=>!r._gapKey)||group.rows[0]);
+      const extra=lab&&!lab.issue?lab.ref:null;
+      group.specialties=[...new Set([classification.specialty,...classification.secondary,...(extra?.browse?.split(' · ')||[])].filter(Boolean))];
+      group.referenceLab=extra;
+      group.labTerms=extra?.terms.toLowerCase()||'';
       group.rows.sort((a, b) => when(a).localeCompare(when(b)));
       const rules=state.rules;
       let keywords;
       Object.defineProperty(group,'keywords',{get(){
-        return keywords ??= group.rows.map(r => (Catalog.search(r)+' '+Dimensions.describe(r,r._meta,rules).terms).toLowerCase());
+        return keywords ??= group.rows.map(r => (Catalog.search(r)+' '+(r._terms||'')+' '+Dimensions.describe(r,r._meta,rules).terms).toLowerCase());
       }});
     }
     all.sort((a,b)=>a.test.localeCompare(b.test));
@@ -1886,6 +2068,7 @@ const Client = (() => {
       const cards = rows.slice(page * 20, (page + 1) * 20).map(row =>
         div('list-item row between', div('', title(join([row.test, valueOf(row)]), 'h3'),
           line(join([when(row), row.source, row.specimen, row._meta?.bodySite, row._meta?.issuer])),
+          row._meta?.locator?.startsWith('CDA/') && line('CDA source · '+row._meta.document,'muted'),
           row._meta?.id && !live.has(row._meta.id) && tag(held.has(row._meta.id) ? 'Conflicting versions' : 'Withdrawn', true),
           repairs.has(row) && button('View corrected collection · ' + when(repairs.get(row)), () => detail(repairs.get(row)), 'small')),
         button('View prior result', () => detail(row, true), 'small', 'clock')));
@@ -2014,7 +2197,10 @@ const Client = (() => {
       ...(snapshot ? [button('Save As',saveAs,'small'),button('Create Backup',backupCopy,'small'),
         ...(destination ? [button('Pause AutoSave',()=>{if (!writing) {destination=null;clearTimeout(saveTimer);renderHeader();}},'small')]
         : Saving.supported() ? [button('Enable AutoSave',connect,'small')] : [])] : []),
-      button('Lock', lock, 'small', 'lock'));
+      button('Lock', lock, 'small', 'lock'),
+      verifiedName && div('row notice',line('Your dashboard is saved. Open '+verifiedName+' next time. '+
+        (destination ? 'Check AutoSave before closing.' : 'Further changes require a new save. Keep synced copies and backups private.')),
+        button('Dismiss',()=>{verifiedName='';renderHeader();},'small quiet')));
   }
   function go(next) {
     view = next;
@@ -2034,14 +2220,19 @@ const Client = (() => {
         view === 'trends' && data.rows.length > 0 && button('Review flags by test', () => tour(0), '', 'chart')));
     if (profile && !data.rows.length && !data.notes.length && !data.ledger) {
       dashboard.replaceChildren(div('stack panel',heading,
-        line(snapshot ? 'Your dashboard is ready. Export your records from each provider’s patient portal. Import supported files here. Check the person and the results before saving.' : 'Choose Save to protect this dashboard before adding records.'),
-        snapshot && div('row',button('Guide me through exporting records',guidedImport,'primary'),button('Add data',()=>addData()))));
+        button('Add data',()=>addData(),'primary'),
+        line(snapshot ? 'Choose records for this person. Save again after adding data.' : 'Choose records for this person. Save before closing this tab.')));
       return;
     }
     const sections = [
       ['trends', 'Trends', () => Trends.view(context())], ['changes','Changes',()=>Insights.view(context())],
       ['journey','Care timeline',timeline], ['episodes','Compare visits',()=>Episodes.view(context())], ['visit','Prepare for Visit',summary],
       ['notes','Clinical Notes',() => Notebook.view(context())], ['meds','Medications',() => div('stack', Treatments.view(context()), Care.view(context()))],
+      ...(!demo ? [['review','Record review',()=>Enrich.view(context(),book,updated=>{
+        validateSize({...data,enrichment:updated});
+        dismiss();book=updated;applyLinks();markDirty();render();
+        notify('Search labels updated. Check the save status before closing.');
+      })]]:[]),
       ['results','Results',results], ['history','History',history], ['estimates','Calculations',()=>Estimates.view(context())], ['about','About this site',methods]
     ];
     const tabs = el('nav', { class: 'tabs', 'aria-label': 'Record sections' },
@@ -2122,7 +2313,7 @@ const Client = (() => {
     return { get data(){return data;}, demo, state, el, div, line, title, tag, button, input, select, field, check,
       count, join, when, valueOf, interval, notify, modal, dismiss, form, detail, include, go, render, addData, editNote, sourced, table, scrollTable, cell, pager, download, approvedDownload, destinationWarning, focusTest, readFile,
       removeNote, noteDetail, groupRows, resultsTable, chart, saveNote, rememberVisits, rememberTreatment, rememberAdministrations,
-      get alias(){return alias();}, get dayRange(){return dayRange;},
+      get dayRange(){return dayRange;},
       setDayRange(value){
         dayRange = value && [...value];
         const hint = byId('range-hint');
@@ -2188,7 +2379,10 @@ const Client = (() => {
   }
   function attribution() {
     return el('details', {class:'muted'}, el('summary', {}, 'Terms and attribution'),
-      line('This material contains content from LOINC. Copyright © Regenstrief Institute, Inc. and the Logical Observation Identifiers Names and Codes (LOINC) Committee. Regenstrief Institute, Inc. owns the U.S. registered trademark LOINC®. The LOINC license makes this material available free of charge.'),
+      !galleryOnly&&line('Medication data include RxNorm and ATCPROD from the U.S. National Library of Medicine (NLM), NIH, HHS. RxNorm Current Prescribable Content, December 7, 2026 and selected earlier names. MED-RT November 2026 and openFDA NDC December 18, 2026. Do not rely on openFDA to make medical decisions. This copy may be out of date. NLM does not endorse this viewer.'),
+      line('US ICD-10-CM FY 2027 from CDC and CMS. Selected names and links from NCBI MedGen, Orphanet © 2026 and Mondo. Orphanet and Mondo selections are compressed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).'),
+      line('This product is using the Human Phenotype Ontology (2026-12-09). Find out more at http://www.human-phenotype-ontology.org. HPO Consortium · Köhler et al. 2014 · doi.org/10.1093/nar/gkt1026'),
+      line('This material contains content from LOINC (http://loinc.org). LOINC is copyright © Regenstrief Institute, Inc. and the Logical Observation Identifiers Names and Codes (LOINC) Committee and is available at no cost under the license at http://loinc.org/license. LOINC® is a registered United States trademark of Regenstrief Institute, Inc.'),
       galleryOnly || (!savedPage && !active)
         ? el('a',{href:'https://loinc.org/kb/license#:~:text=This%20material%20contains%20content%20from%20LOINC',rel:'noreferrer',target:'_blank'},
           'Terms of use · LOINC copyright notice and license · section 10.1 (opens in a new tab)')
@@ -2205,7 +2399,7 @@ const Client = (() => {
       return;
     }
     modal('About this tool', div('stack',
-      line('Longitudinal Health Visualizer · v0.2.0-preview.14', 'eyebrow'),
+      line('Longitudinal Health Visualizer · v1.0.0-rc.4', 'eyebrow'),
       title('One offline dashboard per person', 'h3'),
       line('No account or portal connection is needed. Only open records on a trusted device. Check the AutoSave status after changes. In manual mode use Save and verify the new file. Lock closes the record and clears this page.'),
       title('Reading the charts', 'h3'),
@@ -2266,7 +2460,7 @@ const Client = (() => {
       protect: document.querySelector('[data-action="rehearsal"]')
     };
     const mount = galleryOnly ? welcome : byId('entry');
-    mount.replaceChildren(Practice.home({el,div,button,title,modal,dismiss,notify},profile=>{
+    mount.replaceChildren(Practice.home({el,div,button,modal,dismiss,notify},profile=>{
       if (active) return;
       try {
         const record=Practice.open(profile);

@@ -95,7 +95,7 @@ const Ledger = (() => {
         lookup.push(row);
       }
     });
-    const entries = Intake.stage(lookup, incoming, !!data.ledger);
+    const entries = Intake.stage(lookup, incoming);
     for (const e of entries) {
       check(!ambiguous.has(key(e.row)), 'Several draws share these collection details. Use their source identifiers in a package.');
       if (e.index >= 0) e.index = positions[e.index];
@@ -109,7 +109,7 @@ const Ledger = (() => {
   const isVisit = n => n && ['Visit','Episode'].includes(n.kind) && Intake.calendar(n.date);
   const metaLimits = {
     id:256, document:512, issued:48, updated:48, sourceStatus:32, revision:512, accession:512, method:512,
-    qualitative:512, system:512, unitCode:512, locator:512, visitId:80,
+    answerCode:512, answerVersion:160, translations:8192, codeVersion:160, representation:48, absent:512, categoryCode:512, qualitative:512, system:512, unitCode:512, locator:512, visitId:80,
     bodySite:512, effective:48, collected:48, interpretation:512, fillerOrder:512
   };
   const visitLimits = {id:80, kind:160, start:48, end:48, episodeId:256};
@@ -138,6 +138,11 @@ const Ledger = (() => {
       (row.status==='missing' || row.status === (out.sourceStatus==='final' ? 'final' : 'corrected')));
     if (out.updated) Withdraw.updated(out.updated);
     check(typeof input.lab === 'boolean');
+    check(!out.answerCode||out.representation==='CodeableConcept'&&out.qualitative?.endsWith(' ['+out.answerCode+']'));
+    check(!out.absent||(!out.qualitative&&row.status==='missing'&&!row.value&&row.note.trim()));
+    check(!out.representation||['Integer','CodeableConcept','Boolean','String'].includes(out.representation));
+    check(!out.categoryCode||out.categoryCode==='social-history');
+    if(out.representation==='Integer')check(row.unit==='1'&&/^-?\d+$/.test(row.value));
     check(!out.qualitative || (out.qualitative.trim() && row.status === 'missing' && !row.value && row.note.trim()),
       'Keep a qualitative result in its note without assigning a numeric value.');
     out.lab = input.lab;
@@ -174,15 +179,15 @@ const Ledger = (() => {
   }
   // Previous previews used these exact, paired identifiers before the
   // practice marker existed. Never infer provenance from free text.
-  const practiceAlias = patient => /^Patient\/Fiction-(gut|move|heart)$/i.test(patient);
-  const practiceIssuer = source => /^fiction-(gut|move|heart)$/i.test(source);
+  const practiceAlias = patient => /^Patient\/Fiction-(gut|move|heart)(?:-v2)?$/i.test(patient);
+  const practiceIssuer = source => /^fiction-(gut|move|heart)(?:-v2)?$/i.test(source);
   const practice = data => data.ledger?.practice === true;
   function practiceSource(source, patient) {
     const reserved = practiceAlias(patient) || practiceIssuer(source.issuer);
     check(!own(source,'practice') || (source.practice === true && reserved),
       'Invalid fictional practice designation.');
     if (!reserved) return false;
-    check(/^fiction-(gut|move|heart)$/.test(source.issuer) &&
+    check(/^fiction-(gut|move|heart)(?:-v2)?$/.test(source.issuer) &&
       patient === 'Patient/Fiction-' + source.issuer.slice(8),
       'A fictional example must use its own practice alias and source.');
     return true;
@@ -468,6 +473,13 @@ const Ledger = (() => {
       return {...saved,document:'FHIR export'};
   }
 
+  // Use the source namespace, even when a combined chart remaps note IDs.
+  // An ordinary manual note or a medication review cannot enter this path.
+  const sourceMedication = n=>!!n && !n.review && (
+    /^Medication(Request|Statement|Administration)\//.test(n.source||'') ||
+    n.kind==='Order' && /^CDA\/MedicationIntent\/[A-Za-z0-9_.-]+$/.test(n.source||'') ||
+    n.kind==='Medication statement' && /^CDA\/Medication\/[A-Za-z0-9_.-]+$/.test(n.source||''));
+
   // Index by scoped source identity. A legacy FHIR copy can lack optional
   // fields that newer converters include. Only forgive omitted metadata
   // for an identified revision, never a changed reading or new timestamp.
@@ -562,10 +574,10 @@ const Ledger = (() => {
       // In this authored exercise the first file is an explicitly withdrawn
       // field even if someone opens the amended file first. Never apply this
       // ordering to service-supplied IDs or infer it from a smaller version.
-      const withdrawn = fictional && pkg.issuer==='fiction-gut' &&
-        origin.id==='gut-5187842d7b1bcf8d2567d24b' && origin.revision==='1' &&
+      const withdrawn = fictional && pkg.issuer==='fiction-gut-v2' &&
+        origin.id==='gut-e0ece8e23ee79f260b6ecadf' && origin.revision==='1' &&
         original?.meta.revision==='2' && row.status==='missing' && !row.value &&
-        prior?.status==='corrected' && prior.value==='10.3' && prior.date==='2023-07-10' &&
+        prior?.status==='corrected' && prior.value==='11.7' && prior.date==='2022-09-21' &&
         row.test==='Hemoglobin' && prior.test===row.test && key(prior)===k;
       const kind = !prior ? 'new'
         : withdrawn ? 'stale'
@@ -685,7 +697,8 @@ const Ledger = (() => {
           return;
         }
         if (type==='note' && ['hold-medication','archive-medication'].includes(choices[i])) {
-          check(prior && /^Medication(Request|Statement|Administration)\//.test(prior.source) && !prior.review);
+          check(sourceMedication(prior));
+          if (prior.source.startsWith('CDA/')) check(sourceMedication(row) && prior.source===row.source);
           if (choices[i] === 'archive-medication') {
             check(row.source === prior.source && !row.review && !origin.id && prior.status !== 'entered-in-error');
             priorNotes.push({note:row});
@@ -784,6 +797,6 @@ const Ledger = (() => {
   }
   const labeled = data => practice(data) || trial(data.patient,data.ledger?.issuer) ||
     !!data.ledger?.origins?.sources.some(s=>trial(s.patient,s.issuer));
-  return Object.freeze({parse, preview, apply, validate, meta, encounter, imported, series, trial, labeled,
+  return Object.freeze({parse, preview, apply, validate, meta, encounter, imported, series, trial, labeled, sourceMedication,
     key:linkKey, episodeNote, stage, printSelection, qualitative, displaySource, origin, practice, practiceAlias});
 })();

@@ -27,7 +27,7 @@ assert.equal(D.describe({...r, test:'constructor'}).group,'Other');
 assert.equal(D.describe({...r, specimen:'Urine and blood'}).subgroup,'');
 assert.equal(D.describe({...r, test:'Creatinine', specimen:'Urine'}).label,'Urine creatinine');
 for (const test of Catalog.examples) {
-  const d = D.describe({test});
+  const d = D.describe({test,unit:test==='eGFR'?'mL/min/1.73m2':''});
   assert.ok(d.specialty && d.subgroup && d.system && d.label === test, test);
 }
 assert.equal(D.key(r), JSON.stringify([r.test,r.unit,r.source,r.specimen,r.code]));
@@ -111,9 +111,9 @@ assert diff[0]['meta']['method'] == diff[1]['meta']['method']
 print(json.dumps({k: v['results'] for k,v in packages.items()}))
 `],{encoding:'utf8', maxBuffer:12*1024*1024}));
   for (const [key, coded, limits, flags, source, test, count] of [
-    ['gut',390,636,162,'Hospital lab','Sodium',3],
-    ['move',51,27,31,'Hospital lab','C-reactive protein',3],
-    ['heart',57,47,27,'Center B laboratory','C-reactive protein',6]
+    ['gut',468,311,20,'Hospital lab','Sodium',5],
+    ['move',57,41,11,'Hospital lab','C-reactive protein',5],
+    ['heart',45,32,13,'Center B laboratory','C-reactive protein',5]
   ]) {
     const rows = fixtures[key].map(({row,meta}) => ({...row,_meta:meta}));
     const withCode = rows.filter(r => r.code);
@@ -131,7 +131,7 @@ print(json.dumps({k: v['results'] for k,v in packages.items()}))
       assert.ok(r._meta.lab && r.value && r.unit && r.specimen && r._meta.method);
       assert.equal(D.describe(r).vocabulary, 'LOINC');
       assert.equal(D.describe(r).identifier,r.code);
-      assert.match(D.describe(r).review,/without local verification/);
+      assert.equal(D.describe(r).basis,'LOINC identifier');
       assert.equal(D.conflict(r),false);
       assert.ok(!/Newborn|Nursery|bedside|Center A/.test(r.source));
       assert.ok(['Blood','Serum'].includes(r.specimen));
@@ -141,11 +141,12 @@ print(json.dumps({k: v['results'] for k,v in packages.items()}))
     assert.ok(critical.every(r => r.code) && D.compatible(critical));
     if (key==='gut') {
       const hospital = rows.filter(r=>r.source===source);
-      assert.equal(hospital.filter(r=>r.time.endsWith('-07:00')).length,54);
+      assert.equal(hospital.filter(r=>r.time.endsWith('-06:00')).length,88);
       assert.ok(hospital.some(r=>r.test==='C-reactive protein' && r.code && !r.time));
     }
     if (key==='move') {
-      assert.ok(rows.filter(r=>r.date<'2022-01-01' && r._meta.lab).every(r=>!r.low && !r.high));
+      const earlyLabs = rows.filter(r=>r.date<'2023-01-23' && r._meta.lab);
+      assert.ok(earlyLabs.length && earlyLabs.every(r=>!r.low && !r.high));
     }
     const mri = rows.filter(r=>/rvedvi/i.test(Catalog.search(r)));
     assert.equal(mri.length, key==='heart' ? 8 : 0);

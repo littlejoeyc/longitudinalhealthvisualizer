@@ -12,22 +12,24 @@ import zipfile
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from build import ROOT, ARTIFACT, build, guide
+from build import ROOT, ARTIFACT, build, guide, RX_SHA, LAB_SHA, DX_SHA
 
 FILES = frozenset("""
 .github/workflows/verify.yml .github/PULL_REQUEST_TEMPLATE.md .gitignore README.md AGENTS.md SECURITY.md
 LICENSE LICENSES/0BSD.txt LICENSES/CC0-1.0.txt THIRD_PARTY_NOTICES.md
 docs/quick-start.md docs/imports.md docs/privacy.md
+docs/rebuild-enrichment.md docs/download-labs-conditions-medicines.md docs/download-clinical.md
+docs/download-genes-and-terms.md resources/enrichment-inputs.json scripts/rebuild_enrichment.py tests/test_rebuild_enrichment.py
 clinical/kidney.md examples/synthetic/README.md
 examples/synthetic/example.csv examples/synthetic/observation.json
 scripts/gut_case.py tests/test_gut_case.py docs/gut-case.md
 scripts/review_dates.py scripts/enrich_demo.py docs/fictional-reports.md
 scripts/pages.py scripts/prepare.py scripts/documents.py scripts/fhir.py scripts/practice.py src/practice.js
-qa/deps/package.json qa/deps/package-lock.json qa/workflow.cjs qa/full-record.cjs qa/review.cjs qa/correction.cjs qa/family.cjs qa/stress.cjs docs/browser-checks.md
+qa/deps/package.json qa/deps/package-lock.json qa/workflow.cjs qa/clinical.cjs qa/xdm.cjs qa/cda.cjs qa/cda-notes.cjs qa/cda-results.cjs qa/cda-batch.cjs tests/cda-intake.cjs tests/cda-retained.cjs qa/cda-reconciliation.cjs src/xdm.js src/cda-notes.js src/cda-results.js src/cda.js qa/full-record.cjs qa/review.cjs qa/correction.cjs qa/family.cjs qa/stress.cjs docs/browser-checks.md
 src/withdraw.js tests/withdraw.cjs src/combine.js tests/combine.cjs tests/automatic.cjs
 src/mobile.js src/mobile.css qa/mobile.cjs src/brief.js tests/brief.cjs src/intake.css
 src/agent.js scripts/agent.py tests/test_agent.py docs/local-agent.md
-src/localmap.js tests/localmap.cjs docs/localmap.md
+scripts/provider_index.py scripts/device_index.py scripts/clinical_index.py resources/clinical.json src/clinical.js tests/clinical.cjs tests/clinical-wide.cjs tests/intake.cjs tests/passages.cjs tests/relationships.cjs docs/clinical-reference.md scripts/condition_index.py resources/conditions.b64 tests/conditions.cjs scripts/lab_index.py resources/labs.b64 tests/lab-reference.cjs scripts/rx_index.py resources/rxnames.b64 src/enrich.js tests/enrich.cjs docs/enrichment-review.md src/localmap.js tests/localmap.cjs docs/localmap.md
 scripts/combine.py tests/test_combine.py docs/multi-source.md
 src/treatments.js tests/treatments.cjs docs/treatments.md
 tests/test_documents.py tests/test_fhir.py
@@ -78,10 +80,63 @@ def check_apis(text):
     require(not BLOCK_JS.search(text), 'sensitive API in application code')
 
 
+# Rescan changed bytes. Identical copies in the source, blank viewer and rebuilt
+# file share one complete inspection within this process.
+from functools import lru_cache
+
+@lru_cache(maxsize=1)
+def scan_labs(packed):
+    import base64, gzip
+    raw=gzip.decompress(base64.b64decode(packed,validate=True)).decode('utf-8')
+    rows=raw.splitlines()
+    require(len(rows)==69642 and rows[0].startswith('LOINC_NUM\tLONG_COMMON_NAME') and
+            all(r.count('\t')==22 and re.match(r'^\d+-\d\t',r) for r in rows[1:]),'invalid laboratory terms')
+    norm=unicodedata.normalize('NFKC',raw)
+    for reason,rule in PATTERNS.items():
+        require(not re.search(rule,norm,re.I),'laboratory reference needs review for '+reason)
+
+
+@lru_cache(maxsize=1)
+def scan_conditions(packed):
+    import base64, gzip
+    raw=gzip.decompress(base64.b64decode(packed,validate=True)).decode('utf-8')
+    rows=raw.splitlines()
+    require(len(rows)==193659 and all(re.match(r'^[IHOMG][A-Z0-9]+\t[^\t]+',r) for r in rows),'invalid condition terms')
+    norm=unicodedata.normalize('NFKC',raw)
+    for reason,rule in PATTERNS.items():
+        require(not re.search(rule,norm,re.I),'condition reference needs review for '+reason)
+
+
 def review_text(name, data):
-    require(len(data) <= 2_000_000 and b'\0' not in data, 'unexpected binary or size')
+    require(len(data) <= (100_000_000 if Path(name).name==ARTIFACT else 60_000_000 if name=="resources/clinical.json" else 5_000_000 if Path(name).name in ('labs.b64','conditions.b64') else 3_200_000 if Path(name).name=='rxnames.b64' else 2_000_000) and b'\0' not in data, 'unexpected binary or size')
     text = data.decode('utf-8')
-    norm = unicodedata.normalize('NFKC', text)
+    inspect = text
+    if name=='resources/rxnames.b64' or Path(name).name==ARTIFACT:
+        # Only the exact pinned public index can be compressed. Scan its
+        # decompressed names and every remaining character of the viewer.
+        import base64, gzip
+        packed=read_source(ROOT/'resources/rxnames.b64')
+        require(hashlib.sha256(packed).hexdigest()==RX_SHA,'unrecognized medication index')
+        raw=gzip.decompress(base64.b64decode(packed,validate=True)).decode('utf-8')
+        require(sum(line.startswith('R\t') for line in raw.splitlines())==82013 and
+                all(re.fullmatch(r'[RSMENHBA]\t[A-Z0-9-]+(?:\t[^\x00-\x1f]*)+', line) for line in raw.splitlines()),'invalid medication data')
+        inspect=text.replace(packed.decode('ascii'),raw,1)
+    if name=='resources/conditions.b64' or Path(name).name==ARTIFACT:
+        packed=read_source(ROOT/'resources/conditions.b64')
+        require(hashlib.sha256(packed).hexdigest()==DX_SHA,'unrecognized condition index')
+        scan_conditions(packed)
+        inspect=inspect.replace(packed.decode('ascii'),'[verified condition data]',1)
+    if name=='resources/labs.b64' or Path(name).name==ARTIFACT:
+        packed=read_source(ROOT/'resources/labs.b64')
+        require(hashlib.sha256(packed).hexdigest()==LAB_SHA,'unrecognized laboratory index')
+        scan_labs(packed)
+        inspect=inspect.replace(packed.decode('ascii'),'[verified laboratory data]',1)
+    if name=='resources/clinical.json' or Path(name).name==ARTIFACT:
+        from build import CLINICAL_SHA
+        index=read_source(ROOT/'resources/clinical.json')
+        require(hashlib.sha256(index).hexdigest()==CLINICAL_SHA,'clinical digest')
+        inspect=inspect.replace(index.decode('ascii'),'[pinned public clinical reference]',1)
+    norm = unicodedata.normalize('NFKC', inspect)
     for reason, rule in PATTERNS.items():
         require(not re.search(rule, norm, re.I), name + ' needs review for ' + reason)
     if name.startswith('src/') and name.endswith('.js'):
@@ -93,7 +148,7 @@ def read_source(path):
     require(not path.is_symlink() and path.is_file(), 'expected a regular source file')
     stat = path.stat()
     require(stat.st_nlink == 1, 'unexpected hard link')
-    require(stat.st_size <= 2_000_000, 'unexpected file size')
+    require(stat.st_size <= (100_000_000 if path.name==ARTIFACT else 60_000_000 if path.name=="clinical.json" else 5_000_000 if path.name in ('labs.b64','conditions.b64') else 3_200_000 if path.name=='rxnames.b64' else 2_000_000), 'unexpected file size')
     return path.read_bytes()
 
 
@@ -196,7 +251,14 @@ def check_page(data):
     import base64
     digest = base64.b64encode(hashlib.sha256(script.encode()).digest()).decode()
     require("script-src 'sha256-" + digest + "'" in directives, 'script hash mismatch')
-    check_apis(script)
+    # Compressed data can contain strings resembling API names. Only replace
+    # the literal data expression after checking its exact digest and position.
+    from build import CLINICAL_SHA
+    raw=read_source(ROOT/'resources/clinical.json')
+    require(hashlib.sha256(raw).hexdigest()==CLINICAL_SHA,'reference changed')
+    literal='const library='+raw.decode('ascii')+';'
+    require(script.count(literal)==1 or 'const library=null;' in script,'missing reference')
+    check_apis(script.replace(literal,'const library=null;',1))
     require(not re.search(r'@import\s|url\(\s*["\']?\s*(?:https?:|//|data:|file:)', html, re.I),
             'unexpected dependency')
     subprocess.run(['node', '--check'], input=script.encode(), check=True, stderr=subprocess.DEVNULL)
@@ -240,6 +302,10 @@ def package(path, files):
 def verify(require_gallery=False):
     canaries()
     files = inventory(require_gallery)
+    if GALLERY_MANIFEST in files:
+        # A matching manifest alone cannot show how the sample histories were made.
+        subprocess.run([sys.executable, '-B', 'gallery/build.py', '--reproduce'],
+                       cwd=ROOT, timeout=60, check=True)
     print(len(files), 'approved source paths · scanner self-tests passed', flush=True)
     subprocess.run([sys.executable, "-B", "scripts/portals.py", "--check"], cwd=ROOT, check=True)
     with tempfile.TemporaryDirectory() as tmp:

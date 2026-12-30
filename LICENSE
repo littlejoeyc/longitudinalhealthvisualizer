@@ -21,10 +21,8 @@ personal information, trademarks or endorsement.
 When the separate gallery is included, see gallery/LICENSE for its scope.
 In particular, the original illustrations in gallery/src/*.svg are CC0-1.0.
 
-This material contains content from LOINC. Copyright © Regenstrief
-Institute, Inc. and the Logical Observation Identifiers Names and Codes
-(LOINC) Committee. Regenstrief Institute, Inc. owns the U.S. registered
-trademark LOINC®. The LOINC license makes this material available free of
-charge.
+This material contains content from LOINC (http://loinc.org). LOINC is copyright © Regenstrief Institute, Inc. and the Logical Observation Identifiers Names and Codes (LOINC) Committee and is available at no cost under the license at http://loinc.org/license. LOINC® is a registered United States trademark of Regenstrief Institute, Inc.
 See https://loinc.org/kb/license/ section 10.1 for the official notice.
 See THIRD_PARTY_NOTICES.md for attribution and scope.
+
+External clinical reference data are credited separately in THIRD_PARTY_NOTICES.md. The project licenses cover only original material.

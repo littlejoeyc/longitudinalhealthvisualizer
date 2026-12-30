@@ -178,14 +178,14 @@ def render():
     # In the extracted kit the matching viewer is already beside this guide.
     start = guide.index('### Step 1 — Download the viewer')
     end = guide.index('### Step 2 — Open the viewer', start)
-    filename = re.search(r'\(offline/(LongitudinalHealthVisualizer-v[0-9.]+-preview[.][0-9]+[.]html)\)',guide[start:end])
+    filename = re.search(r'\(offline/(LongitudinalHealthVisualizer-v[0-9]+[.][0-9]+[.][0-9]+(?:-(?:preview|rc)[.][0-9]+)?[.]html)\)',guide[start:end])
     if not filename:
         raise ValueError('Missing viewer download in the guide')
     guide = (guide[:start] + '### Step 1 — Find the viewer\n\n'
              'If you extracted the complete kit, the blank viewer is next to this guide. '
              'If you downloaded the repository ZIP, look in the offline folder. '
              'The filename is `' + filename[1] + '`. If you only have this guide, '
-             'visit the project on GitHub and follow Get the blank template → Download raw file.\n\n'
+             'open the project on GitHub and choose Get the blank template → Download raw file.\n\n'
              + guide[end:])
     intro, *parts = guide.replace(fence, marker).split('\n## ')
     title, subtitle, intro_text = intro.strip().split('\n\n', 2)
@@ -202,8 +202,9 @@ def render():
     if len(links) != len(parts):
         raise ValueError('Duplicate heading')
     nav = ''.join(f'<a href="#{anchor}">{escape(name)}</a>' for name, anchor in links.items())
-    shortcuts = [('Download and open the blank viewer', 'Open the viewer'), ('Copy the AI prompt', 'AI prompt'),
-                 ('Find your portal', 'Portal guide'), ('Save, reopen and update', 'Protect your record')]
+    shortcuts = [('Download and open the blank viewer', 'Open the viewer'), ('Save, reopen and update', 'Return to a file'),
+                 ('Read a chart', 'Read a chart'), ('Find your portal', 'Portal guide'),
+                 ('Check what came through', 'Check records'), ('Copy the AI prompt', 'AI prompt')]
     jump = ''.join(f'<a href="#{links[key]}">{label}</a>' for key, label in shortcuts)
     digest = base64.b64encode(hashlib.sha256(STYLE.encode('utf-8')).digest()).decode('ascii')
     policy = ("default-src 'none'; script-src 'none'; object-src 'none'; connect-src 'none'; "
