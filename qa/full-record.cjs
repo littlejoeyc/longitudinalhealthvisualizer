@@ -105,7 +105,7 @@ async function run() {
     // the review must never start a dashboard or ask for a password.
     click('Import medical records');
     await checkFiles(new File([collection()],'case.json',{type:'application/json'}));
-    assert(dialog.textContent.includes(issuer));
+    assert.equal(one('.intake-chart > span > bdi',dialog).textContent,issuer);
     assert(dash.hidden && !one('form',dialog).checkValidity());
     click('Cancel',dialog);
     assert(!dialog.open && dash.hidden && !dash.textContent);
@@ -136,7 +136,7 @@ async function run() {
     assert.match(one('[role=alert]',dialog).textContent,/issuing system/i);
     source.value=issuer;
     await submit('Check files',()=>dialog.querySelector('h2')?.textContent==='Confirm source charts');
-    assert(dialog.textContent.includes(issuer));
+    assert.equal(one('.intake-chart > span > bdi',dialog).textContent,issuer);
     assert.equal(one('.intake-files li',dialog).textContent,filename);
     assert(!dialog.querySelector('image-tag') && !dialog.textContent.includes('Previous example source'));
     click('Cancel',dialog);
@@ -175,7 +175,7 @@ async function run() {
     const charts=[...dialog.querySelectorAll('.intake-chart')];
     assert.equal(charts.length,3);
     for(const [i,label] of [sourceA,issuer,sourceB].entries())
-      assert(charts.some(el=>el.textContent.includes(label) && el.textContent.includes('File '+(i+1))));
+      assert(charts.some(el=>el.querySelector(':scope > span > bdi')?.textContent===label && el.textContent.includes('File '+(i+1))));
     assert.equal(dialog.querySelectorAll('input[type=checkbox]').length,1);
     assert(!one('form',dialog).checkValidity() && dash.hidden && !dash.textContent);
     click('Cancel',dialog);
