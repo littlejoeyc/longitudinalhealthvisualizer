@@ -1,1 +1,1 @@
-{"name":"lhv-test-only","version":"1.0.0-rc.4","private":true,"dependencies":{"jsdom":"26.1.0"}}
+{"name":"lhv-test-only","version":"1.0.0-rc.4","private":true,"dependencies":{"jsdom":"26.1.0"},"overrides":{"parse5":"8.1.1"},"engines":{"node":">=20.19.0"}}

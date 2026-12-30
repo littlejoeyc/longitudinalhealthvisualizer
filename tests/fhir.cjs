@@ -163,8 +163,14 @@ async function boundaries() {
   for (const literal of ['+1','01','1.','.1','1e','NaN','Infinity','true','null','"1"','1e-13','1e+99',
     '1000000000001','0.1234567890123','12345.67890123456','7.25,"v\\u0061lue":8'])
     await reject(replace(literal));
-  for (const invalid of [raw + '{}', raw.replace('"Example"', '"PrivateTest\\q"'),
-    raw.replace('"Example"', '"\\ud800"'), raw.replace('"Example"', '"\\u202e"'),
+  // These are intentionally malformed or unsafe JSON string fixtures, not
+  // a sanitizer. Splice the exact quoted token without replacement semantics.
+  const exampleToken=JSON.stringify('Example');
+  const exampleAt=raw.indexOf(exampleToken);
+  assert(exampleAt>=0 && exampleAt===raw.lastIndexOf(exampleToken));
+  const invalidExample=token=>raw.slice(0,exampleAt)+token+raw.slice(exampleAt+exampleToken.length);
+  for (const invalid of [raw + '{}', invalidExample('"PrivateTest\\q"'),
+    invalidExample('"\\ud800"'), invalidExample('"\\u202e"'),
     raw.replace('"code":', '"c\\u006fde":null,"code":'), raw.replace('"u"', '"u",'),
     raw.replace('{', '{"extra":[' + '0,'.repeat(400001) + '0],'),
     raw.replace('{', '{"extra":' + '['.repeat(41) + '0' + ']'.repeat(41) + ','),
