@@ -106,7 +106,7 @@ const Cda=(()=>{
       if(files.length&&files.length%8===0)await new Promise(done=>setTimeout(done,0));
       active();
       check(typeof item.peek==='function'&&typeof item.root==='function',changed);
-      const {root,fingerprint,hints}=await item.peek();
+      const {root,fingerprint,hints,auditMismatch}=await item.peek();
       active();
       files.push({item,fingerprint});
       if(root.localName!=='ClinicalDocument')continue;
@@ -115,6 +115,7 @@ const Cda=(()=>{
       const key=JSON.stringify(identity(docs[0]));
       check(!seen.has(key)||seen.get(key)===fingerprint,'Different documents share an identifier. Review the original export.');
       seen.set(key,fingerprint);
+      if(auditMismatch)warn('An XDM demographic audit identifier differs from a clinical document. Check the person on every original; the index cannot verify this match.');
       const who=owner(root,profile,warn);
       const here=new Map();
       for(const [raw,id] of who.ids){

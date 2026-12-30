@@ -9,7 +9,7 @@ import re
 import build
 
 # Update only after reviewing the new practice build and testing its read-only UI.
-REVIEWED_SHA256 = '24648fd5cf72a949664ff103627f0a3b42eeeb487c67fd898c0dbcbff45fc977'
+REVIEWED_SHA256 = '6346c3768119c7e83b4ba7d87b355a8eeac277e3ce160b83ec5215cec6fe7cf7'
 REPOSITORY = 'https://github.com/littlejoeyc/longitudinalhealthvisualizer'
 NOTICE = 'https://loinc.org/kb/license#:~:text=This%20material%20contains%20content%20from%20LOINC'
 
@@ -31,7 +31,7 @@ def public_files():
         raise ValueError('Expected the fictional gallery in read-only mode.')
     links = re.findall(r"href:\s*'([^']+)',\s*rel:\s*'noreferrer'", code)
     if (code.count('Gallery.privacy(') != 1 or 'Cloudflare processes connection details' not in code
-            or links != [REPOSITORY, NOTICE, REPOSITORY + '/blob/main/offline/LongitudinalHealthVisualizer-v1.0.0-rc.4.html', REPOSITORY + '/blob/main/START-HERE.md', NOTICE]):
+            or links != [REPOSITORY, NOTICE, REPOSITORY + '/releases/download/v1.0.0-rc.4.1/LongitudinalHealthVisualizer-v1.0.0-rc.4.html', REPOSITORY + '/blob/main/START-HERE.md', NOTICE]):
         raise ValueError('Expected the gallery privacy notice and reviewed no-referrer links.')
 
     digest = base64.b64encode(hashlib.sha256(code.encode('utf-8')).digest()).decode('ascii')

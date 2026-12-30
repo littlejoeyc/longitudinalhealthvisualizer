@@ -413,12 +413,13 @@ async function practice(html,url,offline=false) {
    if(!offline){
      const guideLink=one('a[href$="/blob/main/START-HERE.md"]',home);
      assert.equal(guideLink.rel,'noreferrer');
-     const downloadLink=one('a[href$="/offline/LongitudinalHealthVisualizer-v1.0.0-rc.4.html"]',home);
+     const downloadLink=one('a[href$="/releases/download/v1.0.0-rc.4.1/LongitudinalHealthVisualizer-v1.0.0-rc.4.html"]',home);
      assert.equal(downloadLink.rel,'noreferrer');
      assert.match(downloadLink.textContent,/Download the blank viewer/);
      assert.match(guideLink.textContent,/Read the Version 1 guide/);
      assert(home.textContent.includes('Get started'));
-     assert(home.textContent.includes('Download raw file [the down arrow'));
+     assert(home.textContent.includes('The download is approximately 62 MB.'));
+     assert(!downloadLink.hasAttribute('target'));
      assert(home.textContent.includes('Graph your health data over time'));
      assert(home.textContent.includes('See how your lab results changed over time'));
    }
