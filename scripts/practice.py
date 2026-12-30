@@ -69,8 +69,20 @@ def adapt(html, script, style, module, hosted=True):
     if script.count(marker) != 1 or '@@CASES@@' in practice:
         raise ValueError('Check the practice client template')
     prompt = json.dumps((ROOT/'PROMPT.txt').read_text('utf-8'),ensure_ascii=False).replace('<',r'\u003c')
+    gallery_source = read('gallery.js')
+    if hosted:
+        gallery_source = gallery_source.replace(
+            'On GitHub, select Download raw file [the down arrow near the upper right of the file panel]. ',
+            'The download is approximately 62 MB. ',
+        ).replace(
+            '/blob/main/offline/LongitudinalHealthVisualizer-v1.0.0-rc.4.html',
+            '/releases/download/v1.0.0-rc.4.1/LongitudinalHealthVisualizer-v1.0.0-rc.4.html',
+        ).replace(
+            "class:'btn primary', target:'_blank'}, 'Download the blank viewer on GitHub ↗'",
+            "class:'btn primary'}, 'Download the blank viewer (62 MB)'",
+        )
     gallery = ('/*LHV-SAMPLES-BEGIN*/\nconst SamplePage = Object.freeze({hosted:' +
-               json.dumps(hosted) + ',prompt:' + prompt + '});\n' + read('gallery.js') +
+               json.dumps(hosted) + ',prompt:' + prompt + '});\n' + gallery_source +
                '\n;\n' + practice + '\n;\n/*LHV-SAMPLES-END*/')
     script = script.replace(marker, gallery + marker)
     art = ''.join('<template id="art-'+k+'">'+read(k+'.svg')+'</template>' for k in CASES)

@@ -2,7 +2,7 @@
 <html lang="en" translate="no" spellcheck="false">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-OG7FCBtmOOT4FV2mEtXKIYsLwUvh7t6fcXgoNEjA+QU='; img-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'; frame-src 'none'; worker-src blob:">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-HldncRxpDrOsTgjQcUDUabsZCAEozci7DPB0MgDO2w4='; img-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'; frame-src 'none'; worker-src blob:">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="format-detection" content="telephone=no, date=no, address=no, email=no">
   <meta name="referrer" content="no-referrer">
@@ -9748,6 +9748,7 @@ const Xdm=(()=>{
   const badPath='An unsafe or ambiguous export path prevented import. Keep the original folder structure.';
   const badMeta='Check XDM metadata and its referenced files. This selection could not be verified.';
   const badOwner='The patient identifiers in the document and metadata conflict. Verify the original export.';
+  const auditNotice='An XDM demographic audit identifier differs from the clinical document. Verify the person on the original export; this is not a verified index match.';
   const check=(pass,message=invalid)=>{if(!pass)throw Error(message);};
   const children=(node,name,ns=RIM)=>Array.from(node.children).filter(x=>x.localName===name&&x.namespaceURI===ns);
   const attr=(node,key)=>(node.getAttribute(key)||'').trim();
@@ -9846,8 +9847,8 @@ const Xdm=(()=>{
   }
   // A document author need not be the custodian. Use explicit institutions
   // to check a suggestion, never to invent one. Ignore addresses and contacts.
-  function indexHints(node,remember){
-    const institutions=[],births=[],names=[];
+  function indexHints(node,rememberAudit){
+    const institutions=[],births=[],names=[],audit=new Map();
     for(const parent of [node,...children(node,'Classification')]){
       for(const field of children(parent,'Slot')){
         const key=attr(field,'name');
@@ -9863,7 +9864,14 @@ const Xdm=(()=>{
             const valid=domain?.type&&domain.type===hd[2]?.toUpperCase();
             institutions.push({name:parts[0],domain:valid?domain.key:'',id:parts[9]||parts[2]||''});
           }else if(s.startsWith('PID-3|')){
-            for(const id of s.slice(6).split('~'))remember(patientKey(id));
+            for(const id of s.slice(6).split('~')){
+              const pair=patientKey(id);
+              if(pair){
+                rememberAudit(pair);
+                check(audit.size<128||audit.has(pair.authority),badMeta);
+                audit.set(pair.authority,pair);
+              }
+            }
           }else if(s.startsWith('PID-7|'))births.push(s.slice(6));
           else if(s.startsWith('PID-5|')){
             const [family,given]=s.slice(6).split('^');
@@ -9873,7 +9881,7 @@ const Xdm=(()=>{
         }
       }
     }
-    return {institutions,births,names};
+    return {institutions,births,names,audit};
   }
   // Normalize the assigning authority only. Preserve every character of
   // the local identifier, including leading zeroes and letter case.
@@ -9915,7 +9923,7 @@ const Xdm=(()=>{
   }
   const labels={
     matched:'XDM patient ID matches the clinical document under the same authority',
-    different:'XDM and clinical document use different patient ID authorities. Check the person',
+    different:'XDM and clinical document patient identifiers were not confirmed. Check the person',
     absent:'XDM entry has no document-level patient ID. Check the person',
     unrecognized:'Patient ID format could not be compared. Check the person',
     unlinked:'Clinical document has no XDM index entry'
@@ -9940,12 +9948,35 @@ const Xdm=(()=>{
     };
     // Disagreeing identifiers under the same authority anywhere in a
     // selection are a conflict. Separate authorities never prove identity.
-    const identities=new Map(),byId=new Map();
+    const identities=new Map(),auditIds=new Map(),byId=new Map();
     function remember(pair){
       if(!pair)return;
       const {authority,value}=pair;
       check(!identities.has(authority)||identities.get(authority)===value,badOwner);
       identities.set(authority,value);
+    }
+    // IHE ITI TF-3 4.2.3.2.23: sourcePatientInfo is a historical audit
+    // snapshot, not the document's primary patient identifier. Keep its
+    // independent consistency checks, and never use it to prove a match.
+    function rememberAudit(pair){
+      const {authority,value}=pair;
+      check(!auditIds.has(authority)||auditIds.get(authority)===value,badOwner);
+      auditIds.set(authority,value);
+    }
+    function auditDiscrepancy(link,ids){
+      let differs=false;
+      for(const [domain,value] of ids){
+        if(!auditIds.has(domain)||auditIds.get(domain)===value)continue;
+        // A conflicting snapshot can only become a review notice when it
+        // belongs to this exact, integrity-checked document and the index
+        // supplies both usable primary identifiers. Do not waive conflicts
+        // in direct patient identifiers, unrelated files, or incomplete indexes.
+        const pair=link?.hints.audit.get(domain);
+        check(link?.integrity&&patientKey(link.owner)?.usable&&patientKey(link.source)?.usable&&
+          pair?.usable&&pair.value===auditIds.get(domain),badOwner);
+        differs=true;
+      }
+      return differs;
     }
     let total=0;
     check(items.length<=5000,complexity);
@@ -9998,7 +10029,7 @@ const Xdm=(()=>{
           const size=slot(node,'size'),hash=slot(node,'hash');
           check(!size||(/^\d+$/.test(size)&&Number(size)===target.item.size),badMeta);
           check(!hash||/^(?:[a-f\d]{40}|[a-f\d]{64})$/i.test(hash),badMeta);
-          target.link={hash,source,owner,hints:indexHints(node,remember)};
+          target.link={hash,source,owner,integrity:!!size&&!!hash,hints:indexHints(node,rememberAudit)};
           if(target.xml&&(!size||!hash))add('XDM files lacking a size or checksum',true);
         }
         add('XDM indexes read');
@@ -10017,17 +10048,24 @@ const Xdm=(()=>{
           const bytes=await readBytes(),fingerprint=await digest(bytes,'SHA-256');
           active();
           const root=parse(bytes);
+          let auditMismatch=false;
           if(root.localName==='ClinicalDocument'){
             check(root.namespaceURI===CDA,'Check the namespace of the clinical document.');
+            const ids=new Map();
             for(const target of children(root,'recordTarget',CDA))
               for(const role of children(target,'patientRole',CDA))
                 for(const id of children(role,'id',CDA)){
                   if(attr(id,'nullFlavor'))continue;
                   const domain=authorityKey(attr(id,'root')).key,value=attr(id,'extension');
-                  if(domain&&value)check(!identities.has(domain)||identities.get(domain)===value,badOwner);
+                  if(domain&&value){
+                    check(!identities.has(domain)||identities.get(domain)===value,badOwner);
+                    check(!ids.has(domain)||ids.get(domain)===value,badOwner);
+                    ids.set(domain,value);
+                  }
                 }
+            auditMismatch=auditDiscrepancy(link,ids);
           }
-          return {root,fingerprint,hints:link?.hints};
+          return {root,fingerprint,hints:link?.hints,auditMismatch};
         },async root(expected){
           const bytes=await readBytes(),fingerprint=await digest(bytes,'SHA-256');
           active();
@@ -10041,15 +10079,17 @@ const Xdm=(()=>{
           check(root.namespaceURI===CDA,'Check the namespace of the clinical document.');
           const owners=children(root,'recordTarget',CDA).flatMap(n=>children(n,'patientRole',CDA));
           check(owners.length===1,badOwner);
-          const ids=new Map();
+          const ids=new Map(),allIds=new Map();
           for(const n of children(owners[0],'id',CDA)){
             if(attr(n,'nullFlavor'))continue;
             const authority=attr(n,'root'),value=attr(n,'extension');
             if(!authority||!value)continue;
             const {key,type}=authorityKey(authority);
             remember({authority:key,value});
+            allIds.set(key,value);
             if(type)ids.set(key,value);
           }
+          const auditMismatch=auditDiscrepancy(link,allIds);
           const docIds=children(root,'id',CDA).filter(x=>!attr(x,'nullFlavor'));
           check(docIds.length===1&&attr(docIds[0],'root'),'Check the clinical document identifier.');
           const id=JSON.stringify([attr(docIds[0],'root'),attr(docIds[0],'extension')]);
@@ -10063,7 +10103,9 @@ const Xdm=(()=>{
           byId.set(id,fingerprint);
           // Only distinct documents affect the patient-check totals. Even
           // duplicate files have already undergone conflict checks above.
-          const outcome=classify(link,ids);
+          const primaryOutcome=classify(link,ids);
+          const outcome=auditMismatch?'different':primaryOutcome;
+          if(auditMismatch)add(auditNotice,true);
           identity[outcome]++;
           status.identity=outcome;
           if(outcome==='unlinked'&&!hasIndex)add('Clinical documents supplied without an XDM index');
@@ -10074,6 +10116,10 @@ const Xdm=(()=>{
         }});
       }
     }
+    // An audit discrepancy with a primary identifier inside the index
+    // itself is not the historical-CDA case. Keep the hard stop.
+    for(const [domain,value] of auditIds)
+      check(!identities.has(domain)||identities.get(domain)===value,badOwner);
     return {documents,counts,omissions,statuses,identity};
   }
   return Object.freeze({inspect,parse,authorityKey});
@@ -11301,7 +11347,7 @@ const Cda=(()=>{
       if(files.length&&files.length%8===0)await new Promise(done=>setTimeout(done,0));
       active();
       check(typeof item.peek==='function'&&typeof item.root==='function',changed);
-      const {root,fingerprint,hints}=await item.peek();
+      const {root,fingerprint,hints,auditMismatch}=await item.peek();
       active();
       files.push({item,fingerprint});
       if(root.localName!=='ClinicalDocument')continue;
@@ -11310,6 +11356,7 @@ const Cda=(()=>{
       const key=JSON.stringify(identity(docs[0]));
       check(!seen.has(key)||seen.get(key)===fingerprint,'Different documents share an identifier. Review the original export.');
       seen.set(key,fingerprint);
+      if(auditMismatch)warn('An XDM demographic audit identifier differs from a clinical document. Check the person on every original; the index cannot verify this match.');
       const who=owner(root,profile,warn);
       const here=new Map();
       for(const [raw,id] of who.ids){
