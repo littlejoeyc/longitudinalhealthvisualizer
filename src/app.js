@@ -1621,6 +1621,11 @@ const Client = (() => {
     const reported=Ledger.displaySource(row), friendly=label(row.source);
     return friendly!==row.source && reported.startsWith(row.source) ? friendly+reported.slice(row.source.length) : reported;
   }
+  function friendlyIssuer(row) {
+    const issuer=row._meta?.issuer;
+    if(!issuer || issuer===row.source)return '';
+    return displaySources.get(data.rows)?.(issuer) || Dimensions.sourceLabels([row])(issuer);
+  }
   function summaryOf(row) {
     return div('stack', title(row.test, 'h3'), line(join([when(row), friendlySource(row), Dimensions.specimenLabel(row.specimen), row.panel, row.code])),
       el('details',{},el('summary',{},'Original source and specimen'),line(join([row.source,row._meta?.issuer!==row.source&&row._meta?.issuer])),line('Reported specimen · '+(row.specimen||'Not reported'))),
@@ -2076,7 +2081,7 @@ const Client = (() => {
     function draw(page) {
       const cards = rows.slice(page * 20, (page + 1) * 20).map(row =>
         div('list-item row between', div('', title(join([row.test, valueOf(row)]), 'h3'),
-          line(join([when(row), friendlySource(row), Dimensions.specimenLabel(row.specimen), row._meta?.bodySite])),
+          line(join([when(row), friendlySource(row), Dimensions.specimenLabel(row.specimen), row._meta?.bodySite, friendlyIssuer(row)])),
           row._meta?.locator?.startsWith('CDA/') && line('CDA source · '+row._meta.document,'muted'),
           row._meta?.id && !live.has(row._meta.id) && tag(held.has(row._meta.id) ? 'Conflicting versions' : 'Withdrawn', true),
           repairs.has(row) && button('View corrected collection · ' + when(repairs.get(row)), () => detail(repairs.get(row)), 'small')),
@@ -2353,7 +2358,7 @@ const Client = (() => {
         'Historical result · '+row.date+' · '+count(age,'day')+' before the last date on file ('+anchor+').',
         age>90?'notice':'muted'),
       later && div('stack',line('Another series has a later report with this test name. It stays separate. Check the source, sample and method before comparing.'),
-        button(join(['See later report',later.date,friendlySource(later),Dimensions.specimenLabel(later.specimen),later._meta?.bodySite]),()=>detail(later),'small')),
+        button(join(['See later report',later.date,friendlySource(later),Dimensions.specimenLabel(later.specimen),later._meta?.bodySite,friendlyIssuer(later)]),()=>detail(later),'small')),
       g.day.length > 1 && line(count(g.day.length, 'result') + ' on this date. Check each draw in Results.'),
       summaryOf(row), check('Include in visit summary', pickRow(row)),
       linked && button('Open linked encounter · '+linked.date,()=>noteDetail(linked),'small'),
