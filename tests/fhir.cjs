@@ -169,12 +169,16 @@ async function boundaries() {
   const exampleAt=raw.indexOf(exampleToken);
   assert(exampleAt>=0 && exampleAt===raw.lastIndexOf(exampleToken));
   const invalidExample=token=>raw.slice(0,exampleAt)+token+raw.slice(exampleAt+exampleToken.length);
+  // Build oversized/deep JSON directly at its known object boundary.
+  // This preserves the deliberate invalid fixtures without partial escaping.
+  assert(raw.startsWith('{'));
+  const withExtra=value=>'{"extra":'+value+','+raw.slice(1);
   for (const invalid of [raw + '{}', invalidExample('"PrivateTest\\q"'),
     invalidExample('"\\ud800"'), invalidExample('"\\u202e"'),
     raw.replace('"code":', '"c\\u006fde":null,"code":'), raw.replace('"u"', '"u",'),
-    raw.replace('{', '{"extra":[' + '0,'.repeat(400001) + '0],'),
-    raw.replace('{', '{"extra":' + '['.repeat(41) + '0' + ']'.repeat(41) + ','),
-    raw.replace('{', '{"extra":"' + 'é'.repeat(8 * 1024 * 1024) + '",'),
+    withExtra('[' + '0,'.repeat(400001) + '0]'),
+    withExtra('['.repeat(41) + '0' + ']'.repeat(41)),
+    withExtra(JSON.stringify('é'.repeat(8 * 1024 * 1024))),
     sample({id:'..'}), sample({status:'preliminary'}), sample({modifierExtension:[]}),
     sample({format:'lhv-intake-1'}), {...rest(sample()),format:'lhv-agent-1'},
     sample({text:{implicitRules:'PrivateTest'}}), sample({contained:[{resourceType:'Patient'}]}),
