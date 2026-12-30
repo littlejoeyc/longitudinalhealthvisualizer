@@ -1,0 +1,30 @@
+name: Attach verified rc.4 release asset
+'on':
+  push:
+    branches: [release-asset-v1.0.0-rc.4]
+    paths: ['.github/workflows/attach-rc4-release.yml']
+permissions: {}
+jobs:
+  upload:
+    if: github.repository == 'littlejoeyc/longitudinalhealthvisualizer' && github.ref == 'refs/heads/release-asset-v1.0.0-rc.4'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Retrieve and verify the public tagged artifact
+        env:
+          GIT_TERMINAL_PROMPT: '0'
+        run: |
+          set -euo pipefail
+          git init --quiet --object-format=sha256
+          git -c credential.helper= fetch --quiet --no-tags --depth=1 https://github.com/littlejoeyc/longitudinalhealthvisualizer.git refs/tags/v1.0.0-rc.4
+          test "$(git rev-parse FETCH_HEAD)" = 05675cc61bd34150e5812f55451c145c4aaaddcbd05f43c5db96b82af6314751
+          git show FETCH_HEAD:offline/LongitudinalHealthVisualizer-v1.0.0-rc.4.html > LongitudinalHealthVisualizer-v1.0.0-rc.4.html
+          echo 'b92dddae120deeedc67e2e65a1c4f3f25b16e9f41684500c582c4ec7639a437f  LongitudinalHealthVisualizer-v1.0.0-rc.4.html' | sha256sum --check
+      - name: Attach the verified asset without overwriting an existing asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release upload v1.0.0-rc.4 LongitudinalHealthVisualizer-v1.0.0-rc.4.html --repo littlejoeyc/longitudinalhealthvisualizer
