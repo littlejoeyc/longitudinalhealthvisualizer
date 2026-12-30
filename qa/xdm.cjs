@@ -64,6 +64,35 @@ async function read(items){
   const withOwner=(md,id)=>md.replace('</ExtrinsicObject>',owner+id+'"/></ExtrinsicObject>');
   state(await read(input(withOwner(custom('unsupported'),patientField))),'matched');
   await assert.rejects(read(input(withOwner(meta,'Other^^^Lab&amp;urn:oid:2.25.12&amp;ISO'))),/patient/);
+  // Invented audit snapshot with an obsolete local identifier. Both
+  // document-level metadata IDs are independent of the clinical chart.
+  const snapshot=(md,value)=>md.replace('</ExtrinsicObject>',
+    slot('sourcePatientInfo','PID-3|'+value)+'</ExtrinsicObject>');
+  const historical='ArchiveAlias^^^&amp;2.25.12&amp;ISO';
+  const indexed=snapshot(withOwner(custom('TransferID^^^&amp;2.25.88&amp;ISO'),
+    'IndexID^^^&amp;2.25.89&amp;ISO'),historical);
+  const review=await inspect(input(indexed));
+  assert.equal((await review.documents[0].peek()).auditMismatch,true);
+  await review.documents[0].root();
+  state(review,'different');
+  assert(review.omissions.some(s=>s.includes('demographic audit identifier')));
+  // An incomplete index or unloaded/unlinked copy cannot use this exception.
+  for(const md of [indexed.replace(slot('hash',digest),''),
+    indexed.replace(slot('size',Buffer.byteLength(xml)),''),
+    indexed.replace(/<ExternalIdentifier[^>]+\/>/,''),
+    indexed.replace(slot('sourcePatientId','TransferID^^^&amp;2.25.88&amp;ISO'),'')]){
+    await assert.rejects(read(input(md)),/patient/);
+  }
+  await assert.rejects(read([...input(indexed),file('unlinked.xml',xml,'b')]),/patient/);
+  // Disagreement between primary identifiers still stops. Conflicting
+  // snapshot identifiers also stop; the exception does not mix people.
+  await assert.rejects(read(input(indexed.replace('2.25.88','2.25.12'))),/patient/);
+  const differentSnapshot=indexed.replace('ArchiveAlias','OtherAlias');
+  await assert.rejects(read([...input(indexed),...input(differentSnapshot).map(f=>({...f,group:'b'}))]),/patient/);
+  // Matching snapshot is informational and does not itself confer a match.
+  const sameSnapshot=indexed.replace('ArchiveAlias','Fictional');
+  assert.equal((await (await inspect(input(sameSnapshot))).documents[0].peek()).auditMismatch,false);
+  state(await read(input(sameSnapshot)),'different');
   const longDigest=createHash('sha256').update(xml).digest('hex').toUpperCase();
   assert.equal((await read(input(meta.replace(digest,longDigest)))).omissions.length,0);
   await assert.rejects(read(input(meta.replace(digest,'0'.repeat(64)))),/metadata/);

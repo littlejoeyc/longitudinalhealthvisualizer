@@ -147,6 +147,23 @@ async function sourceChecks(){
   assert(!different.issuer);
   await assert.rejects(A.prepareSource(await withIndex(field('sourcePatientInfo','PID-7|20020101')),empty()),/Birth dates/);
   await assert.rejects(A.prepareSource(await withIndex(field('sourcePatientInfo','PID-3|wrong^^^&amp;2.25.42&amp;ISO')),empty()),/patient/);
+  // Independently invented, integrity-linked audit snapshot: the reader
+  // reaches review without claiming that the index verified ownership.
+  const indexed='<RegistryObjectList xmlns="urn:oasis:names:tc:ebxml-regrep:xsd:rim:3.0">'+
+    index('DOC.xml',field('sourcePatientId','LocalIndex^^^&amp;2.25.51&amp;ISO')+
+      '<ExternalIdentifier identificationScheme="urn:uuid:58a6f841-87b3-4a3e-92fd-a8ffeff98427" value="TransferIndex^^^&amp;2.25.52&amp;ISO"/>'+
+      field('sourcePatientInfo','PID-3|HistoricalAlias^^^&amp;2.25.41&amp;ISO')+
+      field('size',Buffer.byteLength(xml))+field('hash',require('node:crypto').createHash('sha256').update(xml).digest('hex')))+
+    '</RegistryObjectList>';
+  const archive=await X.inspect([input('METADATA.XML',indexed),input('DOC.xml',xml)]);
+  const verified=await A.prepareSource(archive,empty());
+  assert(verified.warnings.some(w=>w.includes('demographic audit identifier')));
+  assert.equal(verified.documents,1);
+  const converted=await A.convert(archive,{source:verified,issuer:verified.issuer||custom});
+  assert.equal(converted._evidence.review.identity.matched,0);
+  assert.equal(converted._evidence.review.identity.different,1);
+  assert(converted._evidence.counts.some(([k])=>k.includes('demographic audit identifier')));
+
 }
 const section=(code,content)=>'<component><section><code codeSystem="2.16.840.1.113883.6.1" code="'+code+'"/>'+content+'</section></component>';
 const procedure=name=>section('47519-4','<entry><procedure moodCode="EVN"><id root="2.25.60" extension="same"/><code code="practice" displayName="'+name+'"/><statusCode code="completed"/><effectiveTime value="20240201"/></procedure></entry>');
