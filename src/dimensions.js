@@ -115,7 +115,7 @@ const Dimensions = (() => {
     if(ref.status!=='ACTIVE'||m.codeVersion&&m.codeVersion!=='2.83')
       return 'Check the edition before using this browsing group.';
     if(m.qualitative)return 'Check the result type against this quantitative code.';
-    if(row.specimen&&!sampleTypes.get(ref.system)?.test(row.specimen.trim()))
+    if(row.specimen&&!sampleTypes.get(ref.system)?.test(specimenLabel(row.specimen).trim()))
       return 'Check the specimen before using this browsing group.';
     if(m.method&&m.method.trim().toLowerCase()!==ref.method.toLowerCase())
       return 'The supplied method could not be verified for this browsing group.';
@@ -185,9 +185,46 @@ const Dimensions = (() => {
     return {code, codingSystem, identifier, conflict:!!issue, issue, expected, vocabulary, domain, molecular, ref, codeVersion:m.codeVersion||''};
   }
 
-  // Keep legacy focus keys byte-for-byte when there is no extra context.
+  // CDA can display the same broad specimen as “Blood” or the terminology
+  // display “Blood specimen (specimen)”. This is a spelling normalization,
+  // NOT a mapping to serum, plasma, whole blood, venous or arterial blood.
+  const broadBlood = /^(?:blood|blood specimen|blood specimen \(specimen\))$/i;
+  const cdaIssuer = value => /^cda-org-[a-f0-9]{64}$/i.test(value || '');
+  function specimenLabel(value) {
+    return broadBlood.test((value||'').trim()) ? 'Blood' : (value||'');
+  }
+  function seriesSpecimen(row,m=metadata(row)) {
+    if(!row.source||!broadBlood.test((row.specimen||'').trim()))return row.specimen;
+    // Key construction must not depend on asynchronous dictionary loading.
+    // An explicitly supplied, structurally valid LOINC identity is required;
+    // coding and comparison safeguards independently exclude conflicts.
+    const parts=(row.code||'').split('|'), system=parts.length===2?parts[0]:m.system||'';
+    if(parts.length>2||parts.length===2&&m.system&&m.system!==system||
+      vocabularies.get(system)!=='LOINC'||!/^\d+-\d$/.test(parts.at(-1)))return row.specimen;
+    return 'Blood';
+  }
+  function unitlessQuantity(row,m=metadata(row)) {
+    return !row.unit && row.status==='missing' && m.representation==='String' &&
+      /^(?:[<>]=?)?[+-]?(?:\d+(?:\.\d+)?|\.\d+) \(unit not reported\)$/.test(m.qualitative||'') &&
+      (row.note||'').includes('Reported quantity · '+m.qualitative);
+  }
+  // Presentation-only aliases. The stable issuer and original specimen stay
+  // in the ledger, matching keys, exports and detailed evidence. Never guess
+  // a clinic name from an opaque identifier.
+  function sourceLabels(rows) {
+    const seen=new Set();
+    for(const r of rows)for(const id of [r.source,metadata(r).issuer])if(cdaIssuer(id))seen.add(id);
+    const names=new Map([...seen].sort().map((id,i)=>[id,'Clinical document source '+(i+1)]));
+    return value=>names.get(value)||(cdaIssuer(value)?'Clinical document source':value);
+  }
+  function sourceContext(row, label=sourceLabels([row])) {
+    const issuer=metadata(row).issuer;
+    return [...new Set([row.source,issuer].filter(Boolean))].map(label);
+  }
+  // Keep legacy focus keys byte-for-byte except for the explicitly equivalent
+  // specimen labels above and quantities with no reported unit.
   function key(row, m = metadata(row)) {
-    const fields = [row.test, row.unit, row.source, row.specimen, row.code];
+    const fields = [row.test, row.unit, row.source, seriesSpecimen(row,m), row.code];
     const extraSystem = m.system && !(row.code || '').startsWith(m.system + '|');
     const mismatch = m.unitCode && m.unitCode !== row.unit;
     if (m.method || m.issuer || extraSystem || mismatch) fields.push(m.method || '');
@@ -198,6 +235,7 @@ const Dimensions = (() => {
     if (m.categoryCode) fields.push(['category',m.categoryCode]);
     if (m.codeVersion) fields.push(['codeVersion',m.codeVersion]);
     if (m.bodySite) fields.push(['bodySite', m.bodySite]);
+    if (unitlessQuantity(row,m)) fields.push(['representation','unitless quantity']);
     return JSON.stringify(fields);
   }
 
@@ -227,7 +265,7 @@ const Dimensions = (() => {
     for (const row of rows) {
       const m = getMeta(row);
       if (m.qualitative) continue;
-      const family = JSON.stringify([row.patient, row.test, row.source, row.specimen, row.code,
+      const family = JSON.stringify([row.patient, row.test, row.source, seriesSpecimen(row,m), row.code,
         m.method || '', m.issuer || '', coding(row, m).codingSystem, m.bodySite || '', m.codeVersion||'']);
       if (row.status === 'missing') {
         if (!row.unit) candidates.push([row, family, m]);
@@ -414,5 +452,5 @@ const Dimensions = (() => {
         line('Reference information only. The report determines the actual sample, method, units, range and panel. Panel membership does not show what was ordered.')));
   }
 
-  return Object.freeze({clearLookups:()=>decoded.clear(),loadLabs,laboratory,labCard,describe, key, gaps, reviewed, rescale, coding, knownLabel, interpretation, conflict, compatible, overlay});
+  return Object.freeze({clearLookups:()=>decoded.clear(),loadLabs,laboratory,labCard,describe, specimenLabel, seriesSpecimen, unitlessQuantity, sourceLabels, sourceContext, key, gaps, reviewed, rescale, coding, knownLabel, interpretation, conflict, compatible, overlay});
 })();

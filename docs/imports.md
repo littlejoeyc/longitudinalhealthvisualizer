@@ -152,3 +152,7 @@ On the basic FHIR tab, resource identifiers and full URLs serve as input checks.
 The basic formats lack stable result identifiers. A change to the date, time, source, test, code, specimen or panel may appear as a new draw. If it corrects an existing entry, cancel and [correct that entry](#correct-a-collection-date) first.
 
 A blank CSV status defaults to final. Supply only confirmed final, corrected or explicitly missing results. Pending, preliminary and unclear findings belong in notes. Preserve a method change in the private report and review series comparability before charting. A panel change alone does not split a chart. The basic formats lack a method field. In a package, different recorded methods can separate series. See the [comparison rules](dimensions.md).
+
+### Numeric quantities without a reported unit
+
+Clinical documents sometimes supply a number but omit its unit. The viewer keeps the original number and source wording as text, separately from quantitatively chartable results. In Trends, use **Numeric result without unit** to review these entries. Do not fill a unit using a usual reference range, the LOINC dictionary, a neighboring draw or another person’s record. Obtain the exact report or a documented correction from the issuing provider. The original clinical document and stable source identifier remain unchanged.

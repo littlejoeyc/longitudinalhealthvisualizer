@@ -39,6 +39,36 @@ assert.notEqual(D.key(r,m), D.key(r,{...m, method:''}));
 assert.notEqual(D.key(r,m), D.key(r,{...m, issuer:'Other service'}));
 assert.notEqual(D.key({...r,code:'r'},m), D.key({...r,code:'r'},{...m, system:'OTHER'}));
 
+// Only exact aliases for a broad, unspecific blood specimen may share a
+// verified coded series. Distinct specimen types, names, units, source IDs,
+// code systems, methods, body sites and original report rows remain separate.
+const issuer='cda-org-'+'a'.repeat(64),otherIssuer='cda-org-'+'b'.repeat(64);
+const blood={patient:'Patient/Fictional',test:'Creatinine',unit:'mg/dL',source:issuer,
+  specimen:'Blood',code:'2160-0',date:'2024-05-01',value:'0.71',status:'final',
+  _meta:{issuer,system:'2.16.840.1.113883.6.1',unitCode:'mg/dL'}};
+const variant={...blood,specimen:'Blood specimen (specimen)',date:'2024-06-01',value:'0.82'};
+const rawSnapshot=JSON.stringify([blood,variant]);
+assert.equal(D.key(blood),D.key(variant));
+assert.ok(D.compatible([blood,variant]));
+assert.equal(D.specimenLabel(variant.specimen),'Blood');
+for(const change of [{specimen:'Serum'},{specimen:'Plasma'},{specimen:'Whole blood'},{specimen:'Venous blood'},
+  {specimen:'Arterial blood'},{specimen:'Urine'},{specimen:''},{unit:'umol/L'}, {test:'Other assay'},
+  {code:'14682-9'},{source:otherIssuer},{_meta:{...blood._meta,issuer:otherIssuer}},{_meta:{...blood._meta,method:'Different method'}},
+  {_meta:{...blood._meta,bodySite:'Different site'}},{_meta:{...blood._meta,system:'urn:example:local'}}])
+  assert.notEqual(D.key(blood),D.key({...variant,...change}));
+assert.notEqual(D.key({...blood,code:'',_meta:{issuer}}),D.key({...variant,code:'',_meta:{issuer}}));
+assert.equal(JSON.stringify([blood,variant]),rawSnapshot);
+const label=D.sourceLabels([blood,{...blood,source:otherIssuer,_meta:{issuer:otherIssuer}}]);
+assert.equal(label(issuer),'Clinical document source 1');
+assert.equal(label(otherIssuer),'Clinical document source 2');
+assert.deepEqual([...D.sourceContext(blood,label)],['Clinical document source 1']);
+const unitless={...blood,unit:'',status:'missing',value:'',note:'Reported quantity · 0.71 (unit not reported)',
+  _meta:{issuer,system:blood._meta.system,representation:'String',qualitative:'0.71 (unit not reported)'}};
+assert.ok(D.unitlessQuantity(unitless));
+assert.notEqual(D.key(unitless),D.key(blood));
+assert.equal(D.gaps([unitless,blood]).links.size,0);
+assert.ok(!D.unitlessQuantity({...unitless,note:'Unrelated text'}));
+
 // Missing observations remain unitless and block a line in at most one measured series.
 const missing = Object.freeze({...r, status:'missing', value:'', low:'', high:'', unit:''});
 assert.equal(D.gaps([missing,r,r]).links.get(missing), D.key(r));

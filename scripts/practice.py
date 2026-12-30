@@ -99,14 +99,14 @@ def adapt(html, script, style, module, hosted=True):
             'The download is approximately 62 MB. ',
         ).replace(
             '/blob/main/offline/LongitudinalHealthVisualizer-v1.0.0-rc.4.html',
-            '/releases/download/v1.0.0-rc.4.1/LongitudinalHealthVisualizer-v1.0.0-rc.4.html',
+            '/releases/download/v1.0.0-rc.4.2/LongitudinalHealthVisualizer-v1.0.0-rc.4.html',
         ).replace(
             "class:'btn primary', target:'_blank'}, 'Download the blank viewer on GitHub ↗'",
             "class:'btn primary'}, 'Download the blank viewer (62 MB)'",
         )
         gallery_source = gallery_source.replace(
             '/blob/main/START-HERE.md',
-            '/blob/example-03-tetralogy-of-fallot/docs/rehearse.md',
+            '/blob/main/docs/rehearse.md',
         ).replace('Read the Version 1 guide', 'Read the guide and Python examples')
     gallery = ('/*LHV-SAMPLES-BEGIN*/\nconst SamplePage = Object.freeze({hosted:' +
                json.dumps(hosted) + ',prompt:' + prompt + '});\n' + gallery_source +

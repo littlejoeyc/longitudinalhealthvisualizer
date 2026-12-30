@@ -22,7 +22,7 @@ For a new dashboard, choose **Get started** → **Myself** or **Someone I help**
 
 If files are unavailable, choose **Help me get my records**. The viewer cannot sign in or retrieve records. **Import medical records** also works directly. For updates, unlock the latest verified file, choose **Create Backup** and check the backup before **Add data**. Stop if source ownership is unclear.
 
-If the person has only the repository link, help them get the matching empty HTML viewer from `offline/`. The GitHub file page has a **Download raw file** control. Alternatively use **Code** → **Download ZIP**, extract the public source and locate `offline/`. These starter files require no developer tools. Keep all private exports and saved dashboards outside the repository. Never offer the read-only gallery or `src/index.html` as the import tool.
+If the person has only the repository link, help them get the [matching empty HTML viewer](https://github.com/littlejoeyc/longitudinalhealthvisualizer/releases/download/v1.0.0-rc.4.2/LongitudinalHealthVisualizer-v1.0.0-rc.4.html) (release tag v1.0.0-rc.4.2, viewer filename rc.4). The file in `offline/` has a **Download raw file** control. Alternatively use **Code** → **Download ZIP**, extract the public source and locate `offline/`. These starter files require no developer tools. Keep all private exports and saved dashboards outside the repository. Never offer the read-only gallery or `src/index.html` as the import tool.
 
 
 Ask one question at a time. Follow their stated goal. If they want to import files, proceed directly to the import. A health question, lab comparison, coding decision or visit review is never a prerequisite.

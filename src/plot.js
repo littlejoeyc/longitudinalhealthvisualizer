@@ -146,7 +146,7 @@ const Plot = (() => {
   function description(x, r) {
     return x.join([x.when(r), r.test, r._meta?.qualitative || x.valueOf(r), r._meta?.qualitative && 'Text result', r.status !== 'missing' && r.status,
       r.flag && 'Report flag ' + r.flag, (r.low || r.high) && 'Reference ' + x.interval(r),
-      r.source, r.specimen, r._meta?.bodySite, r.code, r.panel, r._meta?.method, r._meta?.issuer]);
+      ...Dimensions.sourceContext(r,x.sourceLabel), Dimensions.specimenLabel(r.specimen), r._meta?.bodySite, r.code, r.panel, r._meta?.method]);
   }
   function openNearby(x, p, points, width) {
     const nearby = points.filter(q => Math.abs(q.y - p.y) < 12 && Math.abs(q.x - p.x) * width < 1200);
@@ -456,7 +456,7 @@ const Plot = (() => {
     const lines = [...spans.values()].map(({gap, items}) => {
       const name = items.length < series.length && items.map(({group}) => {
         const r = group.rows.find(row => row.unit) || group.rows[0];
-        return x.join([group.test, r.source, r.specimen, r._meta?.bodySite, r.unit, r.code, r._meta?.method, r._meta?.issuer]);
+        return x.join([group.test, ...Dimensions.sourceContext(r,x.sourceLabel), Dimensions.specimenLabel(r.specimen), r._meta?.bodySite, r.unit, r.code, r._meta?.method]);
       }).join(' / ');
       return x.div('plot-gap' + (items.length === 1 ? ' ' + color(items[0].n) : ''),
         name && x.el('span', {}, name),
@@ -548,8 +548,8 @@ const Plot = (() => {
       const symbol = svg('svg', { width: 16, height: 16, viewBox: '-8 -8 16 16', 'aria-hidden': 'true' },
         svg('path', { class: 'plot-glyph', d: shapes[n % 4] }));
       legend.append(x.div('plot-name ' + color(n), symbol, x.el('strong', {}, name),
-        x.el('small', { class: 'muted' }, x.join([options.positions?'Original unit '+(first?.unit||'unavailable'):first?.unit, first?.source, first?.specimen, first?.code,
-          first?._meta?.method, first?._meta?.issuer, first?._meta?.unitCode && first._meta.unitCode !== first.unit &&
+        x.el('small', { class: 'muted' }, x.join([options.positions?'Original unit '+(first?.unit||'unavailable'):first?.unit, ...Dimensions.sourceContext(first,x.sourceLabel), Dimensions.specimenLabel(first?.specimen), first?.code,
+          first?._meta?.method, first?._meta?.unitCode && first._meta.unitCode !== first.unit &&
           'Check unit code ' + first._meta.unitCode,
           !rows.length && 'No results in these dates']))));
       graph.append(svg('g', { class: color(n), role: 'group', 'aria-label': name },
@@ -585,6 +585,7 @@ const Plot = (() => {
   }
 
   function view(x, groups, dates, options = {}) {
+    if(!x.sourceLabel)x=Object.assign(Object.create(x),{sourceLabel:Dimensions.sourceLabels(x.data?.rows||groups.flatMap(g=>g.rows))});
     if (!groups.length) return x.line('Choose a test to plot its results.');
     if (groups.some(g => !Dimensions.compatible(g.rows)))
       return x.line('Separate tests, methods, units and sources before plotting.', 'notice');
@@ -619,7 +620,7 @@ const Plot = (() => {
       root.append(x.div('notice stack',
         x.line('Overview only. For dense tests, each time block shows selected original readings, including the lowest and highest available ' + (options.positions ? 'positions' : 'exact values') + '. Some flags, corrections and other results may be hidden. Lines and reference bands are off for those tests. Narrow the dates to 1,500 results per test for full detail.', 'plot-help'),
         ...series.filter(s => s.dense).map(s => x.button(
-          x.join([s.name, s.group.rows[0].source, s.group.rows[0].unit, s.points.length + ' shown', 'View all ' + s.rows.length + ' results']),
+          x.join([s.name, ...Dimensions.sourceContext(s.group.rows[0],x.sourceLabel), s.group.rows[0].unit, s.points.length + ' shown', 'View all ' + s.rows.length + ' results']),
           () => x.modal(s.name, x.resultsTable([...s.rows].reverse()), true), 'small'))));
     }
     if (options.advanced && options.events?.length > 500)
