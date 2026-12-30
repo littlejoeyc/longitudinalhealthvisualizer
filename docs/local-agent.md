@@ -10,6 +10,8 @@ The catalog withholds groups for mixed specimen descriptions such as **serum and
 
 ## Try the optional Python route with fiction
 
+Start with the [sequential mock-portal walkthrough](rehearse.md) to rehearse a raw FHIR export, batch preparation, a denormalized table and a verified saved example. The public example adapter retains independently authored context; it must never be used to reconcile real records.
+
 From the extracted source directory containing the gallery tables, use Python 3.9 or newer and a fresh destination outside the kit.
 
 ```sh

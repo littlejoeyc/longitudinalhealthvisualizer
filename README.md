@@ -18,6 +18,8 @@ The viewer works offline in a desktop browser. You can start with a MyChart down
 
 Need records first? Select **Help me get my records**. Export your records from each provider’s patient portal. Import the supported files for one person at a time. Saving an empty dashboard is optional.
 
+For a fully local AI or Python-assisted workflow, start with the [reproducible fictional walkthroughs](docs/rehearse.md). Use the ordinary browser import for your own clinical ZIP or XML when possible.
+
 ## Read your results
 
 In **Trends**, open **Results worth discussing**. Check dates outside the reported range, including earlier readings when the latest is in range. Select a point to compare the value, unit and limits with the original. The two-date filter helps you find results to ask about. Ask your care team what they mean.
