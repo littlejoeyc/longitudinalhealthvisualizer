@@ -4,9 +4,7 @@
 
 **[Read the step-by-step guide](START-HERE.md)** · [Get the blank template](offline/LongitudinalHealthVisualizer-v1.0.0-rc.4.html) · [LOINC notice](THIRD_PARTY_NOTICES.md#loinc) · [Explore fictional examples](https://longitudinal-health-visualizer.pages.dev/)
 
-See how lab results change over time alongside visits and treatments.
-
-The viewer works offline in a desktop browser. You can start with a MyChart download. No installation, GitHub account or AI assistant is required. The online gallery is read-only and uses fictional records. [See how to recreate the three sample histories](gallery/README.md#reproduce-the-examples).
+The offline viewer accepts MyChart downloads. No installation, GitHub account or AI required. The gallery is read-only fiction.
 
 ## Download and open the blank viewer
 
@@ -16,9 +14,9 @@ The viewer works offline in a desktop browser. You can start with a MyChart down
 4. Create a password privately and keep it separately. Choose **Save dashboard** for a manual download. The viewer encrypts the imported data with your password and saves it with the viewer in one HTML file.
 5. **Choose the file that you just downloaded.** Enter the password for that copy. Choose **Verify and view my results** to keep working or **Verify and lock** to finish. Keep the tab open if the check fails.
 
-Need records first? Select **Help me get my records**. Export your records from each provider’s patient portal. Import the supported files for one person at a time. Saving an empty dashboard is optional.
+Need records? Select **Help me get my records**. Export your records from each portal. Import the supported files for one person. Saving an empty dashboard is optional.
 
-For a fully local AI or Python-assisted workflow, start with the [reproducible fictional walkthroughs](docs/rehearse.md). Use the ordinary browser import for your own clinical ZIP or XML when possible.
+**Optional Python/AI route:** [Reproduce the first example](docs/rehearse.md) using the source ZIP (**Code → Download ZIP**). A fully local AI follows [AGENTS.md](AGENTS.md) and the [batch guide](docs/local-agent.md#check-mixed-exports-in-one-pass). Online AI gives directions only.
 
 ## Read your results
 
