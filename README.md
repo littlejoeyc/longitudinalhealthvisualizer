@@ -16,7 +16,7 @@ The offline viewer accepts MyChart downloads. No installation, GitHub account or
 
 Need records? Select **Help me get my records**. Export your records from each portal. Import the supported files for one person. Saving an empty dashboard is optional.
 
-**Optional Python/AI route:** [Reproduce the first two examples](docs/rehearse.md) using the source ZIP (**Code → Download ZIP**). A fully local AI follows [AGENTS.md](AGENTS.md) and the [batch guide](docs/local-agent.md#check-mixed-exports-in-one-pass). Online AI gives directions only.
+**Optional Python/AI route:** [Reproduce the three examples](docs/rehearse.md) using the source ZIP (**Code → Download ZIP**). A fully local AI follows [AGENTS.md](AGENTS.md) and the [batch guide](docs/local-agent.md#check-mixed-exports-in-one-pass). Online AI gives directions only.
 
 ## Read your results
 

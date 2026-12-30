@@ -1,5 +1,7 @@
 # Prepare medical records on this device
 
+**New to the kit?** Follow [the three sequential public practice examples](rehearse.md). They exercise the real batch reader, classifier, source-aware denormalization and the viewer’s encrypted save. No external model or Python package installation is necessary for the default workflow. Personal EHR exports need the actual supported readers below; the fictional adapter is not a universal converter.
+
 For [FHIR R4 JSON](fhir.md) or [prepared JSON packages](intake.md), a family can choose **Import medical records** → **EHR files** in the offline viewer. To update a dashboard, open the latest verified HTML copy, unlock it privately and choose **Add data** → **EHR files**. The viewer checks selected files automatically and labels supported tests. At **Confirm source charts**, the person checks the original charts and open record before choosing **Import records**. No one has to pick a clinical code or decide between conflicting results.
 
 For example, a result named `K, serum` can appear under **Potassium** in **Electrolytes**. The evidence is the catalog alias `Serum potassium`. The result still says `K, serum`. The label cannot assign a lab flag, diagnosis, code, specimen, treatment, reference interval or visit. It cannot make two measurements comparable. Unknown words, incompatible samples and unsupported qualifiers leave the source intact without an agent label.

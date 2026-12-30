@@ -10,7 +10,7 @@ from prepare import CASES, ROOT, fixture
 NAME = 'Practice-Gallery.html'
 
 
-def profiles():
+def profiles(hosted=False):
     # Bind every embedded table to fresh output from the fictional generator.
     # No personal inputs, paths or import capabilities are exposed by this screen.
     program = """
@@ -32,6 +32,18 @@ print(dump(profiles))
     for p in output:
         key = p['key']
         expected = p.pop('fingerprints')
+        if hosted:
+            # Use the exact same independently reproduced Python handoff as
+            # the encrypted rehearsal. Keep the uncompressed source metadata
+            # and verified navigation labels, including the earlier correction.
+            from rehearse import canonical
+            wrapper = canonical(key, expected=expected)
+            p['intake'] = wrapper['package']
+            p['labels'] = wrapper['labels']
+            p['prior'] = canonical(key, before=True, expected=expected) if key == 'gut' else None
+            p['stats'] = {field:p['stats'][field] for field in ('first','last','labs','dates')}
+            p['stats']['visits'] = len(wrapper['package']['encounters'])
+            continue
         data = fixture(key, expected=expected)
         observations = data.pop('results')
         names = list(observations[0]['row'])
@@ -62,15 +74,32 @@ def adapt(html, script, style, module, hosted=True):
             raise ValueError('Missing local gallery input')
         return f.read_text(encoding='utf-8')
 
-    items = json.dumps(profiles(), ensure_ascii=False, separators=(',', ':'))
+    if hosted:
+        # Only the hosted gallery changes; the distributed blank template
+        # and its own built-in practices remain byte-for-byte reproducible.
+        start = module.index('    const {values,columns,items,prior,extras,extraValues,...rest}=p.intake;')
+        end = module.index('    const keys=new Set();', start)
+        module = module[:start] + (ROOT/'scripts'/'hosted-intake.js').read_text('utf-8') + '\n' + module[end:]
+    items = json.dumps(profiles(hosted), ensure_ascii=False, separators=(',', ':'))
     items = items.replace('<', r'\u003c').replace(chr(8232), r'\u2028').replace(chr(8233), r'\u2029')
     practice = module.replace('/*@@CASES@@*/ []', items)
     marker = 'const Client = (() => {'
     if script.count(marker) != 1 or '@@CASES@@' in practice:
         raise ValueError('Check the practice client template')
     prompt = json.dumps((ROOT/'PROMPT.txt').read_text('utf-8'),ensure_ascii=False).replace('<',r'\u003c')
+    gallery_source = read('gallery.js')
+    if hosted:
+        old = 'Explore fictional examples here. To use your own records, download the blank viewer on a computer.'
+        new = 'Explore the three fictional records enriched with our offline Python kit. To use your own records, download the blank viewer on a computer.'
+        if gallery_source.count(old) != 1:
+            raise ValueError('Expected one hosted introduction')
+        gallery_source = gallery_source.replace(old, new)
+        gallery_source = gallery_source.replace(
+            '/blob/main/START-HERE.md',
+            '/blob/example-03-tetralogy-of-fallot/docs/rehearse.md',
+        ).replace('Read the Version 1 guide', 'Read the guide and Python examples')
     gallery = ('/*LHV-SAMPLES-BEGIN*/\nconst SamplePage = Object.freeze({hosted:' +
-               json.dumps(hosted) + ',prompt:' + prompt + '});\n' + read('gallery.js') +
+               json.dumps(hosted) + ',prompt:' + prompt + '});\n' + gallery_source +
                '\n;\n' + practice + '\n;\n/*LHV-SAMPLES-END*/')
     script = script.replace(marker, gallery + marker)
     art = ''.join('<template id="art-'+k+'">'+read(k+'.svg')+'</template>' for k in CASES)

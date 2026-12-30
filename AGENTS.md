@@ -31,6 +31,12 @@ Ask one question at a time. Follow their stated goal. If they want to import fil
 - To get files, use the [portal guide](docs/portals.md). Give one action and the expected screen. Ask only for nonidentifying menu labels. Guide a local download for the person’s own use. After two unsuccessful attempts, use the provider’s official help or request template. Only undertake an explicitly authorized read-only portal task in a permitted local setting. Stop at a profile change, renewed sign-in, new permission, payment, request or recipient.
 - Open `LongitudinalHealthVisualizer-v1.0.0-rc.4.html` in a full browser. Resolve any encrypted saving warning before entering personal details. To start with a question only, choose **Import medical records** → **Advanced options** → **Note** → **Question**.
 
+## Optional Python kit: a complete example before personal data
+
+Use the [three sequential public rehearsals](docs/rehearse.md) to understand the workflow, test the same kit locally and see the source exports, denormalized tables, clinical entries, encounters and protected HTML. They are fictional and must remain separate. The rehearsal-only adapter reconciles independently authored source details that the mock FHIR reader cannot represent; never use that adapter to guess missing details in real records.
+
+For an actual approved local export, start with the standard viewer or [Python batch check](docs/local-agent.md#check-mixed-exports-in-one-pass). Run the batch without writing handoffs first. Explain coverage and warnings, then use `--out` with a new approved private directory only when ready. The handoffs are plaintext, so import them once rather than selecting the equivalent originals too. The family owns chart confirmation and password entry. Never reuse the public rehearsal password.
+
 ## Handle all record preparation
 
 In the approved local environment, handle all data preparation, denormalization, matching, navigation labels and source checks for the family. First match each approved file and issuer privately against the original chart. A CDA chart identifier can be a computed alias. It cannot prove identity. Preserve raw reports. Use [FHIR](docs/fhir.md), [clinical document](docs/documents.md) and [intake](docs/intake.md) readers. Keep a private account of missing pages, attachments, excluded content and source notices. Report the gaps plainly. Never ask a family to map codes, compare conflicting lab values or decide which revision to trust.

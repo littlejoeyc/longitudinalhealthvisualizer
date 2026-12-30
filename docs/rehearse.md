@@ -31,8 +31,28 @@ python3 -B scripts/rehearse.py move --out ../practice-move
 node scripts/save-rehearsal.cjs move ../practice-move
 ```
 
+Rehearse the third example only after reviewing the second:
+
+```sh
+python3 -B scripts/rehearse.py heart --out ../practice-heart
+node scripts/save-rehearsal.cjs heart ../practice-heart
+```
+
 ## Recorded walkthroughs
 
 - [Example 1: Crohn's disease](rehearsal-01-gut.md)
-
 - [Example 2: Spastic cerebral palsy](rehearsal-02-move.md)
+- [Example 3: Repaired tetralogy of Fallot and cumulative findings](rehearsal-03-heart.md)
+
+The three completed examples use the same viewer save path and the same canonical Python handoff as the hosted, read-only gallery. The hosted version is compact: the complete encrypted dashboards include the large offline clinical dictionaries and are not hosted as individual pages.
+
+## For a local AI assistant
+
+Read [AGENTS.md](../AGENTS.md) first. The repository's public examples are safe for any assistant to inspect. To actually prepare a family's exports, use only a verified fully local offline environment. The family downloads the viewer and their records, confirms the chart, and handles the password themselves. Keep all private files outside the checkout. For supported individual structured files, run the batch check before producing private handoffs:
+
+```sh
+python3 -B scripts/agent.py --batch ../../private/export.json
+python3 -B scripts/agent.py --batch ../../private/export.json --out ../../private/ready
+```
+
+These are example paths, not a requirement to rename files or convert a clinical ZIP. Use the documented source option only when the issuer is verified. Read [supported batch formats and boundaries](local-agent.md#check-mixed-exports-in-one-pass). Handle all parsing, mapping and reporting locally; never ask the family to resolve conflicting measurements or upload the handoffs. In the browser select the numbered handoffs once using **Import medical records → EHR files**, then guide the family through private save and verification. On updates use the last verified file and make a backup.
