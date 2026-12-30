@@ -6,7 +6,7 @@ For example, a result named `K, serum` can appear under **Potassium** in **Elect
 
 An abbreviation may have more than one meaning. For example, the viewer and the Python helper expand `PT` to **Prothrombin time** only with an explicit plasma specimen and a unit of `s`, `sec`, `secs`, `second` or `seconds`. This is a conservative search rule. Check the original report. A therapy-duration entry labeled `PT` in minutes stays searchable under its original wording. An old automatic PT hint can remain inside an earlier saved record for compatibility. The viewer hides that hint when supporting details are missing. The unit check runs locally before any optional model call.
 
-The catalog withholds groups for mixed specimen descriptions such as **serum and plasma**. Browsing can still use explicit context such as **random urine**. The automatic classifier accepts a narrower list of specimen names. A missing agent suggestion does not remove the original reading or prevent catalog search.
+The catalog withholds groups for mixed specimen descriptions such as **serum and plasma**. Browsing can still use explicit context such as **random urine**. The automatic classifier accepts a narrower list of specimen names. A missing agent suggestion does not remove the original reading or prevent catalog search. The fictional cerebral-palsy rehearsal also retains arterial and capillary whole-blood gas series without guessing broader specimen names. Ask the local assistant for counts and a neutral explanation of unlabeled readings, not a forced mapping.
 
 ## Try the optional Python route with fiction
 

@@ -142,23 +142,49 @@ def flat(wrapper, dest):
     labels = {x['id']:x for x in wrapper['labels']}
     row_cols = sorted({k for item in rows for k in item['row']})
     meta_cols = sorted({k for item in rows for k in item['meta']})
-    cols = row_cols + ['source_'+k for k in meta_cols]+['agent_label','agent_group','agent_evidence']
+    visits={v['id']:v for v in wrapper['package']['encounters']}
+    cols = row_cols + ['source_'+k for k in meta_cols]+['agent_label','agent_group','agent_evidence',
+           'linked_visit_kind','linked_visit_start','linked_visit_end','linked_episode_id']
     with dest.open('x',encoding='utf-8',newline='') as stream:
         writer=csv.DictWriter(stream,fieldnames=cols)
         writer.writeheader()
         for item in rows:
             label=labels.get(item['meta']['id'],{})
+            visit=visits.get(item['meta'].get('visitId'),{})
             writer.writerow({**item['row'],**{'source_'+k:v for k,v in item['meta'].items()},
-                **{'agent_'+k:label.get(k,'') for k in ('label','group','evidence')}})
+                **{'agent_'+k:label.get(k,'') for k in ('label','group','evidence')},
+                **{'linked_visit_'+k:visit.get(k,'') for k in ('kind','start','end')},
+                'linked_episode_id':visit.get('episodeId','')})
+
+
+def clinical_tables(wrapper,out):
+    pkg=wrapper['package']
+    visits={v['id']:v for v in pkg['encounters']}
+    notes=[]
+    for item in pkg['notes']:
+        visit=visits.get(item.get('visitId') or item['id'],{})
+        notes.append({**item,**{'linked_visit_'+k:visit.get(k,'') for k in ('id','kind','start','end')},
+                      'linked_episode_id':visit.get('episodeId','')})
+    for name,items in [('denormalized-clinical-entries.csv',notes),('encounters.csv',pkg['encounters'])]:
+        cols=sorted({k for item in items for k in item})
+        with (out/name).open('x',encoding='utf-8',newline='') as stream:
+            writer=csv.DictWriter(stream,fieldnames=cols);writer.writeheader()
+            for item in items:
+                writer.writerow({k:json.dumps(v,ensure_ascii=False,sort_keys=True) if isinstance(v,(dict,list)) else v
+                                 for k,v in item.items()})
 
 
 def stats(wrapper):
     pkg=wrapper['package']; rows=pkg['results']
+    labeled={x['id'] for x in wrapper['labels']}
+    unknown=Counter((x['row']['test'],x['row']['specimen'],x['row']['unit']) for x in rows if x['meta']['id'] not in labeled)
     return dict(results=len(rows),labs=sum(x['meta']['lab'] for x in rows),
                 numeric=sum(bool(x['row']['value']) for x in rows),
                 linked=sum(bool(x['meta'].get('visitId')) for x in rows),
                 notes=len(pkg['notes']),encounters=len(pkg['encounters']),labels=len(wrapper['labels']),
                 groups=dict(sorted(Counter(x['group'] for x in wrapper['labels']).items())),
+                unlabeled=sum(unknown.values()),
+                unlabeled_contexts=[dict(test=k[0],specimen=k[1],unit=k[2],count=v) for k,v in sorted(unknown.items())],
                 warnings=pkg['warnings'])
 
 
@@ -262,11 +288,12 @@ def run(case,out):
     if case=='gut':
         prepare.save(canonical(case,before=True),out/'earlier-practice-agent.json')
     flat(wrapper,out/'denormalized-results.csv')
+    clinical_tables(wrapper,out)
     report={'case':case,'raw_fhir':stats(imported),'full_practice':stats(wrapper),
         'raw_field_differences':diff,'seconds_python':round(time.monotonic()-t,2),
         'source_files':{p.relative_to(out).as_posix():{'bytes':p.stat().st_size,
                         'sha256':sha256(p.read_bytes()).hexdigest()}
-                        for p in (raw,ready/'handoff-001.json',reconciled,handoff,out/'denormalized-results.csv')}}
+                        for p in (raw,ready/'handoff-001.json',reconciled,handoff,out/'denormalized-results.csv',out/'denormalized-clinical-entries.csv',out/'encounters.csv')}}
     prepare.write_new(json.dumps(report,indent=2,ensure_ascii=False).encode(),out/'rehearsal-report.json')
     print(json.dumps(report,indent=2,ensure_ascii=False))
     return report

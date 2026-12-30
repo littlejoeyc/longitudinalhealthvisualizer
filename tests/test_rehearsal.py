@@ -22,5 +22,14 @@ class Rehearsal(unittest.TestCase):
         self.assertEqual(sum(a!=b for a,b in zip(prior['package']['results'],current['package']['results'])),1)
 
 
+    def test_move(self):
+        wrapper=rehearse.canonical('move')
+        self.assertEqual(wrapper['package'],prepare.fixture('move'))
+        stats=rehearse.stats(wrapper)
+        self.assertEqual((stats['results'],stats['labels'],stats['unlabeled'],stats['linked']),(2129,1698,431,2109))
+        self.assertEqual(stats['numeric'],2127)
+        self.assertEqual({x['specimen'] for x in stats['unlabeled_contexts']},{'Arterial whole blood','Capillary whole blood'})
+
+
 if __name__=='__main__':
     unittest.main()

@@ -20,10 +20,19 @@ python3 -B scripts/rehearse.py gut --out ../practice-gut
 node scripts/save-rehearsal.cjs gut ../practice-gut
 ```
 
-The script creates a new folder outside the source checkout. It produces a mock FHIR R4 export, runs the ordinary Python batch check and preparation, then compares the structured export with the complete authored practice tables. The adapter retains explicitly authored local clock precision and narrative context not representable by the mock FHIR route. It cannot resolve a discrepancy in real records. It writes a reconciled intake, the agent-enriched JSON handoff, a flattened results CSV, and a count-only report. The second command exercises the viewer's actual source-ledger import, repeated-export handling, password encryption, portable HTML save and authenticated reopen; it rejects an incorrect password. It does not simulate rendered browser layout.
+The script creates a new folder outside the source checkout. It produces a mock FHIR R4 export, runs the ordinary Python batch check and preparation, then compares the structured export with the complete authored practice tables. The adapter retains explicitly authored local clock precision and narrative context not representable by the mock FHIR route. It cannot resolve a discrepancy in real records. It writes a reconciled intake, the agent-enriched JSON handoff, flattened results and clinical-entry CSVs, a visit inventory, and a synthetic coverage report. Unlabeled readings are retained; a missing visit link stays missing. The second command exercises the viewer's actual source-ledger import, repeated-export handling, password encryption, portable HTML save and authenticated reopen; it rejects an incorrect password. It does not simulate rendered browser layout.
 
 Open the saved fictional HTML directly on your device using the **public, disposable practice-only password** `practice-demo`. This shared password is intentionally public and must never protect personal data. The practice reports and tables are unencrypted, although the records are all invented. For your own data, do not use the rehearsal scripts; use the documented input readers and choose a private password.
+
+Rehearse the second example only after reviewing the first:
+
+```sh
+python3 -B scripts/rehearse.py move --out ../practice-move
+node scripts/save-rehearsal.cjs move ../practice-move
+```
 
 ## Recorded walkthroughs
 
 - [Example 1: Crohn's disease](rehearsal-01-gut.md)
+
+- [Example 2: Spastic cerebral palsy](rehearsal-02-move.md)
