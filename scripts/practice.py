@@ -99,7 +99,7 @@ def adapt(html, script, style, module, hosted=True):
             'The download is approximately 62 MB. ',
         ).replace(
             '/blob/main/offline/LongitudinalHealthVisualizer-v1.0.0-rc.4.html',
-            '/releases/download/v1.0.0-rc.4/LongitudinalHealthVisualizer-v1.0.0-rc.4.html',
+            '/releases/download/v1.0.0-rc.4.1/LongitudinalHealthVisualizer-v1.0.0-rc.4.html',
         ).replace(
             "class:'btn primary', target:'_blank'}, 'Download the blank viewer on GitHub ↗'",
             "class:'btn primary'}, 'Download the blank viewer (62 MB)'",

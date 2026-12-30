@@ -413,7 +413,7 @@ async function practice(html,url,offline=false) {
    if(!offline){
      const guideLink=one('a[href$="/blob/example-03-tetralogy-of-fallot/docs/rehearse.md"]',home);
      assert.equal(guideLink.rel,'noreferrer');
-     const downloadLink=one('a[href$="/releases/download/v1.0.0-rc.4/LongitudinalHealthVisualizer-v1.0.0-rc.4.html"]',home);
+     const downloadLink=one('a[href$="/releases/download/v1.0.0-rc.4.1/LongitudinalHealthVisualizer-v1.0.0-rc.4.html"]',home);
      assert.equal(downloadLink.rel,'noreferrer');
      assert.match(downloadLink.textContent,/Download the blank viewer/);
      assert.match(guideLink.textContent,/Read the guide and Python examples/);
