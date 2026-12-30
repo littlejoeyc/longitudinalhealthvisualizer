@@ -95,6 +95,16 @@ def adapt(html, script, style, module, hosted=True):
             raise ValueError('Expected one hosted introduction')
         gallery_source = gallery_source.replace(old, new)
         gallery_source = gallery_source.replace(
+            'On GitHub, select Download raw file [the down arrow near the upper right of the file panel]. ',
+            'The download is approximately 62 MB. ',
+        ).replace(
+            '/blob/main/offline/LongitudinalHealthVisualizer-v1.0.0-rc.4.html',
+            '/releases/download/v1.0.0-rc.4/LongitudinalHealthVisualizer-v1.0.0-rc.4.html',
+        ).replace(
+            "class:'btn primary', target:'_blank'}, 'Download the blank viewer on GitHub ↗'",
+            "class:'btn primary'}, 'Download the blank viewer (62 MB)'",
+        )
+        gallery_source = gallery_source.replace(
             '/blob/main/START-HERE.md',
             '/blob/example-03-tetralogy-of-fallot/docs/rehearse.md',
         ).replace('Read the Version 1 guide', 'Read the guide and Python examples')
